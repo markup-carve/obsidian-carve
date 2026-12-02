@@ -109,6 +109,15 @@ test('wikilinks are marked outside literal constructs only', () => {
   lacks('\\[[Escaped]]\n', 'Escaped', 'wikilink')
 })
 
+// carve-grammars emits `metadata-block` for a typed `---toml` block after line 1; `[[x]]` is a TOML table there.
+test('a typed metadata block is literal, so a TOML table header is no wikilink', () => {
+  const source = '---toml\n[[servers]]\n---\n'
+  const stub = { languages: { carve: {} }, tokenize: (text) => [{ type: 'metadata-block', content: text, length: text.length }] }
+  const ranges = carveTokenRanges(source, stub)
+  assert.ok(ranges.length > 0)
+  assert.ok(ranges.every((range) => !range.className.includes('wikilink')), JSON.stringify(ranges))
+})
+
 test('ranges are offset into the document and never overlap', () => {
   const source = '# Head\n\n- a *b* [[C]]\n'
   const ranges = carveTokenRanges(source, prism, 100)
