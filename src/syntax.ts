@@ -26,7 +26,7 @@ export const HIGHLIGHT_MARGIN = 20_000
 export const HIGHLIGHT_FULL_CONTEXT = 50_000
 
 // Constructs whose text is literal: a `[[...]]` inside one is not a wikilink.
-const LITERAL = /(?:^| )carve-tok-(?:code|code-block|comment|front-matter|attributes|raw|math|url|include-directive|autolink|escape)(?: |$)/
+const LITERAL = /(?:^| )carve-tok-(?:code|code-block|comment|front-matter|metadata-block|attributes|raw|math|url|include-directive|autolink|escape)(?: |$)/
 const WIKILINK = /!?\[\[[^\]\n]+\]\]/g
 
 function classesOf(token: PrismToken): string {
