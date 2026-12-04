@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0 (2026-12-04)
+
 The plugin reads, previews and edits vault documents as Carve 0.2.
 
 ### Breaking
@@ -15,6 +17,8 @@ The plugin reads, previews and edits vault documents as Carve 0.2.
 ### Fixes
 
 - Source highlighting reads the body of a typed metadata block as data, so `[[servers]]` in a TOML block is not colored as a wiki link (#119).
+
+**Full Changelog**: https://github.com/markup-carve/obsidian-carve/compare/0.1.7...0.2.0
 
 ## 0.1.7
 
