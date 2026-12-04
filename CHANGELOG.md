@@ -12,7 +12,8 @@ The plugin reads, previews and edits vault documents as Carve 0.2.
 - An include directive inside a sentence is text in Carve 0.2, so the reading view no longer expands it and the editor no longer offers to open it (#105).
 - Flattening keeps an id that two files define in both places, since Carve 0.2 renames no colliding ids (#105).
 - Visual mode saves canonical Carve 0.2: a `#` heading is written as an `=` heading (#105).
-- Live Preview styles `=` headings, 0.2 table rows, image captions and attribute lines above blocks, and a substitution `{~old~>new~}` shows as a delete followed by an insert, as Carve 0.2 reads it (#105, #115).
+- Live Preview styles `=` headings, 0.2 table rows, image captions and attribute lines above blocks, as Carve 0.2 reads it (#105, #115).
+- `{~old~>new~}` is strikethrough text in Carve 0.2, and Live Preview shows it so. Write `{-old-}{+new+}` for a change (#105, #115).
 
 ### Fixes
 
