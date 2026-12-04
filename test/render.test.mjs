@@ -99,8 +99,8 @@ test('visual table caret placeholders never enter Carve source', () => {
   // The placeholder element is editor chrome; the empty table row is content.
   const edited = visualHtmlToSource('<table><tr><th>A</th></tr><tr><td><br data-carve-placeholder=""></td></tr></table>')
   assert.doesNotMatch(edited.source, /\\\n|placeholder/)
-  // Rows directly in <table> form one body, so a <th> row is a body header row (C2-M-037).
-  assert.equal(edited.source, '{body-rows=1 body-header-rows=1}\n| A |\n| |\n')
+  // A leading row of <th> cells in a table with no <thead> is the head (C2-M-037).
+  assert.equal(edited.source, '|= A |\n| |\n')
   assert.deepEqual(edited.diagnostics, [])
 })
 
