@@ -129,8 +129,14 @@ export function wikilinkMatches(source: string, document?: DocumentNode): WikiMa
     const match = canonicalWikiMatch(source, node)
     if (match) matches.push(match)
   }
-  const canonicalMatches = matches.filter((match) => !match.legacy)
-  const distinct = matches.filter((match) => !match.legacy || !canonicalMatches.some((node) => match.start < node.end && node.start < match.end))
+  const canonicalMatches = matches.filter((match) => !match.legacy).sort((a, b) => a.start - b.start)
+  let canonicalAt = 0
+  const distinct = matches.filter((match) => {
+    if (!match.legacy) return true
+    while (canonicalAt < canonicalMatches.length && canonicalMatches[canonicalAt].end <= match.start) canonicalAt++
+    const node = canonicalMatches[canonicalAt]
+    return node === undefined || match.end <= node.start
+  })
   distinct.sort((a, b) => a.start - b.start)
   return distinct
 }
