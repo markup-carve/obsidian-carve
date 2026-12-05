@@ -13,7 +13,7 @@ import { sourceLintDelay } from './source-lint'
 import { changeAt, collectReviewItems, reviewEdit, reviewAllSource, replyEdit, suggest, type ReviewItem } from './review'
 import { CarveSearchModal, linkCandidates, showIssueNotice } from './view-helpers'
 import { CarveSettingTab, isViewMode } from './settings'
-import { convertLegacyWiki, convertLegacyWikiEdits } from './wiki-convert'
+import { convertLegacyWiki, convertLegacyWikiEdits, preferChangedWikiBuffer } from './wiki-convert'
 
 import { CARVE_VIEW_TYPE, CarveView, type CarveViewMode } from './carve-view'
 export { CARVE_VIEW_TYPE, CarveView, type CarveViewMode } from './carve-view'
@@ -250,9 +250,10 @@ export default class CarvePlugin extends Plugin {
     const report: string[] = []
     for (const file of files) {
       try {
-        const view = active?.file?.path === file.path ? active
-          : this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).find((candidate) => candidate instanceof CarveView && candidate.file?.path === file.path) as CarveView | undefined
-        const source = view?.getViewData() ?? await this.app.vault.cachedRead(file)
+        const cached = await this.app.vault.cachedRead(file)
+        const views = this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).filter((candidate): candidate is CarveView => candidate instanceof CarveView && candidate.file?.path === file.path)
+        const view = scope === 'note' ? active : preferChangedWikiBuffer(views, cached)
+        const source = view?.getViewData() ?? cached
         const resolveHeadingId = (target: string, heading: string): string | null => {
           const note = this.resolveCarve(target, file.path)
           const text = note ? noteSources.get(note.path) : undefined

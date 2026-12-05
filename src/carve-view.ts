@@ -27,7 +27,7 @@ import { buildHtmlDocument, encodePathHref, freeHtmlPath, inlineExportImages, re
 import { type ReviewEdit } from './review'
 import { mountVisualEditor } from './visual-view'
 import { drawDiagnostics, drawInspector } from './view-helpers'
-import { wikiDropSource } from './wiki-convert'
+import { INTERNAL_SOURCE_DRAG, wikiDropSource } from './wiki-convert'
 
 import type CarvePlugin from './main.js'
 import { showIssueNotice } from './view-helpers.js'
@@ -207,7 +207,9 @@ export class CarveView extends TextFileView implements HoverParent {
           // Ctrl/cmd-click on an include directive opens the file it names,
           // the same gesture Obsidian uses for a link.
           EditorView.domEventHandlers({
+            dragstart: (event) => { event.dataTransfer?.setData(INTERNAL_SOURCE_DRAG, '1'); return false },
             drop: (event, view) => {
+              if (event.dataTransfer?.getData(INTERNAL_SOURCE_DRAG) === '1') return false
               const at = view.posAtCoords({ x: event.clientX, y: event.clientY })
               const source = view.state.doc.toString()
               const line = at === null ? null : view.state.doc.lineAt(at)

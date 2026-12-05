@@ -6,7 +6,7 @@ import { renderCarve, wikilinkMatches } from '../dist-test/render.js'
 import { extractMetadata, headingIdFromSource } from '../dist-test/metadata.js'
 import { wikiInsertion } from '../dist-test/wiki-completion.js'
 import { linkFormatEdit } from '../dist-test/editor-commands.js'
-import { convertLegacyWiki, wikiDropSource } from '../dist-test/wiki-convert.js'
+import { INTERNAL_SOURCE_DRAG, convertLegacyWiki, preferChangedWikiBuffer, wikiDropFromTransfer, wikiDropSource } from '../dist-test/wiki-convert.js'
 import { rewriteRenamedLinks } from '../dist-test/rename-links.js'
 import { livePresentations } from '../dist-test/live-preview.js'
 import { flattenDocument } from '../dist-test/flatten.js'
@@ -66,6 +66,21 @@ test('include paths with spaces are quoted for the Carve parser', () => {
   assert.equal(converted.text, '{{ "My Note.crv"#Auto-Heading }}\n')
   assert.deepEqual(parse(converted.text).children.map((node) => [node.type, node.path, node.section]), [['include', 'My Note.crv', 'Auto-Heading']])
   assert.equal(wikiDropSource('![[My Note]]', true), '{{ "My Note.crv" }}')
+})
+
+test('whole-vault conversion selects the open buffer with unsaved edits', () => {
+  const cached = 'Saved [[Old]]\n'
+  const stale = { getViewData: () => cached }
+  const edited = { getViewData: () => 'Unsaved change [[Old]]\n' }
+  assert.equal(preferChangedWikiBuffer([stale, edited], cached), edited)
+  assert.equal(preferChangedWikiBuffer([stale], cached), stale)
+})
+
+test('internal source drags keep CodeMirror moves while vault-file drops convert', () => {
+  const transfer = (marker, text) => ({ getData: (type) => type === INTERNAL_SOURCE_DRAG ? marker : type === 'text/plain' ? text : '' })
+  assert.equal(wikiDropFromTransfer(transfer('1', '[[Old]]')), null)
+  assert.equal(wikiDropFromTransfer(transfer('', '[[Old]]')), ':wiki[Old]')
+  assert.equal(wikiDropFromTransfer(transfer('', 'notes/Guide.crv')), ':wiki[notes/Guide]')
 })
 
 test('a mixed note reads canonical wiki links and old links through their respective readers', () => {

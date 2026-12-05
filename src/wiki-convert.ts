@@ -14,6 +14,15 @@ export interface WikiConversion {
   labeledEmbeds: number
 }
 
+export interface WikiBuffer { getViewData(): string }
+
+/** Prefer the open buffer holding edits that the vault has not saved yet. */
+export function preferChangedWikiBuffer<T extends WikiBuffer>(views: readonly T[], cached: string): T | undefined {
+  return views.find((view) => view.getViewData() !== cached) ?? views[0]
+}
+
+export const INTERNAL_SOURCE_DRAG = 'application/x-carve-source-drag'
+
 export type HeadingIdResolver = (target: string, heading: string) => string | null
 
 export function convertLegacyWiki(source: string, resolveHeadingId?: HeadingIdResolver): WikiConversion {
@@ -63,4 +72,10 @@ export function wikiDropSource(text: string, standalone = false, resolveHeadingI
   }
   if (/^[^\n]+\.crv$/i.test(value)) return `:wiki[${escapeWikiTarget(value.replace(/\.crv$/i, ''))}]`
   return null
+}
+
+/** A source editor's native drag keeps CodeMirror's move semantics. */
+export function wikiDropFromTransfer(transfer: Pick<DataTransfer, 'getData'> | null): string | null {
+  if (!transfer || transfer.getData(INTERNAL_SOURCE_DRAG) === '1') return null
+  return wikiDropSource(transfer.getData('text/plain'))
 }
