@@ -52,8 +52,8 @@ The plugin registers `.crv` as its own view and provides four modes: A note open
 - **Reading** renders the document with `@markup-carve/carve` and highlights
   code blocks, `carve` fences included, with Obsidian's Prism.
 - **Source** uses CodeMirror 6 with highlighting, search, history, and semantic
-  Live Preview. After `[[` or `![[`, completion offers vault files; after
-  `[[target#`, it offers headings from that file.
+  Live Preview. After `[[` (legacy typing) or `:wiki[`, completion offers vault
+  files and writes `:wiki[...]`; after a target and `#`, it offers headings.
 - Carve syntax colors in Source and Reading follow the vault's light or dark
   theme. Their palette is copied from carve-grammars commit `99715786` into
   `assets/syntax-palette.json` and generated into `styles.css`.
@@ -78,8 +78,14 @@ toolbar, keyboard, table, paste, undo, and protected-node behavior.
 
 Run **Carve: Create new note** to create a `.crv` note in Obsidian's new-note folder, or in the folder the **Folder for new notes** setting names. A folder's context menu also has **New Carve note**. Set **Template for new notes** to a Carve file to start each note from it, with `:tpl[title]`, `:tpl[date]` and `:tpl[cursor]` filled in; see [Vault features](docs/reference.md#vault-features).
 
-- Wikilinks navigate between Carve notes, and embeds render with a depth limit.
-- Renaming a file updates links to it in Carve notes. Turn this off under **Update Carve links when a file is renamed**.
+- `:wiki[Note]` and `:wiki[Note|label]` navigate between vault notes. An embed
+  on its own line is written as `{{ Note.crv }}` or `{{ Note.crv#id }}`. Inside
+  a sentence it uses `:wiki[Note]{embed}`. Old `[[Note]]` and `![[Note]]` remain readable.
+- Source completion and drops write includes for standalone legacy embeds; other links use `:wiki[...]`.
+- Run **Carve: Convert wiki links to :wiki (current note)** or **(whole vault)**
+  to migrate old links. The command reports U-423, U-424, include, inline embed,
+  unresolved heading embed, and labeled embed counts for each file. Conversion skips code and other literal constructs.
+- Renaming a file updates links and include paths to it in Carve notes. Turn this off under **Update Carve links when a file is renamed**.
 - Rename a note from its tab title or from the inline title above the
   document in the Reading view and Live split, as in Markdown. Obsidian's
   "Show inline title" setting hides the inline title.

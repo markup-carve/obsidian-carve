@@ -1,20 +1,28 @@
 import { parse, render, type DocumentNode } from '@markup-carve/carve'
-import { byteToUtf16 } from './engine.js'
+import { wikilinks } from '@markup-carve/carve/extensions'
+import { byteToUtf16, mappedNodes, type MappedNode } from './engine.js'
+import { escapeWikiTarget } from './wiki-source.js'
 
 /** Raw HTML is deliberately disabled for vault content by default. */
-export const RENDER_OPTIONS = { rawHtml: false } as const
+const encodeSegment = (segment: string): string => encodeURIComponent(segment).replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
+const encodePath = (path: string): string => path.split('/').map(encodeSegment).join('/')
+const wiki = wikilinks({ urlGenerator: encodePath, cssClass: 'carve-wikilink' })
+export const WIKI_EXTENSIONS = wiki.extensions
+export const RENDER_OPTIONS = { rawHtml: false, ...wiki } as const
+const LEGACY_RENDER_OPTIONS = { rawHtml: false } as const
 
 export function renderCarve(source: string): string {
-  return render(rewriteWikiSyntax(source), RENDER_OPTIONS)
+  return render(rewriteLegacyForRendering(source), source.includes(':wiki[') ? RENDER_OPTIONS : LEGACY_RENDER_OPTIONS)
 }
 
-const WIKILINK = /(!?)\[\[([^\]|#]+)(#[^\]|]+)?(?:\|([^\]]+))?\]\]/g
+const LEGACY_WIKI = /(!?)\[\[([^\]|#]+)(#[^\]|]+)?(?:\|([^\]]+))?\]\]/g
 
 // Wiki syntax overlapping one of these is literal source, not a link.
 const VERBATIM = new Set(['code', 'code_block', 'math', 'raw_inline', 'raw_block', 'comment', 'escaped_text', 'autolink', 'literal_inline', 'critic_comment', 'link_reference_definition'])
 
 /** A `[[target#fragment|alias]]` the engine reads as text, with UTF-16 offsets. */
-export interface WikiMatch { start: number; end: number; embed: boolean; target: string; fragment: string; alias: string }
+export interface WikiMatch { start: number; end: number; targetStart: number; targetEnd: number; legacy: boolean; embed: boolean; target: string; fragment: string; alias: string }
+interface LegacyMatch { start: number; end: number; embed: boolean; target: string; fragment: string; alias: string }
 
 interface Span { from: number; to: number }
 
@@ -43,6 +51,60 @@ function escaped(source: string, at: number): boolean {
   return slashes % 2 === 1
 }
 
+/** The compatibility reader keeps the old note path small and extension-free. */
+function legacyMatches(source: string): LegacyMatch[] {
+  const tree = parse(source, { positions: true })
+  const toUtf16 = byteToUtf16(source)
+  const text: Span[] = []
+  const verbatim: Span[] = []
+  collectSpans(tree.children, toUtf16, text, verbatim)
+  text.sort((a, b) => a.from - b.from)
+  verbatim.sort((a, b) => a.from - b.from)
+  const matches: LegacyMatch[] = []
+  let t = 0
+  let v = 0
+  for (const match of source.matchAll(LEGACY_WIKI)) {
+    const start = match.index
+    const end = start + match[0].length
+    while (t < text.length && text[t].to <= start) t++
+    while (v < verbatim.length && verbatim[v].to <= start) v++
+    const inText = t < text.length && text[t].from <= start
+    let touchesVerbatim = false
+    for (let index = v; index < verbatim.length && verbatim[index].from < end; index++) if (verbatim[index].to > start) { touchesVerbatim = true; break }
+    if (!inText || touchesVerbatim || escaped(source, start)) continue
+    matches.push({ start, end, embed: match[1] === '!', target: match[2], fragment: match[3] ?? '', alias: match[4] ?? '' })
+  }
+  return matches
+}
+
+/** Use the positioned extension node for decoded targets, including escaped `]`. */
+function canonicalWikiMatch(source: string, node: MappedNode): WikiMatch | null {
+  if (node.type !== 'inline_extension') return null
+  const record = node.node as { name?: string; props?: { target?: string }; fallback?: Array<{ value?: string }>; source?: { body?: string }; attrs?: { keyValues?: [string, string][] } }
+  if (record.name !== 'carve.wiki' || typeof record.props?.target !== 'string') return null
+  const start = node.start
+  const targetStart = start + 6
+  let targetEnd = targetStart
+  let depth = 1
+  while (targetEnd < node.end) {
+    const char = source[targetEnd]
+    if (char === '\\' && (source[targetEnd + 1] === '[' || source[targetEnd + 1] === ']')) { targetEnd += 2; continue }
+    if (char === '[') depth++
+    else if (char === ']') { depth--; if (depth === 0) break }
+    else if (depth === 1 && (char === '#' || char === '|')) break
+    targetEnd++
+  }
+  const fullTarget = record.props.target
+  const fragmentAt = fullTarget.indexOf('#')
+  return {
+    start, end: node.end, targetStart, targetEnd, legacy: false,
+    embed: record.attrs?.keyValues?.some(([key]) => key === 'embed') ?? false,
+    target: fragmentAt < 0 ? fullTarget : fullTarget.slice(0, fragmentAt),
+    fragment: fragmentAt < 0 ? '' : fullTarget.slice(fragmentAt),
+    alias: record.source?.body?.includes('|') ? record.fallback?.[0]?.value ?? '' : '',
+  }
+}
+
 /**
  * Every wikilink in `source` that the engine reads as plain text.
  *
@@ -53,8 +115,10 @@ function escaped(source: string, at: number): boolean {
  * Pass `document` when it is already parsed with positions.
  */
 export function wikilinkMatches(source: string, document?: DocumentNode): WikiMatch[] {
-  if (!source.includes('[[')) return []
-  const tree = document ?? parse(source, { positions: true })
+  if (!source.includes('[[') && !source.includes(':wiki[')) return []
+  const canonical = source.includes(':wiki[')
+  if (!canonical && !document) return legacyMatches(source).map((match) => ({ ...match, targetStart: match.start + (match.embed ? 3 : 2), targetEnd: match.start + (match.embed ? 3 : 2) + match.target.length, legacy: true }))
+  const tree = document ?? parse(source, canonical ? { positions: true, extensions: WIKI_EXTENSIONS } : { positions: true })
   const toUtf16 = byteToUtf16(source)
   const text: Span[] = []
   const verbatim: Span[] = []
@@ -64,25 +128,28 @@ export function wikilinkMatches(source: string, document?: DocumentNode): WikiMa
   const matches: WikiMatch[] = []
   let t = 0
   let v = 0
-  for (const match of source.matchAll(WIKILINK)) {
+  for (const match of source.matchAll(LEGACY_WIKI)) {
     const start = match.index
     const end = start + match[0].length
-    while (t < text.length && (text[t]).to <= start) t++
-    while (v < verbatim.length && (verbatim[v]).to <= start) v++
-    const inText = t < text.length && (text[t]).from <= start
+    while (t < text.length && text[t].to <= start) t++
+    while (v < verbatim.length && verbatim[v].to <= start) v++
+    const inText = t < text.length && text[t].from <= start
     let touchesVerbatim = false
     for (let index = v; index < verbatim.length && (verbatim[index]).from < end; index++) if ((verbatim[index]).to > start) { touchesVerbatim = true; break }
     if (!inText || touchesVerbatim || escaped(source, start)) continue
-    matches.push({ start, end, embed: match[1] === '!', target: match[2], fragment: match[3] ?? '', alias: match[4] ?? '' })
+    const targetStart = start + (match[1] === '!' ? 3 : 2)
+    matches.push({ start, end, targetStart, targetEnd: targetStart + match[2].length, legacy: true, embed: match[1] === '!', target: match[2], fragment: match[3] ?? '', alias: match[4] ?? '' })
   }
+  if (canonical) for (const node of mappedNodes(source, tree)) {
+    const match = canonicalWikiMatch(source, node)
+    if (match) matches.push(match)
+  }
+  matches.sort((a, b) => a.start - b.start)
   return matches
 }
 
 // `encodeURIComponent` leaves `(` and `)` alone, and an unbalanced one ends a
 // Carve link destination early.
-const encodeSegment = (segment: string): string => encodeURIComponent(segment).replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
-const encodePath = (path: string): string => path.split('/').map(encodeSegment).join('/')
-
 /** `decodeURIComponent`, returning the input unchanged when it is not valid percent-encoding. */
 export function safeDecodeURIComponent(value: string): string {
   try { return decodeURIComponent(value) } catch { return value }
@@ -98,16 +165,33 @@ export function safeDecodeURIComponent(value: string): string {
  * stays one Carve destination; the reading view decodes it on click.
  */
 export function rewriteWikiSyntax(source: string, base = ''): string {
-  const matches = wikilinkMatches(source)
+  if (!source.includes('[[')) return source
+  const matches = wikilinkMatches(source).filter((match) => match.legacy)
   if (!matches.length) return source
   let out = ''
   let at = 0
   for (const { start, end, embed, target, fragment, alias } of matches) {
-    const label = alias || target
     const clean = target.trim()
-    const rebased = encodePath(base && !clean.startsWith('/') ? `${base}/${clean}` : clean)
-    const href = `${rebased}${fragment ? `#${encodeSegment(fragment.slice(1))}` : ''}`
-    out += source.slice(at, start) + (embed ? `[Embedded: ${label}](${href}){.carve-embed data-carve-embed="${rebased}"}` : `[${label}](${href}){.carve-wikilink}`)
+    const rebased = base && !clean.startsWith('/') ? `${base}/${clean}` : clean
+    const label = alias ? `|${alias}` : base ? `|${target}` : ''
+    out += source.slice(at, start) + `:wiki[${escapeWikiTarget(rebased)}${fragment}${label}]${embed ? '{embed}' : ''}`
+    at = end
+  }
+  return out + source.slice(at)
+}
+
+/** Compatibility reader for old notes; canonical links still use the standard extension. */
+export function rewriteLegacyForRendering(source: string, base = ''): string {
+  if (!source.includes('[[')) return source
+  const matches = source.includes(':wiki[') ? wikilinkMatches(source).filter((match) => match.legacy) : legacyMatches(source)
+  let out = ''
+  let at = 0
+  for (const { start, end, embed, target, fragment, alias } of matches) {
+    const clean = target.trim()
+    const rebased = base && !clean.startsWith('/') ? `${base}/${clean}` : clean
+    const href = `${encodePath(rebased)}${fragment ? `#${encodeSegment(fragment.slice(1))}` : ''}`
+    const label = alias || target
+    out += source.slice(at, start) + (embed ? `[Embedded: ${label}](${href}){.carve-embed data-carve-embed="${encodePath(rebased)}"}` : `[${label}](${href}){.carve-wikilink}`)
     at = end
   }
   return out + source.slice(at)

@@ -1,7 +1,9 @@
 import { encodeTree, importDocument, parse } from '@markup-carve/carve'
 import { byteToUtf16, mappedNodes } from './engine.js'
-import { frontmatterOf } from './metadata.js'
+import { frontmatterOf, withCrvExtension } from './metadata.js'
 import { renderCarve } from './render.js'
+import { parseTrustedHtml } from './dom-html.js'
+import { escapeWikiTarget, includePathToken } from './wiki-source.js'
 
 export interface VisualDocument {
   frontmatter: string
@@ -14,7 +16,7 @@ export interface VisualDocument {
   opaque: readonly OpaqueConstruct[]
 }
 
-export interface OpaqueConstruct { token: string; source: string; label: string; kind: string }
+export interface OpaqueConstruct { token: string; source: string; label: string; kind: string; standalone?: boolean }
 
 const OPAQUE_TYPES = new Set(['admonition', 'div', 'line_block', 'footnote', 'footnote_ref', 'inline_footnote', 'abbreviation_def', 'abbreviation', 'comment', 'insert', 'delete', 'critic_comment', 'raw_inline', 'tag', 'mention', 'math'])
 const OPAQUE_BLOCKS = new Set(['admonition', 'div', 'line_block', 'footnote', 'abbreviation_def'])
@@ -55,11 +57,18 @@ export async function editOpaqueWithPrompts(item: OpaqueConstruct, requestText: 
     if (match) return one('Math expression', match[2], (value) => `${match[1]}${value}${match[3]}`)
   }
   if (item.kind === 'wikilink' || item.kind === 'embed') {
-    const match = /^(!?)\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/.exec(item.source)
+    const match = /^:wiki\[([^\]|]+)(?:\|([^\]]+))?\](\{embed\})?$/.exec(item.source)
     if (match) {
-      const target = await requestText('Note target', match[2]); if (target === null) return null
-      const label = await requestText('Display label (empty uses target)', match[3] ?? ''); if (label === null) return null
-      return `${match[1]}[[${target}${label ? `|${label}` : ''}]]`
+      const target = await requestText('Note target', match[1]); if (target === null) return null
+      const label = await requestText('Display label (empty uses target)', match[2] ?? ''); if (label === null) return null
+      return `:wiki[${escapeWikiTarget(target)}${label ? `|${escapeWikiTarget(label)}` : ''}]${match[3] ?? ''}`
+    }
+    const old = /^(!?)\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/.exec(item.source)
+    if (old) {
+      const target = await requestText('Note target', old[2]); if (target === null) return null
+      const label = await requestText('Display label (empty uses target)', old[3] ?? ''); if (label === null) return null
+      if (old[1] && item.standalone && !label && !target.includes('#')) return `{{ ${includePathToken(withCrvExtension(target))} }}`
+      return `:wiki[${escapeWikiTarget(target)}${label ? `|${escapeWikiTarget(label)}` : ''}]${old[1] ? '{embed}' : ''}`
     }
   }
   if (item.kind === 'mermaid') {
@@ -102,6 +111,7 @@ function protectAdvanced(source: string): { source: string; opaque: OpaqueConstr
     if (node.type === 'code_block' && /^`{3,}[ \t]*mermaid\b/i.test(source.slice(node.start, node.end))) candidates.push({ start: node.start, end: node.end, type: 'mermaid' })
     for (const token of node.tokens) if (token.role === 'attribute') candidates.push({ start: token.start, end: token.end, type: 'attributes', ...(token.block ? { block: true as const } : {}) })
     if (node.type === 'text') for (const match of source.slice(node.start, node.end).matchAll(/!?\[\[[^\]]+\]\]/g)) candidates.push({ start: node.start + match.index, end: node.start + match.index + match[0].length, type: match[0].startsWith('!') ? 'embed' : 'wikilink' })
+    if (node.type === 'inline_extension' && node.node.name === 'carve.wiki') candidates.push({ start: node.start, end: node.end, type: /\{embed\}$/.test(source.slice(node.start, node.end)) ? 'embed' : 'wikilink' })
   }
   candidates.sort((a, b) => a.start - b.start || b.end - a.end)
   const selected: typeof candidates = []
@@ -114,7 +124,10 @@ function protectAdvanced(source: string): { source: string; opaque: OpaqueConstr
     let token = `CARVEOPAQUE${index}X9F3A`
     while (source.includes(token)) token += 'X'
     const authored = source.slice(range.start, range.end)
-    return { token, source: authored, kind: range.type, label: opaqueLabel(range.type, authored) }
+    const lineStart = source.lastIndexOf('\n', range.start - 1) + 1
+    const lineEnd = source.indexOf('\n', range.end)
+    const standalone = !source.slice(lineStart, range.start).trim() && !source.slice(range.end, lineEnd < 0 ? source.length : lineEnd).trim()
+    return { token, source: authored, kind: range.type, label: opaqueLabel(range.type, authored), standalone }
   })
   let protectedSource = source
   for (let index = selected.length - 1; index >= 0; index--) {
@@ -268,9 +281,27 @@ export function sourceToVisualDocument(source: string): VisualDocument {
 }
 
 export function visualHtmlToSource(html: string, frontmatter = '', opaque: readonly OpaqueConstruct[] = []): { source: string; diagnostics: string[] } {
-  const cleanHtml = normalizeVisualHtml(html, opaque)
+  const replacements = [...opaque]
+  if (html.includes('data-wikilink') && typeof activeDocument !== 'undefined') {
+    const container = activeDocument.createElement('div')
+    container.append(parseTrustedHtml(html, activeDocument))
+    for (const link of Array.from(container.querySelectorAll<HTMLAnchorElement>('a[data-wikilink]'))) {
+      const target = link.dataset.wikilink
+      if (!target || target.includes('\n')) continue
+      // The wiki extension's label is plain text. Keep a rich link as a
+      // normal Carve link so the visual editor does not discard its markup.
+      if (link.children.length) continue
+      const label = link.textContent ?? target
+      const display = label === target ? '' : `|${escapeWikiTarget(label)}`
+      const source = `:wiki[${escapeWikiTarget(target)}${display}]`
+      const item = appendOpaqueConstruct(replacements, 'wikilink', source, html)
+      link.replaceWith(activeDocument.createTextNode(item.item.token))
+    }
+    html = container.innerHTML
+  }
+  const cleanHtml = normalizeVisualHtml(html, replacements)
   const converted = visualHtmlToCarve(cleanHtml)
-  return { source: `${frontmatter}${restoreAdvanced(converted.value, opaque)}`, diagnostics: diagnosticMessages(converted.report) }
+  return { source: `${frontmatter}${restoreAdvanced(converted.value, replacements)}`, diagnostics: diagnosticMessages(converted.report) }
 }
 
 /** Browser empty blocks represent spacing, not authored hard breaks. */

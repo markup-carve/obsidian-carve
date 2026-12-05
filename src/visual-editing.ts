@@ -95,8 +95,11 @@ export function safeVisualHref(href: string): boolean {
 
 export function insertVisualLink(surface: HTMLElement, href: string, label = href, selection: Selection | null = activeDocument.getSelection()): boolean {
   const range = rangeIn(surface, selection); if (!range || !safeVisualHref(href)) return false
-  if (!range.collapsed) return wrapVisualSelection(surface, 'a', { href }, selection)
-  const link = createEl('a'); link.href = href; link.textContent = label || href; range.insertNode(link)
+  const wiki = !/^(?:[a-z][a-z0-9+.-]*:|#|\/\/)/i.test(href) && !href.includes('[') && !href.includes(']') && !href.includes('\n')
+  const attributes: Record<string, string> = wiki ? { href, 'data-wikilink': href.replace(/\.crv$/i, '') } : { href }
+  if (!range.collapsed) return wrapVisualSelection(surface, 'a', attributes, selection)
+  const link = createEl('a'); for (const [key, value] of Object.entries(attributes)) link.setAttribute(key, value)
+  link.textContent = label || href; range.insertNode(link)
   range.setStartAfter(link); range.collapse(true); selection?.removeAllRanges(); selection?.addRange(range); return true
 }
 

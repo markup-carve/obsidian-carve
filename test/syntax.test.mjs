@@ -105,6 +105,8 @@ test('nested inline runs keep every class', () => {
 test('wikilinks are marked outside literal constructs only', () => {
   has('See [[My Note]] now\n', '[[My Note]]', 'wikilink')
   has('See ![[Embed]] now\n', '![[Embed]]', 'wikilink')
+  has('See :wiki[Note] now\n', 'Note', 'wikilink')
+  lacks('See `:wiki[Code]` now\n', 'Code', 'wikilink')
   lacks('See `[[Code]]` now\n', '[[Code]]', 'wikilink')
   lacks('```\n[[Fenced]]\n```\n', '[[Fenced]]', 'wikilink')
   lacks('%% [[Hidden]] %%\n', '[[Hidden]]', 'wikilink')

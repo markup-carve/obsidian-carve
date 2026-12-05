@@ -272,6 +272,14 @@ test('a wikilink in an included file is not stamped, having been rebased already
   assert.equal(originOf(result.html, 'sub/Sibling'), null)
 })
 
+test('canonical wiki links and embeds in an included file retain that file as their origin', async () => {
+  const { gateway } = vault({ 'sub/child.crv': 'See :wiki[Sibling], :wiki[Part]{embed}, and [[Old]].\n' })
+  const result = await renderCarveWithIncludes('{{ sub/child.crv }}\n', { sourcePath: 'root.crv', gateway })
+  assert.equal(originOf(result.html, 'Sibling'), 'sub/child.crv')
+  assert.equal(originOf(result.html, 'Part'), 'sub/child.crv')
+  assert.equal(originOf(result.html, 'sub/Old'), null, 'the legacy link was already rebased')
+})
+
 test('an origin the root document wrote itself does not survive', async () => {
   const { gateway } = vault({ 'sub/child.crv': 'Child.\n' })
   const source = 'See [x](foo.crv){data-carve-origin="elsewhere.crv"}.\n\n{{ sub/child.crv }}\n'

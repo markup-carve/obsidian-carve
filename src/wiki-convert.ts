@@ -1,0 +1,66 @@
+import { wikilinkMatches } from './render.js'
+import { applyLinkEdits, type LinkEdit } from './rename-links.js'
+import { escapeWikiTarget, includePathToken } from './wiki-source.js'
+import { withCrvExtension } from './metadata.js'
+
+export interface WikiConversion {
+  text: string
+  edits: LinkEdit[]
+  simple: number
+  labeled: number
+  includes: number
+  inlineEmbeds: number
+  unresolvedEmbeds: number
+  labeledEmbeds: number
+}
+
+export type HeadingIdResolver = (target: string, heading: string) => string | null
+
+export function convertLegacyWiki(source: string, resolveHeadingId?: HeadingIdResolver): WikiConversion {
+  if (!source.includes('[[')) return { text: source, edits: [], simple: 0, labeled: 0, includes: 0, inlineEmbeds: 0, unresolvedEmbeds: 0, labeledEmbeds: 0 }
+  const edits: LinkEdit[] = []
+  let simple = 0
+  let labeled = 0
+  let includes = 0
+  let inlineEmbeds = 0
+  let unresolvedEmbeds = 0
+  let labeledEmbeds = 0
+  for (const match of wikilinkMatches(source)) {
+    if (!match.legacy) continue
+    if (!match.embed) { if (match.alias) labeled++; else simple++ }
+    const body = `${escapeWikiTarget(match.target)}${match.fragment}${match.alias ? `|${escapeWikiTarget(match.alias)}` : ''}`
+    let insert = `:wiki[${body}]${match.embed ? '{embed}' : ''}`
+    if (match.embed) {
+      const lineStart = source.lastIndexOf('\n', match.start - 1) + 1
+      const lineEnd = source.indexOf('\n', match.end)
+      const alone = !source.slice(lineStart, match.start).trim() && !source.slice(match.end, lineEnd < 0 ? source.length : lineEnd).trim()
+      if (!alone) inlineEmbeds++
+      else if (match.alias) labeledEmbeds++
+      else {
+        const id = match.fragment ? resolveHeadingId?.(match.target, match.fragment.slice(1)) ?? null : ''
+        if (match.fragment && !id) unresolvedEmbeds++
+        else { insert = `{{ ${includePathToken(withCrvExtension(match.target))}${id ? `#${id}` : ''} }}`; includes++ }
+      }
+    }
+    edits.push({ from: match.start, to: match.end, insert })
+  }
+  return { text: applyLinkEdits(source, edits), edits, simple, labeled, includes, inlineEmbeds, unresolvedEmbeds, labeledEmbeds }
+}
+
+export function convertLegacyWikiEdits(source: string, resolveHeadingId?: HeadingIdResolver): LinkEdit[] { return convertLegacyWiki(source, resolveHeadingId).edits }
+
+export function wikiDropSource(text: string, standalone = false, resolveHeadingId?: HeadingIdResolver): string | null {
+  const value = text.trim()
+  const legacy = /^(!?)\[\[([^\]\n]+)\]\]$/.exec(value)
+  if (legacy) {
+    if (legacy[1] && standalone && !legacy[2].includes('|')) {
+      const hash = legacy[2].indexOf('#')
+      const target = hash < 0 ? legacy[2] : legacy[2].slice(0, hash)
+      const id = hash < 0 ? '' : resolveHeadingId?.(target, legacy[2].slice(hash + 1)) ?? null
+      if (id !== null) return `{{ ${includePathToken(withCrvExtension(target))}${id ? `#${id}` : ''} }}`
+    }
+    return `:wiki[${escapeWikiTarget(legacy[2])}]${legacy[1] ? '{embed}' : ''}`
+  }
+  if (/^[^\n]+\.crv$/i.test(value)) return `:wiki[${escapeWikiTarget(value.replace(/\.crv$/i, ''))}]`
+  return null
+}

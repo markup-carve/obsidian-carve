@@ -20,10 +20,11 @@ test('inline formatting toggles off without rewriting selected content', () => {
   assert.deepEqual([edit.anchor, edit.head], [0, 5])
 })
 
-test('link formatting leaves the destination ready for source editing', () => {
+test('link formatting writes the wiki extension form', () => {
   const edit = linkFormatEdit('human', 0, 5)
-  assert.equal(apply('human', edit.changes), '[human]()')
-  assert.deepEqual([edit.anchor, edit.head], [8, 8])
+  assert.equal(apply('human', edit.changes), ':wiki[human]')
+  assert.deepEqual([edit.anchor, edit.head], [11, 11])
+  assert.equal(apply('[draft]', linkFormatEdit('[draft]', 0, 7).changes), ':wiki[\\[draft\\]]')
 })
 
 test('heading edits replace only an existing marker or insert a new one', () => {

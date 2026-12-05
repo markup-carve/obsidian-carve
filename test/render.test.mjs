@@ -19,8 +19,8 @@ test('raw HTML is disabled on the plugin path', () => {
 
 test('wikilinks and embeds become safe Carve links with plugin markers', () => {
   const rewritten = rewriteWikiSyntax('See [[Guide|the guide]] and ![[Excerpt]].')
-  assert.match(rewritten, /\[the guide\]\(Guide\)\{\.carve-wikilink\}/)
-  assert.match(rewritten, /data-carve-embed="Excerpt"/)
+  assert.match(rewritten, /:wiki\[Guide\|the guide\]/)
+  assert.match(rewritten, /:wiki\[Excerpt\]\{embed\}/)
 })
 
 test('metadata extracts frontmatter, headings, tags, and vault links', () => {
@@ -203,7 +203,9 @@ test('protected constructs expose construct-aware visual editing fields', async 
   assert.equal(await editOpaqueWithPrompts(callout, () => answers.shift()), '::: warning "New title"\nNew body\n:::')
   const link = sourceToVisualDocument('[[Old|Label]]\n').opaque[0]
   const linkAnswers = ['New', 'Readable']
-  assert.equal(await editOpaqueWithPrompts(link, () => linkAnswers.shift()), '[[New|Readable]]')
+  assert.equal(await editOpaqueWithPrompts(link, () => linkAnswers.shift()), ':wiki[New|Readable]')
+  const embed = sourceToVisualDocument('![[Old]]\n').opaque[0]
+  assert.equal(await editOpaqueWithPrompts(embed, (_label, value) => value === 'Old' ? 'New' : ''), '{{ New.crv }}')
   const math = sourceToVisualDocument('$`x`\n').opaque[0]
   assert.equal(await editOpaqueWithPrompts(math, () => 'x + y'), '$`x + y`')
 })
@@ -224,7 +226,7 @@ test('an embed with a spaced target keeps a resolvable marker', () => {
 test('wiki syntax inside code, comments, math and after an escape stays literal', () => {
   const source = 'Code `[[A]]` and \\[[B]] and $`[[C]]` here.\n\n%% [[D]] %%\n\n```\n[[E]]\n```\n\n[[F]]\n'
   const rewritten = rewriteWikiSyntax(source)
-  assert.equal(rewritten, source.replace('[[F]]', '[F](F){.carve-wikilink}'))
+  assert.equal(rewritten, source.replace('[[F]]', ':wiki[F]'))
   const html = renderCarve(source)
   assert.match(html, /<code>\[\[A\]\]<\/code>/)
   assert.match(html, /<code>\[\[E\]\]\n<\/code>/)
@@ -238,7 +240,7 @@ test('a wikilink followed by attributes keeps them', () => {
 })
 
 test('wikilink offsets survive astral characters before them', () => {
-  assert.equal(rewriteWikiSyntax('😀 `x` [[A]]'), '😀 `x` [A](A){.carve-wikilink}')
+  assert.equal(rewriteWikiSyntax('😀 `x` [[A]]'), '😀 `x` :wiki[A]')
 })
 
 test('metadata takes tags and wikilinks from the document, not from code or comments', () => {

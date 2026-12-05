@@ -11,8 +11,11 @@
  * rather than a target.
  */
 import { write, type DocumentNode } from '@markup-carve/carve'
+import { WIKI_EXTENSIONS } from './render.js'
+import { convertLegacyWiki } from './wiki-convert.js'
 import { directoryOf, expandForPreview, type IncludeDiagnostic, type PreviewExpansionOptions } from './includes.js'
 import { withCrvExtension } from './metadata.js'
+import { escapeWikiTarget } from './wiki-source.js'
 
 /** Warnings reporting a collision the expansion broke by renaming (spec I5). */
 const RENAME_RULES = ['include-id-rename', 'include-footnote-rename']
@@ -78,7 +81,7 @@ export function rebaseChildWikilinks(
   parentFile?: string,
 ): WikilinkRebase {
   if (node === null || typeof node !== 'object') return tally
-  const record = node as { type?: string; value?: string; pos?: { file?: string } }
+  const record = node as { type?: string; name?: string; value?: string; pos?: { file?: string }; props?: { target?: string }; source?: { body?: string }; fallback?: Array<{ value?: string }> }
   const file = record.pos?.file ?? parentFile
   // A node the engine did not attribute inherits its parent's file. The pinned
   // engine attributes an inline include too, so this reaches a mid-sentence
@@ -103,6 +106,24 @@ export function rebaseChildWikilinks(
       })
     }
   }
+  if (record.type === 'inline_extension' && record.name === 'carve.wiki' && record.props?.target && record.source?.body && file !== undefined) {
+    const base = directoryOf(file)
+    const target = record.props.target
+    const path = target.split('#', 1)[0]
+    if (path && base && base !== directoryOf(sourcePath) && !path.startsWith('/')) {
+      const rebased = `${base}/${path}`
+      if (exists(withCrvExtension(rebased))) {
+        const tail = target.slice(path.length)
+        // The extension's fallback is the displayed label. A fragment-only
+        // target displays its fragment too, and the writer checks that the
+        // new source body still agrees with this fallback.
+        const label = record.fallback?.[0]?.value ?? target
+        record.props.target = `${rebased}${tail}`
+        record.source.body = `${escapeWikiTarget(rebased + tail)}|${escapeWikiTarget(label)}`
+        tally.rebased++
+      } else tally.ambiguous.push(path)
+    }
+  }
   for (const value of Object.values(record as Record<string, unknown>)) {
     if (Array.isArray(value)) for (const child of value) rebaseChildWikilinks(child, sourcePath, exists, tally, file)
   }
@@ -124,10 +145,11 @@ export function rebaseChildWikilinks(
  * renaming and backlinks keep working on it.
  */
 export async function flattenDocument(source: string, options: PreviewExpansionOptions): Promise<FlattenResult> {
-  const expansion = await expandForPreview(source, { ...options, rewriteWiki: false })
+  const needsExtensions = source.includes('{{') || options.renderOptions?.extensions !== undefined
+  const expansion = await expandForPreview(source, { ...options, rewriteWiki: false, ...(needsExtensions ? {} : { renderOptions: { ...options.renderOptions, extensions: [] } }) })
   const wikilinks = rebaseChildWikilinks(expansion.doc, options.sourcePath, (path) => options.gateway.mtime(path) !== null)
   return {
-    text: write(spliceIncludes(expansion.doc)),
+    text: convertLegacyWiki(write(spliceIncludes(expansion.doc), { extensions: needsExtensions ? WIKI_EXTENSIONS : [] })).text,
     diagnostics: expansion.diagnostics,
     suppressed: expansion.suppressed,
     renamed: expansion.diagnostics.filter((diagnostic) => RENAME_RULES.includes(diagnostic.rule)).length,

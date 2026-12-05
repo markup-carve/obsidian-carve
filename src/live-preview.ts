@@ -8,7 +8,7 @@ export type LivePresentation =
   | { kind: 'line'; at: number; className: string }
   | { kind: 'hide'; from: number; to: number }
   | { kind: 'mark'; from: number; to: number; className: string }
-  | { kind: 'widget'; at: number; label: string; className: string }
+  | { kind: 'widget'; at: number; label: string; className: string; target?: string }
   | { kind: 'task'; at: number; state: string }
   | { kind: 'image'; at: number; destination: string; alt: string }
 
@@ -200,8 +200,19 @@ export function livePresentations(
         if (active({ start, end }, selections)) continue
         const embed = match[1] === '!'
         if (embed) presentations.push({ kind: 'image', at: start, destination: match[2], alt: match[3] ?? match[2] })
-        else presentations.push({ kind: 'widget', at: start, label: `↗ ${match[3] ?? match[2]}`, className: 'carve-live-wikilink' })
+        else presentations.push({ kind: 'widget', at: start, label: `↗ ${match[3] ?? match[2]}`, className: 'carve-live-wikilink', target: match[2] })
         presentations.push({ kind: 'hide', from: start, to: end })
+      }
+      continue
+    }
+    if (node.type === 'inline_extension' && node.node.name === 'carve.wiki') {
+      const wiki = node.node as { props?: { target?: string }; fallback?: Array<{ value?: string }>; attrs?: { keyValues?: [string, string][] } }
+      const target = wiki.props?.target
+      if (typeof target === 'string' && !active(node, selections)) {
+        const label = wiki.fallback?.[0]?.value ?? target
+        if (wiki.attrs?.keyValues?.some(([key]) => key === 'embed')) presentations.push({ kind: 'image', at: node.start, destination: target, alt: label })
+        else presentations.push({ kind: 'widget', at: node.start, label: `↗ ${label}`, className: 'carve-live-wikilink', target })
+        presentations.push({ kind: 'hide', from: node.start, to: node.end })
       }
       continue
     }
@@ -624,9 +635,9 @@ function decorations(source: string, nodes: readonly EditorMappedNode[], selecti
       return hidden
     }
     if (item.kind === 'mark') return [Decoration.mark({ class: item.className }).range(item.from, item.to)]
-    if (item.kind === 'widget') { const target = item.className === 'carve-live-wikilink' ? /^\[\[([^\]|]+)/.exec(source.slice(item.at))?.[1] : undefined; return [Decoration.widget({ widget: new MarkerWidget(item.label, item.className, target, target ? resolveWiki?.(target) ?? true : true), side: -1 }).range(item.at)] }
+    if (item.kind === 'widget') { const target = item.target; return [Decoration.widget({ widget: new MarkerWidget(item.label, item.className, target, target ? resolveWiki?.(target) ?? true : true), side: -1 }).range(item.at)] }
     if (item.kind === 'task') return [Decoration.widget({ widget: new TaskWidget(item.state), side: -1 }).range(item.at)]
-    if (item.kind === 'image') { const wiki = source.slice(item.at).startsWith('![['); return [Decoration.widget({ widget: new ImageWidget(resolveImage?.(item.destination) ?? null, item.alt, wiki ? item.destination : undefined, wiki ? resolveWiki?.(item.destination) ?? true : true), side: -1 }).range(item.at)] }
+    if (item.kind === 'image') { const wiki = source.slice(item.at).startsWith('![[') || source.slice(item.at).startsWith(':wiki['); return [Decoration.widget({ widget: new ImageWidget(resolveImage?.(item.destination) ?? null, item.alt, wiki ? item.destination : undefined, wiki ? resolveWiki?.(item.destination) ?? true : true), side: -1 }).range(item.at)] }
     if (item.kind === 'line') return [Decoration.line({ class: item.className }).range(item.at)]
     return [Decoration.line({ class: `carve-live-heading carve-live-heading-${item.level}` }).range(item.from)]
   })

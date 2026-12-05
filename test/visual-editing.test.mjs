@@ -3,6 +3,7 @@ import test from 'node:test'
 import { Window } from 'happy-dom'
 import { installObsidianDom } from './setup-dom.mjs'
 import { parseTrustedHtml } from '../dist-test/dom-html.js'
+import { wikilinks } from '@markup-carve/carve/extensions'
 
 const window = new Window()
 installObsidianDom(window)
@@ -75,6 +76,28 @@ test('links can be inserted at a collapsed caret without a dummy selection', () 
   assert.equal(insertVisualLink(surface, 'https://example.com', 'Example', selectTextNode(surface.querySelector('p'), 4)), true)
   assert.equal(surface.innerHTML, '<p>See <a href="https://example.com">Example</a></p>')
   assert.equal(insertVisualLink(surface, 'javascript:alert(1)', 'unsafe', document.getSelection()), false)
+})
+
+test('visual insertion of a vault note writes the wiki extension form', () => {
+  const surface = document.createElement('article'); surface.innerHTML = '<p>See </p>'; document.body.append(surface)
+  assert.equal(insertVisualLink(surface, 'Guide.crv', 'the guide', selectTextNode(surface.querySelector('p'), 4)), true)
+  assert.equal(visualHtmlToSource(surface.innerHTML).source.trim(), 'See :wiki[Guide|the guide]')
+})
+
+test('visual wiki labels with opening brackets keep their links', () => {
+  const surface = document.createElement('article'); surface.innerHTML = '<p>See </p>'; document.body.append(surface)
+  assert.equal(insertVisualLink(surface, 'Guide.crv', 'a[b', selectTextNode(surface.querySelector('p'), 4)), true)
+  const source = visualHtmlToSource(surface.innerHTML).source.trim()
+  assert.equal(source, 'See :wiki[Guide|a\\[b]')
+  assert.match(carveToHtml(source, { rawHtml: false, ...wikilinks({ urlGenerator: (page) => page, cssClass: 'carve-wikilink' }) }), /<a href="Guide"[^>]*>a\[b<\/a>/)
+})
+
+test('a visual wiki link around formatted text keeps that formatting', () => {
+  const surface = document.createElement('article'); surface.innerHTML = '<p>See <strong>bold</strong> now</p>'; document.body.append(surface)
+  const range = document.createRange(); range.selectNode(surface.querySelector('strong'))
+  const selection = document.getSelection(); selection.removeAllRanges(); selection.addRange(range)
+  assert.equal(insertVisualLink(surface, 'Guide.crv', 'Guide', selection), true)
+  assert.equal(visualHtmlToSource(surface.innerHTML).source, 'See [*bold*](Guide.crv){data-wikilink=Guide} now\n')
 })
 
 test('structured formatting uses Range and DOM operations', () => {

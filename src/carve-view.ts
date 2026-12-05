@@ -27,6 +27,7 @@ import { buildHtmlDocument, encodePathHref, freeHtmlPath, inlineExportImages, re
 import { type ReviewEdit } from './review'
 import { mountVisualEditor } from './visual-view'
 import { drawDiagnostics, drawInspector } from './view-helpers'
+import { wikiDropSource } from './wiki-convert'
 
 import type CarvePlugin from './main.js'
 import { showIssueNotice } from './view-helpers.js'
@@ -206,6 +207,21 @@ export class CarveView extends TextFileView implements HoverParent {
           // Ctrl/cmd-click on an include directive opens the file it names,
           // the same gesture Obsidian uses for a link.
           EditorView.domEventHandlers({
+            drop: (event, view) => {
+              const at = view.posAtCoords({ x: event.clientX, y: event.clientY })
+              const source = view.state.doc.toString()
+              const line = at === null ? null : view.state.doc.lineAt(at)
+              const standalone = line !== null && !source.slice(line.from, at ?? line.from).trim() && !source.slice(at ?? line.to, line.to).trim()
+              const inserted = wikiDropSource(event.dataTransfer?.getData('text/plain') ?? '', standalone, (target, heading) => {
+                const file = this.plugin.resolveCarve(target, this.file?.path ?? '')
+                const headings = file ? this.plugin.index.get(file.path)?.headings : undefined
+                return headings?.find((item) => item.id === heading || item.text === heading)?.id ?? null
+              })
+              if (!inserted || at === null) return false
+              event.preventDefault()
+              view.dispatch({ changes: { from: at, insert: inserted }, selection: { anchor: at + inserted.length } })
+              return true
+            },
             mousedown: (event, view) => {
               if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return false
               const offset = view.posAtCoords({ x: event.clientX, y: event.clientY })
@@ -252,7 +268,7 @@ export class CarveView extends TextFileView implements HoverParent {
     action('S', 'Strikethrough', toggleStrike)
     action('=', 'Highlight', toggleHighlight)
     action('`c`', 'Inline code', toggleCode)
-    action('Link', 'Create link (Ctrl/Cmd+K)', createLink)
+    action('Link', 'Create wiki link (Ctrl/Cmd+K)', createLink)
     action('P', 'Paragraph', (view) => setHeading(view, 0))
     action('H1', 'Heading 1', (view) => setHeading(view, 1))
     action('H2', 'Heading 2', (view) => setHeading(view, 2))
@@ -285,11 +301,11 @@ export class CarveView extends TextFileView implements HoverParent {
     const candidates = site.target === undefined ? wikiCandidates(site.embed ? files.filter((file) => file.extension === 'crv') : files) : (() => {
       const file = this.plugin.resolveWiki(site.target, this.file?.path ?? '')
       if (!file) return []
-      const headings = file.extension === 'crv' ? this.plugin.index.get(file.path)?.headings.map((item) => item.text) ?? [] : this.app.metadataCache.getFileCache(file)?.headings?.map((item) => item.heading) ?? []
-      return [...new Set(headings)].map((heading) => ({ path: file.path, label: heading, insert: heading }))
+      const headings = file.extension === 'crv' ? this.plugin.index.get(file.path)?.headings.map((item) => ({ text: item.text, id: item.id })) ?? [] : this.app.metadataCache.getFileCache(file)?.headings?.map((item) => ({ text: item.heading, id: undefined })) ?? []
+      return [...new Set(headings.map((item) => item.text))].map((heading) => ({ path: file.path, label: heading, insert: heading, headingId: headings.find((item) => item.text === heading)?.id }))
     })()
     const fuzzy = prepareFuzzySearch(site.query)
-    const options = candidates.map((item) => ({ item, score: site.query ? fuzzy(item.label)?.score ?? -Infinity : 0 })).filter(({ score }) => score !== -Infinity).sort((a, b) => b.score - a.score || a.item.label.localeCompare(b.item.label)).map(({ item }) => ({ label: item.label, detail: item.path, apply: (view: EditorView) => { const current = wikiContext(view.state.doc.toString(), view.state.selection.main.head); if (!current) return; const edit = wikiInsertion(view.state.doc.toString(), current.from, view.state.selection.main.head, item.insert, current.target !== undefined); view.dispatch({ changes: { from: edit.from, to: edit.to, insert: edit.insert }, selection: { anchor: edit.cursor } }) } }))
+    const options = candidates.map((item) => ({ item, score: site.query ? fuzzy(item.label)?.score ?? -Infinity : 0 })).filter(({ score }) => score !== -Infinity).sort((a, b) => b.score - a.score || a.item.label.localeCompare(b.item.label)).map(({ item }) => ({ label: item.label, detail: item.path, apply: (view: EditorView) => { const current = wikiContext(view.state.doc.toString(), view.state.selection.main.head); if (!current) return; const edit = wikiInsertion(view.state.doc.toString(), current.from, view.state.selection.main.head, item.insert, current.target !== undefined, 'headingId' in item && typeof item.headingId === 'string' ? item.headingId : undefined); view.dispatch({ changes: { from: edit.from, to: edit.to, insert: edit.insert }, selection: { anchor: edit.cursor } }) } }))
     return { from: site.from, options, filter: false }
   }
 
@@ -596,8 +612,8 @@ export class CarveView extends TextFileView implements HoverParent {
   private drawDiagnostics(parent: HTMLElement, diagnostics: readonly IncludeDiagnostic[], suppressed: number): void { drawDiagnostics(parent, diagnostics, suppressed) }
 
   private async resolveEmbeds(root: HTMLElement, sourcePath: string, depth: number): Promise<void> {
-    for (const link of Array.from(root.querySelectorAll<HTMLAnchorElement>('a.carve-embed'))) {
-      const target = link.dataset.carveEmbed
+    for (const link of Array.from(root.querySelectorAll<HTMLAnchorElement>('a.carve-wikilink[embed], a.carve-embed'))) {
+      const target = link.dataset.wikilink ?? link.dataset.carveEmbed
       const origin = link.getAttribute(ORIGIN_ATTRIBUTE) ?? sourcePath
       const file = target ? this.plugin.resolveCarve(target, origin) : null
       const box = createDiv(); box.addClass('carve-embedded-note')

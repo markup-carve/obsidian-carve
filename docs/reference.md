@@ -26,8 +26,9 @@ The plugin registers `.crv` as its own Obsidian view and provides four modes: A 
   link and tag variables. It covers the visible part of a note plus a margin
   and refreshes shortly after typing stops, so a large note stays responsive. Authored markers hide away from the cursor and reappear exactly
   where they can be edited.
-  Wikilink completion starts after `[[` or `![[` and offers vault files.
-  After `[[target#`, it offers headings from Carve or Markdown targets.
+  Wikilink completion starts after legacy `[[` or canonical `:wiki[` and offers
+  vault files. Accepting a legacy completion writes `:wiki[...]`. After a
+  target and `#`, it offers headings from Carve or Markdown targets.
 - **Live split** keeps the CodeMirror source and rendered document side by side
   and refreshes the preview as you type. Its source pane deliberately remains a
   conventional highlighted editor because the adjacent pane supplies the
@@ -52,6 +53,8 @@ immediately creates the corresponding rendered block. Saving writes canonical
 Carve 0.2, so a `#` heading comes back as an `=` heading. Frontmatter bytes remain outside the editable DOM, conversion
 warnings are visible, and **Revert source** discards the whole visual session.
 Advanced constructs remain lossless through protected rendered nodes.
+Plain-text vault links inserted in Visual mode save as `:wiki[...]`. A link
+around formatted text stays an ordinary Carve link so its formatting survives.
 
 ### Visual-mode boundary
 
@@ -209,11 +212,13 @@ open notes with unsaved edits included. A rewritten link keeps its form
 (extension, path, `#Heading`, `|label`); when the short name would open another
 file it is written as a path, from the vault root if needed, and a link no form
 can reach is left as it was. Disable this under **Update Carve links when a
-file is renamed**.
+file is renamed**. Parsed `{{ path }}` includes also keep pointing to the renamed
+file, with their `#id`, relative or vault-root path style, and brace spacing intact.
 
-- `[[Note]]` and `[[Note|label]]` become navigable vault links. A target
+- `:wiki[Note]` and `:wiki[Note|label]` become navigable vault links through
+  carve-js's standard `wiki` extension (C2-X-057). A target
   resolves next to the linking note, then from the vault root, then by a
-  basename only one Carve file has. `[[/folder/Note]]` names a path from the
+  basename only one Carve file has. `:wiki[/folder/Note]` names a path from the
   vault root only.
 - Rename a note from its tab title or from the inline title above the
   document in the Reading view and Live split, as in Markdown. Obsidian's
@@ -226,8 +231,14 @@ file is renamed**.
   Reading, Live split, embed titles, and Source Live Preview links.
 - Missing wikilink targets have Obsidian's unresolved link class in Reading,
   Live split, and Source Live Preview.
-- `![[Note]]` embeds and renders another Carve note, with a depth limit for
-  cyclic documents.
+- A standalone `![[Note]]` is written as `{{ Note.crv }}`. A heading embed is
+  written as `{{ Note.crv#id }}` when the target heading or authored block id
+  resolves. An embed inside a sentence uses `:wiki[Note]{embed}`. Includes have
+  a depth limit for cyclic documents.
+- Old `[[Note]]`, `[[Note|label]]`, and `![[Note]]` still render. The commands
+  **Convert wiki links to :wiki (current note)** and **(whole vault)** apply
+  U-423 and U-424 and report separate counts for includes, inline embeds, and
+  unresolved heading embeds, and labeled embeds.
 - YAML, TOML, and JSON frontmatter appears in a Properties inspector.
 - Carve tags and headings feed the Tags and Outline inspectors.
 - A public-API-only Carve index updates on create, edit, rename, and delete;
@@ -275,7 +286,7 @@ replacing each one with the file it names.
 - Included content is rendered under the same rules as the document itself:
   raw HTML stays disabled.
 - **A link resolves against the file that wrote it.** A child saying
-  `[rel](foo.crv)` or `[[Sibling]]` opens the note beside the child, not beside
+  `[rel](foo.crv)` or `:wiki[Sibling]` opens the note beside the child, not beside
   the root document it was inlined into, and a link inside an embedded note
   resolves against that note. A destination that names its target without a
   folder - an absolute URL, `/vault-root`, a bare `#fragment` - is untouched.
@@ -306,8 +317,8 @@ replacing each one with the file it names.
   - A link that names its target without a folder - an absolute URL,
     `/vault-root`, a bare `#fragment` - is never marked, on any path, because
     the file it was written in cannot change where it points. A child's
-    `[[Sibling]]` is not marked either: the reading view has already rebased it
-    against the child's folder, so it is the child's own link already.
+    legacy `[[Sibling]]` is rebased while it is read; a canonical wiki link
+    carries the child's origin so it resolves against that folder.
 
   **Which of the two gestures reaches a mark depends on whether it sits on a
   link.** Ctrl/cmd-click is the link's own gesture wherever there is one: on a
@@ -338,17 +349,16 @@ Three consequences are reported when the command finishes, because none of them
 is visible in the result:
 
 - **The output is canonical Carve.** Parent and children both go through the
-  writer, so formatting is normalized rather than preserved. What the author
-  wrote is left alone in one respect that matters here: wiki syntax is not
-  rewritten into Carve links, so a flattened document can be edited on in
-  Obsidian.
+  writer, so formatting is normalized rather than preserved. Legacy wiki links
+  are written in the canonical `:wiki[...]` form, so the flattened document
+  stays readable in Carve hosts with the standard wiki extension.
 - **Colliding ids are kept.** Carve 0.2 renames no ids, so an explicit heading
   id or footnote label a child shares with the parent stays in both places,
   as it does in the expanded original.
-- **A child's wikilinks are respelled from the vault root.** `[[Sibling]]`
+- **A child's wikilinks are respelled from the vault root.** `:wiki[Sibling]`
   written in `book/sub/child.crv` names `book/sub/Sibling`; sitting in
   `book/root.flat.crv` the same text reads as `book/Sibling`. It becomes
-  `[[book/sub/Sibling|Sibling]]`, which is the file the child meant and the
+  `:wiki[book/sub/Sibling|Sibling]`, which is the file the child meant and the
   label the child showed. It stays wiki syntax, so Obsidian's own renaming and
   backlinks keep working on it.
 

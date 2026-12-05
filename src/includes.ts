@@ -14,7 +14,7 @@
  */
 import { includeDependencies, parseWithDiagnostics, render, renderWithDocumentTransforms, type Diagnostic, type DocumentNode, type DocumentTransform, type IncludeDependency, type IncludeRequest, type RenderOptions } from '@markup-carve/carve'
 import { byteToUtf16 } from './engine.js'
-import { ORIGIN_ATTRIBUTE, RENDER_OPTIONS, isFolderRelativeDestination, rewriteWikiSyntax } from './render.js'
+import { ORIGIN_ATTRIBUTE, RENDER_OPTIONS, WIKI_EXTENSIONS, isFolderRelativeDestination, rewriteLegacyForRendering } from './render.js'
 
 /** The vault, narrowed to what expansion needs, so tests need no Obsidian. */
 export interface VaultGateway {
@@ -33,6 +33,8 @@ export interface IncludeDiagnostic {
 
 export interface PreviewExpansion {
   doc: DocumentNode
+  /** Whether default wiki parsing was needed by the root or an included file. */
+  wikiExtensionActive: boolean
   diagnostics: IncludeDiagnostic[]
   /** Warnings the engine raised but did not retain; see IncludeOptions.maxWarnings. */
   suppressed: number
@@ -218,19 +220,20 @@ export async function expandForPreview(source: string, options: PreviewExpansion
   // The child's wikilinks are rebased against the child's own folder: once its
   // content is inlined the reading view only knows the ROOT document's path, so
   // an unrebased `[[Sibling]]` would open a note beside the root.
-  const rewrite = (text: string, base: string): string => (options.rewriteWiki ?? true) ? rewriteWikiSyntax(text, base) : text
+  const rewrite = (text: string, base: string): string => (options.rewriteWiki ?? true) ? rewriteLegacyForRendering(text, base) : text
   // Extensions are parse-stage: one handed only to the renderer adds no syntax.
   const parseOptions = {
     positions: true as const,
-    ...(options.renderOptions?.extensions ? { extensions: options.renderOptions.extensions } : {}),
     ...(options.renderOptions?.headingIds ? { headingIds: options.renderOptions.headingIds } : {}),
   }
   const rewritten = rewrite(source, '')
+  let needsWikiExtension = rewritten.includes(':wiki[')
   // A read that throws is not retried: without this the next round would ask
   // for it again and the loop would only end at the round cap.
   const unreadable = new Set<string>()
 
   for (let round = 0; ; round++) {
+    let foundCanonicalWiki = needsWikiExtension
     const attempted = new Set<string>()
     const denied = new Set<string>()
     const pending = new Map<string, number>()
@@ -246,15 +249,23 @@ export async function expandForPreview(source: string, options: PreviewExpansion
       const cached = cache.get(vaultPath, mtime)
       if (cached === undefined) { pending.set(vaultPath, mtime); return { error: 'not_found' as const } }
       const text = rewrite(cached, directoryOf(vaultPath))
+      if (text.includes(':wiki[')) foundCanonicalWiki = true
       sources.set(vaultPath, text)
       return { text, id: vaultPath }
     }
-    const result = parseWithDiagnostics(rewritten, { ...parseOptions, includes: { resolver, file: sourcePath } })
+    const explicitExtensions = options.renderOptions?.extensions
+    const extensions = explicitExtensions !== undefined ? (explicitExtensions.length ? explicitExtensions : undefined)
+      : (needsWikiExtension ? WIKI_EXTENSIONS : undefined)
+    const result = parseWithDiagnostics(rewritten, { ...parseOptions, ...(extensions ? { extensions } : {}), includes: { resolver, file: sourcePath } })
+    // A cold or warm child can be the first file with canonical wiki syntax.
+    // Reparse once with the extension; this pass does not consume an include round.
+    if (options.renderOptions?.extensions === undefined && foundCanonicalWiki && !needsWikiExtension) { needsWikiExtension = true; round--; continue }
     const dependencies = includeDependencies(result.document)
 
     if (pending.size === 0 || round >= maxRounds) {
       return {
         doc: result.document,
+        wikiExtensionActive: options.renderOptions?.extensions === undefined && needsWikiExtension,
         diagnostics: classifyDiagnostics(result.diagnostics.filter((entry) => entry.code.startsWith('include-')), sources),
         suppressed: result.suppressedDiagnostics,
         watchPaths: watchPathsOf(dependencies, attempted),
@@ -288,7 +299,7 @@ const REBASED_BY_REWRITE = ['carve-wikilink', 'carve-embed']
  */
 export function stampIncludeOrigins(node: unknown, parentFile?: string): void {
   if (node === null || typeof node !== 'object') return
-  const record = node as { type?: string; href?: string; pos?: { file?: string }; attrs?: { classes?: string[]; keyValues?: [string, string][] } }
+  const record = node as { type?: string; name?: string; href?: string; props?: { target?: string }; pos?: { file?: string }; attrs?: { classes?: string[]; keyValues?: [string, string][] } }
   const file = record.pos?.file
   if (typeof record.type === 'string') {
     // An authored attribute of this name never survives. The origin states
@@ -308,6 +319,8 @@ export function stampIncludeOrigins(node: unknown, parentFile?: string): void {
     //
     const stamp = record.type === 'link'
       ? file !== undefined && !rewritten && typeof record.href === 'string' && isFolderRelativeDestination(record.href)
+      : record.type === 'inline_extension' && record.name === 'carve.wiki'
+        ? file !== undefined && typeof record.props?.target === 'string' && isFolderRelativeDestination(record.props.target)
       : file !== undefined && file !== parentFile
     if (stamp) {
       record.attrs = record.attrs ?? {}
@@ -326,7 +339,7 @@ export async function renderCarveWithIncludes(source: string, options: PreviewEx
   const expansion = await expandForPreview(source, options)
   const renderOptions: PreviewRenderOptions = options.renderOptions ?? {}
   stampIncludeOrigins(expansion.doc)
-  const finalOptions = { ...renderOptions, ...RENDER_OPTIONS }
+  const finalOptions = { ...(expansion.wikiExtensionActive ? RENDER_OPTIONS : { rawHtml: false }), ...renderOptions, rawHtml: false }
   const html = options.transforms?.length ? renderWithDocumentTransforms(expansion.doc, options.transforms, finalOptions).html : render(expansion.doc, finalOptions)
   return { ...expansion, html }
 }

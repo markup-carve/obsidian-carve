@@ -1,5 +1,7 @@
 import { mappedNodes } from './engine.js'
 import { openFenceBefore } from './fences.js'
+import { escapeWikiTarget, includePathToken } from './wiki-source.js'
+import { withCrvExtension } from './metadata.js'
 
 export interface WikiFile { path: string; extension: string }
 export interface WikiCandidate { path: string; label: string; insert: string }
@@ -12,13 +14,45 @@ export function wikiCandidates(files: readonly WikiFile[]): WikiCandidate[] {
   return files.map((file) => { const full = spell(file); const name = full.split('/').at(-1)!; const insert = counts.get(name.toLowerCase()) === 1 ? name : full; return { path: file.path, label: insert, insert } })
 }
 
+/** Find the canonical opener that still owns the caret, including nested brackets. */
+function openCanonicalAt(before: string): number {
+  const open = before.lastIndexOf(':wiki[')
+  if (open < 0) return -1
+  let depth = 1
+  for (let at = open + 6; at < before.length; at++) {
+    const char = before[at]
+    if (char === '\\' && (before[at + 1] === '[' || before[at + 1] === ']')) { at++; continue }
+    if (char === '[') depth++
+    else if (char === ']') { depth--; if (depth === 0) return -1 }
+  }
+  return open
+}
+
+/** End of the current canonical target or heading, leaving its delimiter in place. */
+function canonicalFieldEnd(source: string, open: number, from: number, heading: boolean): number {
+  let depth = 1
+  for (let at = open + 6; at < source.length; at++) {
+    const char = source[at]
+    if (char === '\\' && (source[at + 1] === '[' || source[at + 1] === ']')) { at++; continue }
+    if (at >= from && depth === 1 && (char === ']' || char === '|' || !heading && char === '#')) return at
+    if (char === '[') depth++
+    else if (char === ']') { depth--; if (depth === 0) return at }
+    if (char === '\n') return at
+  }
+  return source.length
+}
+
 export function wikiContext(source: string, head: number): WikiContext | null {
   const before = source.slice(0, head)
   const lineStart = before.lastIndexOf('\n') + 1
-  const open = before.lastIndexOf('[[')
-  if (open < lineStart || before.lastIndexOf(']]') > open || openFenceBefore(source, head) !== null) return null
-  const inner = source.slice(open + 2, head)
-  if (/[\]\n|]/.test(inner) || open > 0 && source[open - 1] === '\\') return null
+  const legacy = before.lastIndexOf('[[')
+  const canonical = openCanonicalAt(before)
+  const isLegacy = canonical < 0
+  const open = isLegacy ? legacy : canonical
+  const delimiter = isLegacy ? 2 : 6
+  if (open < lineStart || isLegacy && before.lastIndexOf(']]') > open || openFenceBefore(source, head) !== null) return null
+  const inner = source.slice(open + delimiter, head)
+  if ((isLegacy && /[\]\n|]/.test(inner)) || (!isLegacy && /[\n|]/.test(inner)) || open > 0 && source[open - 1] === '\\') return null
   // Only the paragraph around the caret is parsed: a code span or comment never crosses a blank line, and fences were checked above.
   const start = Math.max(0, source.lastIndexOf('\n\n', open) + 1)
   const blank = source.indexOf('\n\n', head)
@@ -28,14 +62,44 @@ export function wikiContext(source: string, head: number): WikiContext | null {
   if (blocked) return null
   const hash = inner.indexOf('#')
   const embed = open > 0 && source[open - 1] === '!'
-  return hash < 0 ? { from: open + 2, query: inner, embed } : { from: open + 2 + hash + 1, query: inner.slice(hash + 1), target: inner.slice(0, hash), embed }
+  const decode = (value: string): string => isLegacy ? value : value.replace(/\\([\\[\]])/g, '$1')
+  return hash < 0 ? { from: open + delimiter, query: decode(inner), embed } : { from: open + delimiter + hash + 1, query: decode(inner.slice(hash + 1)), target: decode(inner.slice(0, hash)), embed }
 }
 
-export function wikiInsertion(source: string, from: number, to: number, value: string, heading = false): { from: number; to: number; insert: string; cursor: number } {
-  // The rest of the target (or heading) after the caret is replaced too, so completing inside `[[Gu|ide]]` keeps one link.
-  const rest = (heading ? /^[^\]|\n]*/ : /^[^\]|#\n]*/).exec(source.slice(to))![0]
-  const end = to + rest.length
+export function wikiInsertion(source: string, from: number, to: number, value: string, heading = false, headingId?: string): { from: number; to: number; insert: string; cursor: number } {
+  const escaped = escapeWikiTarget(value)
+  const before = source.slice(0, from)
+  const canonicalOpen = openCanonicalAt(before)
+  const legacyOpen = before.lastIndexOf('[[')
+  const legacy = canonicalOpen < 0
+  const end = legacy ? to + (heading ? /^[^\]|\n]*/ : /^[^\]|#\n]*/).exec(source.slice(to))![0].length : canonicalFieldEnd(source, canonicalOpen, to, heading)
   const tail = source.slice(end)
-  if (tail.startsWith(']]') || tail.startsWith('|') || !heading && tail.startsWith('#')) return { from, to: end, insert: value, cursor: from + value.length + (tail.startsWith(']]') ? 2 : 0) }
-  return { from, to: end, insert: `${value}]]`, cursor: from + value.length + 2 }
+  const close = legacy ? ']]' : ']'
+  const hasClose = tail.startsWith(close)
+  const hasContinuation = tail.startsWith('|') || !heading && tail.startsWith('#')
+  const replacement = `${escaped}${hasClose || hasContinuation ? '' : close}`
+  if (!legacy) return { from, to: end, insert: replacement, cursor: from + escaped.length + (hasClose ? close.length : hasContinuation ? 0 : close.length) }
+  const start = legacyOpen > 0 && source[legacyOpen - 1] === '!' ? legacyOpen - 1 : legacyOpen
+  const embed = start < legacyOpen
+  const prefix = source.slice(start, from).replace(/^!?\[\[/, ':wiki[')
+  const lineEnd = source.indexOf('\n', end)
+  const limit = lineEnd < 0 ? source.length : lineEnd
+  const foundClose = source.indexOf(']]', end)
+  const legacyClose = foundClose >= 0 && foundClose < limit ? foundClose : -1
+  const continuation = hasContinuation ? source.slice(end, legacyClose >= 0 ? legacyClose : limit) : ''
+  const aliasAt = continuation.indexOf('|')
+  const fragment = aliasAt < 0 ? continuation : continuation.slice(0, aliasAt)
+  const alias = aliasAt < 0 ? '' : `|${escapeWikiTarget(continuation.slice(aliasAt + 1))}`
+  const suffix = `${fragment.startsWith('#') ? `#${escapeWikiTarget(fragment.slice(1))}` : fragment}${alias}]`
+  const insert = `${prefix}${escaped}${suffix}${embed ? '{embed}' : ''}`
+  const replacedEnd = hasClose ? end + 2 : continuation ? legacyClose >= 0 ? legacyClose + 2 : limit : end
+  if (embed && !source.slice(source.lastIndexOf('\n', start - 1) + 1, start).trim() && !source.slice(replacedEnd, limit).trim() && !alias) {
+    const target = heading ? source.slice(legacyOpen + 2, from).split('#', 1)[0] : value
+    const fragmentId = heading ? headingId : fragment.startsWith('#') ? undefined : ''
+    if (fragmentId !== undefined) {
+      const include = `{{ ${includePathToken(withCrvExtension(target))}${fragmentId ? `#${fragmentId}` : ''} }}`
+      return { from: start, to: replacedEnd, insert: include, cursor: start + include.length }
+    }
+  }
+  return { from: start, to: replacedEnd, insert, cursor: start + prefix.length + escaped.length + (hasClose || !hasContinuation ? 1 : 0) }
 }

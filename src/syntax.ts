@@ -27,7 +27,7 @@ export const HIGHLIGHT_FULL_CONTEXT = 50_000
 
 // Constructs whose text is literal: a `[[...]]` inside one is not a wikilink.
 const LITERAL = /(?:^| )carve-tok-(?:code|code-block|comment|front-matter|metadata-block|attributes|raw|math|url|include-directive|autolink|escape)(?: |$)/
-const WIKILINK = /!?\[\[[^\]\n]+\]\]/g
+const WIKILINK = /!?\[\[[^\]\n]+\]\]|:wiki\[[^\]\n]+\](?:\{embed\})?/g
 
 function classesOf(token: PrismToken): string {
   const aliases = token.alias === undefined ? [] : Array.isArray(token.alias) ? token.alias : [token.alias]
@@ -61,7 +61,9 @@ export function carveTokenRanges(text: string, prism: TokenizingPrism, offset = 
   const walk = (stream: PrismStream, className: string): void => {
     if (typeof stream === 'string') return plain(stream, className)
     if (Array.isArray(stream)) { for (const part of stream) walk(part, className); return }
-    walk(stream.content, className ? `${className} ${classesOf(stream)}` : classesOf(stream))
+    const own = classesOf(stream)
+    const wiki = stream.type === 'extension' && text.startsWith(':wiki[', at - offset) ? ' carve-tok-wikilink' : ''
+    walk(stream.content, `${className ? `${className} ` : ''}${own}${wiki}`)
   }
   walk(prism.tokenize(text, grammar), '')
   return ranges
