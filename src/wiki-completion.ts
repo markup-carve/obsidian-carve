@@ -19,7 +19,12 @@ export function wikiContext(source: string, head: number): WikiContext | null {
   if (open < lineStart || before.lastIndexOf(']]') > open || openFenceBefore(source, head) !== null) return null
   const inner = source.slice(open + 2, head)
   if (/[\]\n|]/.test(inner) || open > 0 && source[open - 1] === '\\') return null
-  const blocked = mappedNodes(source).some((node) => node.start <= open && node.end > open && /^(?:code|code_span|inline_code|code_block|fenced_code|comment|critic_comment|raw_inline)$/.test(node.type))
+  // Only the paragraph around the caret is parsed: a code span or comment never crosses a blank line, and fences were checked above.
+  const start = Math.max(0, source.lastIndexOf('\n\n', open) + 1)
+  const blank = source.indexOf('\n\n', head)
+  const block = source.slice(start, blank === -1 ? source.length : blank)
+  const at = open - start
+  const blocked = mappedNodes(block).some((node) => node.start <= at && node.end > at && /^(?:code|code_span|inline_code|code_block|fenced_code|comment|critic_comment|raw_inline)$/.test(node.type))
   if (blocked) return null
   const hash = inner.indexOf('#')
   const embed = open > 0 && source[open - 1] === '!'

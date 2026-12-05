@@ -76,8 +76,9 @@ Run **Carve: Create new Carve note** to create an empty `.crv` note in Obsidian'
 
 - Wikilinks navigate between Carve notes, and embeds render with a depth limit.
 - Renaming a file updates links to it in Carve notes. Turn this off under **Update Carve links when a file is renamed**.
-- Hover over a wikilink to preview Markdown through Obsidian's Page preview,
-  or hold Ctrl/Cmd to preview a Carve target. Missing targets use the theme's
+- Hold Ctrl/Cmd and hover over a wikilink to preview it: Markdown targets
+  through Obsidian's Page preview (its "Carve" source setting can drop the
+  modifier), Carve targets in the plugin's own preview. Missing targets use the theme's
   unresolved link styling in Reading, Live split, and Source Live Preview.
 - Frontmatter appears in the plugin's Properties inspector.
 - Tags and headings feed the plugin's Tags and Outline inspectors.

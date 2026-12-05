@@ -172,8 +172,9 @@ file is renamed**.
   resolves next to the linking note, then from the vault root, then by a
   basename only one Carve file has. `[[/folder/Note]]` names a path from the
   vault root only.
-- Hovering a wikilink opens Obsidian's Page preview for Markdown targets.
-  Hold Ctrl/Cmd for a Carve target preview. The same behavior applies to
+- Hold Ctrl/Cmd and hover over a wikilink to preview it: Markdown targets open
+  in Obsidian's Page preview (its "Carve" source setting can drop the
+  modifier), Carve targets in the plugin's own preview. The same behavior applies to
   Reading, Live split, embed titles, and Source Live Preview links.
 - Missing wikilink targets have Obsidian's unresolved link class in Reading,
   Live split, and Source Live Preview.
