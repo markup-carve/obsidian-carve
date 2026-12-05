@@ -452,10 +452,10 @@ function applyLspEdits(text: string, edits: readonly ContinuationEdit[], cursor:
 }
 
 /** The smallest single change turning `before` into `after`. */
-function diffEdit(before: string, after: string, cursor: number): FormatEdit {
+function diffEdit(before: string, after: string, cursor: number, maxPrefix = Infinity): FormatEdit {
   let prefix = 0
   const limit = Math.min(before.length, after.length)
-  while (prefix < limit && before[prefix] === after[prefix]) prefix++
+  while (prefix < limit && prefix < maxPrefix && before[prefix] === after[prefix]) prefix++
   let suffix = 0
   while (suffix < limit - prefix && before[before.length - 1 - suffix] === after[after.length - 1 - suffix]) suffix++
   return { changes: [{ from: prefix, to: before.length - suffix, insert: after.slice(prefix, after.length - suffix) }], anchor: cursor, head: cursor }
@@ -508,7 +508,9 @@ export function listContinuationEdit(source: string, lineFrom: number, lineTo: n
   if (list) {
     const applied = applyLspEdits(blank, list, head + 1)
     const after = applied.text.slice(0, applied.cursor) + tail + applied.text.slice(applied.cursor)
-    return diffEdit(source, after, applied.cursor)
+    // Starting at the caret keeps the insertion on this line: a shared prefix that ran
+    // on into `- [x]` below put the break inside that item's hidden markers.
+    return diffEdit(source, after, applied.cursor, head)
   }
   const prefix = continuationPrefix(source.slice(0, head) + '\n' + source.slice(head), line)
   if (!prefix) return null

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- Enter at the end of a list item in Source mode inserts the new item on that line. The edit started inside the next item's hidden markers: on a document with tasks the caret jumped into the next task, and a hidden marker spanning the new line made CodeMirror throw, after which typed text showed on screen but was neither kept nor saved. Live Preview also drops any hidden range an edit stretches across a line break.
+
 ## 0.2.0 (2026-12-04)
 
 The plugin reads, previews and edits vault documents as Carve 0.2.

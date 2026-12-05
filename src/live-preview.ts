@@ -646,7 +646,12 @@ class LivePreviewState {
   update(update: ViewUpdate): void {
     if (update.docChanged) {
       this.source = update.state.doc.toString()
-      this.decorations = this.decorations.map(update.changes)
+      // A break typed inside a hidden range maps it across the break, which a
+      // ViewPlugin may not decorate; drop those until the next parse redraws.
+      const doc = update.state.doc
+      this.decorations = this.decorations.map(update.changes).update({
+        filter: (from, to, value) => !(value.point && from < to && doc.sliceString(from, to).includes('\n')),
+      })
       this.schedule(update.view)
       return
     }

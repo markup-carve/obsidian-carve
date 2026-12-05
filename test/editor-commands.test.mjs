@@ -254,3 +254,10 @@ test('task commands recognize progress and blocked markers', () => {
     assert.equal(apply(source, linePrefixEdit(source, 0, source.length, 'task').changes), 'work')
   }
 })
+
+test('Enter at the end of an item inserts on that line, not inside the next item', () => {
+  const source = '- Milk\n- [x] Done task\n'
+  const edit = listContinuationEdit(source, 0, 6, 6)
+  assert.deepEqual(edit.changes, [{ from: 6, to: 6, insert: '\n- ' }])
+  assert.equal(edit.head, 9)
+})
