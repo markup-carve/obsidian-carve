@@ -26,6 +26,7 @@
 - Enter at the end of a list item in Source mode inserts the new item on that line. The edit started inside the next item's hidden markers: on a document with tasks the caret jumped into the next task, and a hidden marker spanning the new line made CodeMirror throw, after which typed text showed on screen but was neither kept nor saved. Live Preview also drops any hidden range an edit stretches across a line break.
 - Visual mode loads MathJax before it typesets math. It threw `MathJax is not defined` when no Markdown note had loaded MathJax in the session.
 - An embed or link whose name two Carve files share is reported as missing instead of opening whichever file the vault listed first.
+- Visual mode no longer duplicates block constructs on save. A Mermaid diagram, callout or other block shown as an editable island was written back twice on every save, so each edit added another copy.
 
 ## 0.2.0 (2026-12-04)
 

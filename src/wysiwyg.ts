@@ -245,7 +245,12 @@ export function sourceToVisualDocument(source: string): VisualDocument {
   // The gap after a task box is CSS here: a space before an empty item's `<br>` collapses,
   // so the caret would touch the box and the text jump right once typed.
   let html = renderWithPendingTasks(protectedBody.source).replace(/(<input type="checkbox"[^>]*?) disabled(?=[\s>])/g, '$1').replace(/(<li\b[^>]*>\s*<input type="checkbox"[^>]*>)[ \t]+/g, '$1')
-  for (const [index, item] of protectedBody.opaque.entries()) html = html.split(item.token).join(`<carve-opaque class="carve-visual-opaque ${opaqueBlock(item) ? 'is-block' : 'is-inline'}" data-carve-opaque="${index}" contenteditable="false" role="button" tabindex="0" aria-label="Edit ${escapeHtml(item.kind.replace(/_/g, ' '))} construct" title="Double-click for live source editing; Enter for structured fields">${renderOpaqueConstruct(item)}</carve-opaque>`)
+  for (const [index, item] of protectedBody.opaque.entries()) {
+    const island = `<carve-opaque class="carve-visual-opaque ${opaqueBlock(item) ? 'is-block' : 'is-inline'}" data-carve-opaque="${index}" contenteditable="false" role="button" tabindex="0" aria-label="Edit ${escapeHtml(item.kind.replace(/_/g, ' '))} construct" title="Double-click for live source editing; Enter for structured fields">${renderOpaqueConstruct(item)}</carve-opaque>`
+    // Inside the engine's <p>, a block island's <pre>, <aside> or <table> makes the HTML parser close the paragraph and spill the content, which a save writes back as a second copy.
+    if (opaqueBlock(item)) html = html.split(`<p>${item.token}</p>`).join(island.replace('<carve-opaque ', '<carve-opaque data-carve-paragraph="" '))
+    html = html.split(item.token).join(island)
+  }
   const converted = visualHtmlToCarve(normalizeVisualHtml(html, protectedBody.opaque))
   const beforeSemantics = semanticJson(body)
   const canonicalBody = restoreAdvanced(converted.value, protectedBody.opaque)
@@ -270,7 +275,13 @@ export function visualHtmlToSource(html: string, frontmatter = '', opaque: reado
 
 /** Browser empty blocks represent spacing, not authored hard breaks. */
 export function normalizeVisualHtml(html: string, opaque: readonly OpaqueConstruct[] = []): string {
-  html = html.replace(/<carve-opaque\b[^>]*data-carve-opaque="(\d+)"[^>]*>[\s\S]*?<\/carve-opaque>/gi, (_whole, rawIndex: string) => opaque[Number(rawIndex)]?.token ?? '')
+  // An island lifted out of its paragraph gets the paragraph back, so the blank lines around the block survive.
+  html = html.replace(/<carve-opaque\b([^>]*)>[\s\S]*?<\/carve-opaque>/gi, (whole, attributes: string) => {
+    const index = /data-carve-opaque="(\d+)"/.exec(attributes)?.[1]
+    const token = index === undefined ? undefined : opaque[Number(index)]?.token
+    if (token === undefined) return index === undefined ? whole : ''
+    return /data-carve-paragraph/.test(attributes) ? `<p>${token}</p>` : token
+  })
   html = html.replace(/\sclass="([^"]*)"/gi, (whole, classes: string) => {
     const retained = classes.split(/\s+/).filter((name) => name && name !== 'is-carve-selected')
     return retained.length ? ` class="${retained.join(' ')}"` : ''
