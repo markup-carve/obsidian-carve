@@ -37,6 +37,9 @@ The plugin registers `.crv` as its own Obsidian view and provides four modes:
 - **Visual (experimental)** edits rendered prose directly and imports each
   change through Carve's safe HTML importer.
 
+Carve tabs reopen in their last view mode. In Source mode, Enter continues Arabic
+numbered lists and renumbers following items at the same indent.
+
 Use the book, pencil, and columns icons in the view header, or the matching
 `Carve: Open … view` commands.
 
@@ -153,7 +156,20 @@ whole body through HTML.
 
 ## Vault features
 
-- `[[Note]]` and `[[Note|label]]` become navigable vault links.
+**Carve: Create new Carve note** creates an empty `.crv` file in Obsidian's
+new-note folder and opens Source mode. Use **New Carve note** in a folder's
+context menu to create one there. Names start at `Untitled.crv` and increment
+when needed. Renaming a file updates links and embeds to it in Carve notes,
+open notes with unsaved edits included. A rewritten link keeps its form
+(extension, path, `#Heading`, `|label`); when the short name would open another
+file it is written as a path, from the vault root if needed, and a link no form
+can reach is left as it was. Disable this under **Update Carve links when a
+file is renamed**.
+
+- `[[Note]]` and `[[Note|label]]` become navigable vault links. A target
+  resolves next to the linking note, then from the vault root, then by a
+  basename only one Carve file has. `[[/folder/Note]]` names a path from the
+  vault root only.
 - `![[Note]]` embeds and renders another Carve note, with a depth limit for
   cyclic documents.
 - YAML, TOML, and JSON frontmatter appears in a Properties inspector.

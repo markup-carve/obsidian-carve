@@ -60,6 +60,9 @@ Visual mode directly edits prose, headings, emphasis, links, lists, quotes,
 tables, and code blocks. It inserts math, diagrams, callouts, and footnotes,
 then edits them through protected nodes that retain their source bytes.
 
+Carve tabs reopen in their last view mode. In Source mode, Enter continues ordered
+lists and renumbers following items.
+
 Switch modes with the book, pencil, and columns icons or the matching
 `Carve: Open ... view` commands.
 
@@ -68,7 +71,10 @@ toolbar, keyboard, table, paste, undo, and protected-node behavior.
 
 ## Vault integration
 
+Run **Carve: Create new Carve note** to create an empty `.crv` note in Obsidian's new-note folder. A folder's context menu also has **New Carve note**.
+
 - Wikilinks navigate between Carve notes, and embeds render with a depth limit.
+- Renaming a file updates links to it in Carve notes. Turn this off under **Update Carve links when a file is renamed**.
 - Frontmatter appears in the plugin's Properties inspector.
 - Tags and headings feed the plugin's Tags and Outline inspectors.
 - A Carve index supports its Backlinks panel and search.

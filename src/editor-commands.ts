@@ -507,7 +507,47 @@ export function listContinuationEdit(source: string, lineFrom: number, lineTo: n
   const list = listContinuationEdits(blank, { line, character: 0 })
   if (list) {
     const applied = applyLspEdits(blank, list, head + 1)
-    const after = applied.text.slice(0, applied.cursor) + tail + applied.text.slice(applied.cursor)
+    let after = applied.text.slice(0, applied.cursor) + tail + applied.text.slice(applied.cursor)
+    // The lead may include quote markers: `> 1. One` continues as `> 2. `.
+    const marker = /^((?:[ \t]*>[ \t]?)*)([ \t]*)([0-9]+)([.)])([ \t]+)/
+    const ordered = marker.exec(before)
+    const inserted = marker.exec(after.slice(head + 1))
+    if (ordered && inserted && inserted[1] === ordered[1] && inserted[2] === ordered[2] && inserted[4] === ordered[4] && Number(inserted[3]) === Number(ordered[3]) + 1) {
+      const start = after.indexOf('\n', applied.cursor)
+      if (start !== -1) {
+        const lines = after.slice(start + 1).split('\n')
+        let next = Number(ordered[3]) + 2
+        // Each line splits into its quote markers and a body; only lines at the item's quote depth belong to the list.
+        const depth = (lead: string): number => lead.split('>').length - 1
+        const split = (text: string): { depth: number, body: string } => { const lead = /^(?:[ \t]*>[ \t]?)*/.exec(text)![0]; return { depth: depth(lead), body: text.slice(lead.length) } }
+        const level = depth(ordered[1]!)
+        const indent = ordered[2]!.length
+        const blank = (text: string): boolean => { const line = split(text); return line.depth === level && line.body.trim() === '' }
+        const deeper = (text: string): boolean => { const line = split(text); return line.depth === level && line.body.trim() !== '' && /^[ \t]*/.exec(line.body)![0].length > indent }
+        const sibling = (text: string): RegExpExecArray | null => { const item = marker.exec(text); return item && depth(item[1]!) === level && item[2]!.length === indent && item[4] === ordered[4] ? item : null }
+        for (let i = 0; i < lines.length; i++) {
+          const text = lines[i]!
+          // Nested items, continuation lines and the blank lines of a loose list stay inside the list.
+          if (blank(text)) {
+            const following = lines.slice(i + 1).find((later) => !blank(later))
+            if (following !== undefined && (deeper(following) || sibling(following))) continue
+            break
+          }
+          if (deeper(text)) continue
+          const item = sibling(text)
+          if (!item) {
+            // Lazy continuation: Carve keeps any line in the item except a break, fence, table row or list marker; a fence stops the scan so its content is never renumbered.
+            const line = split(text)
+            if (line.depth === level && !/^[ \t]*(?:\*\*\*|:{3}|`{3}|~{3}|\||[-*][ \t]|[0-9]+[.)][ \t]|(?:[a-zA-Z]|[ivxlcdmIVXLCDM]+)[.)][ \t])/.test(line.body)) continue
+            break
+          }
+          // A zero-padded marker keeps its width: `02.` becomes `03.`.
+          const number = item[3]!.startsWith('0') ? String(next++).padStart(item[3]!.length, '0') : String(next++)
+          lines[i] = `${item[1]}${item[2]}${number}${item[4]}${item[5]}${text.slice(item[0].length)}`
+        }
+        after = after.slice(0, start + 1) + lines.join('\n')
+      }
+    }
     // Starting at the caret keeps the insertion on this line: a shared prefix that ran
     // on into `- [x]` below put the break inside that item's hidden markers.
     return diffEdit(source, after, applied.cursor, head)
