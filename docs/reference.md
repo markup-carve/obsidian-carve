@@ -192,6 +192,9 @@ file is renamed**.
   links Obsidian resolved to the open file.
 - The status bar shows the active Carve note's parse issue count. Click the
   item to read the messages; it disappears when there are no issues.
+  Obsidian mobile has no status bar, so on phones and tablets a warning icon
+  in the view header shows instead when the note has parse issues; tap it for
+  the messages.
 - `Carve: Search files, headings, and tags` searches that index.
 - Admonitions, embedded notes, tables, and the inspector use Obsidian theme
   variables and remain responsive on narrow/mobile layouts.

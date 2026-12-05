@@ -24,6 +24,7 @@
 - Rename a Carve note from its tab title or its inline title, as in Markdown.
 - Copy buttons on code blocks in the Reading view, Live split, embeds and hover previews.
 - On phones the Source and Visual toolbars are one scrollable row instead of several wrapped rows.
+- On mobile, a warning icon in the view header shows a note's parse issues, since Obsidian mobile has no status bar.
 
 ### Fixes
 
@@ -31,6 +32,7 @@
 - Visual mode loads MathJax before it typesets math. It threw `MathJax is not defined` when no Markdown note had loaded MathJax in the session.
 - An embed or link whose name two Carve files share is reported as missing instead of opening whichever file the vault listed first.
 - Visual mode no longer duplicates block constructs on save. A Mermaid diagram, callout or other block shown as an editable island was written back twice on every save, so each edit added another copy.
+- On phones, Obsidian's floating navigation bar no longer covers the bottom of a Carve note, such as the status line of Visual mode.
 
 ## 0.2.0 (2026-12-04)
 
