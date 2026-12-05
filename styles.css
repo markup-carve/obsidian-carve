@@ -172,6 +172,8 @@
   padding: 0 0.3em;
   user-select: none;
 }
+.carve-editor .carve-live-wikilink.is-unresolved,
+.carve-editor .carve-live-image.is-unresolved { color: var(--link-unresolved-color); opacity: var(--link-unresolved-opacity); }
 .carve-editor .carve-live-image-preview {
   display: inline-block;
   max-width: min(100%, 32rem);
@@ -362,3 +364,4 @@
 .carve-source-editor .carve-tok-caption:not(.carve-tok-bold) { font-weight: normal; }
 .carve-source-editor .carve-tok-caption:is([class="carve-tok-caption carve-tok-punctuation"], [class="carve-tok-caption carve-tok-title carve-tok-punctuation"]) { color: var(--carve-syntax-caption-marker); font-weight: 700; font-style: normal; }
 /* END generated Carve syntax palette */
+.carve-hover-preview { padding: var(--size-4-3) var(--size-4-4); }

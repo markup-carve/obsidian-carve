@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Window } from 'happy-dom'
 import { render as carveToHtml } from '@markup-carve/carve'
-import { LIVE_PREVIEW_IDLE_MS, LIVE_PREVIEW_MAX_SOURCE_LENGTH, LIVE_PREVIEW_WINDOW_MARGIN, LIVE_PREVIEW_WINDOW_THRESHOLD, createCarveLivePreview, livePresentations, livePreviewWindow, nodesInRanges, livePreviewDelay, liveTaskMarkers, taskBackspaceEdit, taskCaretTarget, taskToggle } from '../dist-test/live-preview.js'
+import { LIVE_PREVIEW_IDLE_MS, LIVE_PREVIEW_MAX_SOURCE_LENGTH, LIVE_PREVIEW_WINDOW_MARGIN, LIVE_PREVIEW_WINDOW_THRESHOLD, createCarveLivePreview, livePresentations, livePreviewWindow, nodesInRanges, livePreviewDelay, liveTaskMarkers, taskBackspaceEdit, taskCaretTarget, taskToggle, refreshWikiLinks } from '../dist-test/live-preview.js'
 
 test('typed ### heading becomes an H3 presentation outside the cursor', () => {
   assert.deepEqual(livePresentations('### Human heading', [{ from: 17, to: 17 }]), [
@@ -404,6 +404,35 @@ test('Obsidian wikilinks and embeds become source-backed widgets', () => {
   ])
   assert.ok(shown.some((item) => item.kind === 'image' && item.destination === 'Picture'))
   assert.equal(livePresentations(source, [{ from: 8, to: 8 }]).some((item) => item.kind === 'widget' && item.className === 'carve-live-wikilink'), false)
+})
+
+test('a Source Live Preview wikilink updates its unresolved class when a file appears', async () => {
+  const window = new Window()
+  const saved = {}
+  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement']) {
+    saved[name] = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { value: name === 'window' ? window : window[name], configurable: true, writable: true })
+  }
+  try {
+    const { EditorView } = await import('@codemirror/view')
+    const { EditorState } = await import('@codemirror/state')
+    const parent = window.document.createElement('div')
+    window.document.body.appendChild(parent)
+    let found = false
+    const source = '[[Missing]] trailing'
+    const view = new EditorView({ parent, state: EditorState.create({ doc: source, selection: { anchor: source.length }, extensions: [createCarveLivePreview(undefined, () => found)] }) })
+    await new Promise((resolve) => setTimeout(resolve, LIVE_PREVIEW_IDLE_MS + 40))
+    assert.ok(parent.querySelector('.carve-live-wikilink.internal-link.is-unresolved'))
+    found = true
+    view.dispatch({ effects: refreshWikiLinks.of() })
+    assert.ok(parent.querySelector('.carve-live-wikilink.internal-link:not(.is-unresolved)'))
+    view.destroy()
+  } finally {
+    for (const name of Object.keys(saved)) {
+      if (saved[name]) Object.defineProperty(globalThis, name, saved[name])
+      else delete globalThis[name]
+    }
+  }
 })
 
 test('a substitution arrow gives no insert or delete halves in 0.2 (U-069)', () => {

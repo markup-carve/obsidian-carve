@@ -48,7 +48,8 @@ The plugin registers `.crv` as its own view and provides four modes:
 - **Reading** renders the document with `@markup-carve/carve` and highlights
   code blocks, `carve` fences included, with Obsidian's Prism.
 - **Source** uses CodeMirror 6 with highlighting, search, history, and semantic
-  Live Preview.
+  Live Preview. After `[[` or `![[`, completion offers vault files; after
+  `[[target#`, it offers headings from that file.
 - Carve syntax colors in Source and Reading follow the vault's light or dark
   theme. Their palette is copied from carve-grammars commit `99715786` into
   `assets/syntax-palette.json` and generated into `styles.css`.
@@ -75,9 +76,16 @@ Run **Carve: Create new Carve note** to create an empty `.crv` note in Obsidian'
 
 - Wikilinks navigate between Carve notes, and embeds render with a depth limit.
 - Renaming a file updates links to it in Carve notes. Turn this off under **Update Carve links when a file is renamed**.
+- Hover over a wikilink to preview Markdown through Obsidian's Page preview,
+  or hold Ctrl/Cmd to preview a Carve target. Missing targets use the theme's
+  unresolved link styling in Reading, Live split, and Source Live Preview.
 - Frontmatter appears in the plugin's Properties inspector.
 - Tags and headings feed the plugin's Tags and Outline inspectors.
-- A Carve index supports its Backlinks panel and search.
+- The Backlinks inspector includes links from Carve and Markdown notes.
+- A status bar item shows parse issues for the active Carve note. Click it to
+  read the messages.
+- A Carve index supports heading and tag search. Quick switcher lists `.crv`
+  files by filename; it does not search their headings.
 - Source and visual views use Obsidian theme variables and responsive layouts.
 
 Raw HTML stays disabled on the vault rendering path.

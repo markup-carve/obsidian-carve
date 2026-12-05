@@ -412,9 +412,9 @@ export function livePresentations(
 }
 
 class MarkerWidget extends WidgetType {
-  constructor(private label: string, private className: string) { super() }
-  toDOM(): HTMLElement { const span = document.createElement('span'); span.className = this.className; span.textContent = this.label; return span }
-  eq(other: MarkerWidget): boolean { return this.label === other.label && this.className === other.className }
+  constructor(private label: string, private className: string, private destination?: string, private resolved = true) { super() }
+  toDOM(): HTMLElement { const span = document.createElement('span'); span.className = this.className; span.textContent = this.label; if (this.destination !== undefined) { span.dataset.carveTarget = this.destination; span.classList.add('internal-link'); span.classList.toggle('is-unresolved', !this.resolved) } return span }
+  eq(other: MarkerWidget): boolean { return this.label === other.label && this.className === other.className && this.destination === other.destination && this.resolved === other.resolved }
 }
 
 /** The edit that toggles the task marker of the list item starting at `at`: `x` unchecks, any other state checks. */
@@ -597,17 +597,19 @@ const backspaceTask: Command = (view) => {
 }
 
 class ImageWidget extends WidgetType {
-  constructor(private source: string | null, private alt: string) { super() }
+  constructor(private source: string | null, private alt: string, private destination?: string, private resolved = true) { super() }
   toDOM(): HTMLElement {
-    if (!this.source) { const badge = document.createElement('span'); badge.className = 'carve-live-image'; badge.textContent = `🖼 ${this.alt}`; return badge }
+    if (!this.source) { const badge = document.createElement('span'); badge.className = 'carve-live-image'; badge.textContent = `🖼 ${this.alt}`; if (this.destination) { badge.dataset.carveTarget = this.destination; badge.classList.add('internal-link'); badge.classList.toggle('is-unresolved', !this.resolved) } return badge }
     const image = document.createElement('img'); image.className = 'carve-live-image-preview'; image.src = this.source; image.alt = this.alt; image.loading = 'lazy'; return image
   }
-  eq(other: ImageWidget): boolean { return this.source === other.source && this.alt === other.alt }
+  eq(other: ImageWidget): boolean { return this.source === other.source && this.alt === other.alt && this.destination === other.destination && this.resolved === other.resolved }
 }
 
 export type ImageResolver = (destination: string) => string | null
+export type WikiResolver = (destination: string) => boolean
+export const refreshWikiLinks = StateEffect.define<void>()
 
-function decorations(source: string, nodes: readonly EditorMappedNode[], selections: readonly SelectionRange[], resolveImage?: ImageResolver): DecorationSet {
+function decorations(source: string, nodes: readonly EditorMappedNode[], selections: readonly SelectionRange[], resolveImage?: ImageResolver, resolveWiki?: WikiResolver): DecorationSet {
   const ranges = livePresentations(source, selections, nodes).flatMap((item) => {
     if (item.kind === 'hide') {
       // ViewPlugin decorations cannot replace a line break. Keep each break in
@@ -622,9 +624,9 @@ function decorations(source: string, nodes: readonly EditorMappedNode[], selecti
       return hidden
     }
     if (item.kind === 'mark') return [Decoration.mark({ class: item.className }).range(item.from, item.to)]
-    if (item.kind === 'widget') return [Decoration.widget({ widget: new MarkerWidget(item.label, item.className), side: -1 }).range(item.at)]
+    if (item.kind === 'widget') { const target = item.className === 'carve-live-wikilink' ? /^\[\[([^\]|]+)/.exec(source.slice(item.at))?.[1] : undefined; return [Decoration.widget({ widget: new MarkerWidget(item.label, item.className, target, target ? resolveWiki?.(target) ?? true : true), side: -1 }).range(item.at)] }
     if (item.kind === 'task') return [Decoration.widget({ widget: new TaskWidget(item.state), side: -1 }).range(item.at)]
-    if (item.kind === 'image') return [Decoration.widget({ widget: new ImageWidget(resolveImage?.(item.destination) ?? null, item.alt), side: -1 }).range(item.at)]
+    if (item.kind === 'image') { const wiki = source.slice(item.at).startsWith('![['); return [Decoration.widget({ widget: new ImageWidget(resolveImage?.(item.destination) ?? null, item.alt, wiki ? item.destination : undefined, wiki ? resolveWiki?.(item.destination) ?? true : true), side: -1 }).range(item.at)] }
     if (item.kind === 'line') return [Decoration.line({ class: item.className }).range(item.at)]
     return [Decoration.line({ class: `carve-live-heading carve-live-heading-${item.level}` }).range(item.from)]
   })
@@ -638,12 +640,13 @@ class LivePreviewState {
   private parsed: ParsedWindow | null = null
   private source: string
   private timer: ReturnType<typeof setTimeout> | null = null
-  constructor(view: EditorView, private resolveImage?: ImageResolver) {
+  constructor(view: EditorView, private resolveImage?: ImageResolver, private resolveWiki?: WikiResolver) {
     this.source = view.state.doc.toString()
     this.schedule(view)
   }
 
   update(update: ViewUpdate): void {
+    if (update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(refreshWikiLinks))) && this.parsed?.source === this.source) this.decorations = this.present(update.view)
     if (update.docChanged) {
       this.source = update.state.doc.toString()
       // A break typed inside a hidden range maps it across the break, which a
@@ -670,7 +673,7 @@ class LivePreviewState {
 
   private present(view: EditorView): DecorationSet {
     const parsed = this.parsed!
-    return decorations(parsed.source, nodesInRanges(parsed.nodes, view.visibleRanges), view.state.selection.ranges, this.resolveImage)
+    return decorations(parsed.source, nodesInRanges(parsed.nodes, view.visibleRanges), view.state.selection.ranges, this.resolveImage, this.resolveWiki)
   }
 
   private schedule(view: EditorView): void {
@@ -698,13 +701,13 @@ class LivePreviewState {
 }
 
 /** Live Preview that keeps Carve source authoritative and reveals syntax at the cursor. */
-export function createCarveLivePreview(resolveImage?: ImageResolver): Extension {
+export function createCarveLivePreview(resolveImage?: ImageResolver, resolveWiki?: WikiResolver): Extension {
   return [
     taskMarkerField,
     taskCaretFilter,
     EditorView.atomicRanges.of((view) => view.state.field(taskMarkerField)),
     Prec.high(keymap.of([{ key: 'Backspace', run: backspaceTask }, { key: 'ArrowLeft', run: leftOverTask }])),
-    ViewPlugin.define((view) => new LivePreviewState(view, resolveImage), { decorations: (value) => value.decorations }),
+    ViewPlugin.define((view) => new LivePreviewState(view, resolveImage, resolveWiki), { decorations: (value) => value.decorations }),
   ]
 }
 
