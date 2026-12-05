@@ -1,7 +1,7 @@
 import { basicSetup } from 'codemirror'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { FuzzySuggestModal, Modal, Notice, Platform, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TextFileView, WorkspaceLeaf, finishRenderMath, loadMermaid, loadPrism, normalizePath, renderMath, type App, type FuzzyMatch } from 'obsidian'
+import { FuzzySuggestModal, Modal, Notice, Platform, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TextFileView, WorkspaceLeaf, setIcon, finishRenderMath, loadMathJax, loadMermaid, loadPrism, normalizePath, renderMath, type App, type FuzzyMatch } from 'obsidian'
 import { CarveIndex } from './indexer'
 import { extractMetadata, headingsFromDocument, withCrvExtension, type CarveMetadata } from './metadata'
 import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, renderCarve, safeDecodeURIComponent } from './render'
@@ -19,6 +19,7 @@ import { addTableColumn, addTableRow, alignTableColumn, createTable, deleteTable
 import { applyVisualInputRule, backspaceVisualListItem, normalizeVisualTaskCaret, visualTaskCaretKey, clearVisualFormatting, continueVisualList, formatVisualBlock, indentVisualListItem, insertFormattedText, insertPlainText, insertSanitizedHtml, insertVisualLink, insertVisualRule, toggleVisualList, toggleVisualTask, toggleVisualTaskAtSelection, unlinkVisualSelection, wrapVisualSelection } from './visual-editing'
 import { captureVisualSnapshot, restoreVisualSnapshot, type VisualSnapshot } from './visual-history'
 import { previewHoldUpdate } from './preview-hold'
+import { decorateRich, decorateCallouts, renderPropertyValue } from './reading-decorate'
 
 export const CARVE_VIEW_TYPE = 'carve-view'
 export type CarveViewMode = 'preview' | 'source' | 'split' | 'visual'
@@ -290,9 +291,9 @@ export class CarveView extends TextFileView {
     const unlink = toolbar.createEl('button', { text: 'Unlink', attr: { type: 'button', title: 'Remove link' } })
     unlink.addEventListener('mousedown', (event) => { event.preventDefault(); if (unlinkVisualSelection(surface)) sync(); surface.focus() })
     const undo = toolbar.createEl('button', { text: 'Undo', attr: { type: 'button' } })
-    undo.addEventListener('mousedown', (event) => { event.preventDefault(); if (historyIndex > 0) { restoreVisualSnapshot(surface, history[--historyIndex]!); ensureTablePlaceholders(surface); sync(false) } surface.focus() })
+    undo.addEventListener('mousedown', (event) => { event.preventDefault(); if (historyIndex > 0) { restoreVisualSnapshot(surface, history[--historyIndex]!); void this.decorateVisualRich(surface); ensureTablePlaceholders(surface); sync(false) } surface.focus() })
     const redo = toolbar.createEl('button', { text: 'Redo', attr: { type: 'button' } })
-    redo.addEventListener('mousedown', (event) => { event.preventDefault(); if (historyIndex + 1 < history.length) { restoreVisualSnapshot(surface, history[++historyIndex]!); ensureTablePlaceholders(surface); sync(false) } surface.focus() })
+    redo.addEventListener('mousedown', (event) => { event.preventDefault(); if (historyIndex + 1 < history.length) { restoreVisualSnapshot(surface, history[++historyIndex]!); void this.decorateVisualRich(surface); ensureTablePlaceholders(surface); sync(false) } surface.focus() })
     let openOpaqueEditor: (target: EventTarget | null) => boolean = () => false
     const insertAdvanced = (label: string, kind: string, source: string): void => {
       const button = toolbar.createEl('button', { text: label, attr: { type: 'button', title: `Insert ${kind}`, 'aria-label': `Insert ${kind}` } })
@@ -469,8 +470,8 @@ export class CarveView extends TextFileView {
     surface.addEventListener('keydown', (event) => {
       if (event.ctrlKey || event.metaKey) {
         const key = event.key.toLowerCase()
-        if (key === 'z' && !event.shiftKey) { event.preventDefault(); if (historyIndex > 0) { restoreVisualSnapshot(surface, history[--historyIndex]!); ensureTablePlaceholders(surface); sync(false) }; return }
-        if (key === 'y' || (key === 'z' && event.shiftKey)) { event.preventDefault(); if (historyIndex + 1 < history.length) { restoreVisualSnapshot(surface, history[++historyIndex]!); ensureTablePlaceholders(surface); sync(false) }; return }
+        if (key === 'z' && !event.shiftKey) { event.preventDefault(); if (historyIndex > 0) { restoreVisualSnapshot(surface, history[--historyIndex]!); void this.decorateVisualRich(surface); ensureTablePlaceholders(surface); sync(false) }; return }
+        if (key === 'y' || (key === 'z' && event.shiftKey)) { event.preventDefault(); if (historyIndex + 1 < history.length) { restoreVisualSnapshot(surface, history[++historyIndex]!); void this.decorateVisualRich(surface); ensureTablePlaceholders(surface); sync(false) }; return }
         const tag = key === 'b' ? 'strong' : key === 'i' ? 'em' : null
         if (tag) { event.preventDefault(); if (inlineCommand(tag)) sync(); return }
         if (event.key === 'Enter') { event.preventDefault(); if (toggleVisualTaskAtSelection(surface)) sync(); return }
@@ -528,23 +529,7 @@ export class CarveView extends TextFileView {
   }
 
   private async decorateVisualRich(root: HTMLElement): Promise<void> {
-    let renderedMath = false
-    for (const math of Array.from(root.querySelectorAll<HTMLElement>('carve-opaque .math'))) {
-      const display = math.classList.contains('display')
-      const authored = math.textContent ?? ''
-      const tex = authored.replace(display ? /^\\\[|\\\]$/g : /^\\\(|\\\)$/g, '')
-      math.replaceWith(renderMath(tex, display)); renderedMath = true
-    }
-    if (renderedMath) await finishRenderMath()
-    const diagrams = Array.from(root.querySelectorAll<HTMLElement>('carve-opaque pre code.language-mermaid'))
-    if (!diagrams.length) return
-    const mermaid = await loadMermaid()
-    for (const [index, code] of diagrams.entries()) {
-      try {
-        const rendered = await mermaid.render(`carve-mermaid-${Date.now()}-${index}`, code.textContent ?? '')
-        const host = document.createElement('div'); host.className = 'carve-visual-mermaid'; host.innerHTML = rendered.svg; code.parentElement?.replaceWith(host)
-      } catch (error) { code.parentElement?.addClass('carve-visual-render-error'); code.parentElement?.setAttribute('title', String(error)) }
-    }
+    await decorateRich(root, { loadMathJax, renderMath, finishRenderMath, loadMermaid }, 'carve-opaque ')
   }
 
   private async renderPreview(preview: HTMLElement): Promise<void> {
@@ -568,8 +553,12 @@ export class CarveView extends TextFileView {
     // each node came from. The plain path has no tree, so the open file claims
     // every link - which is also what drops an origin the document wrote.
     if (!expansion) claimRenderedOrigins(article, this.file?.path ?? '')
-    this.decorateCallouts(article)
+    decorateCallouts(article, setIcon)
     await this.resolveEmbeds(article, this.file?.path ?? '', 0)
+    if (serial !== this.renderSerial) return
+    // A math or diagram failure keeps its source on screen and must not cost the inspector.
+    try { await decorateRich(article, { loadMathJax, renderMath, finishRenderMath, loadMermaid }, '', () => serial === this.renderSerial) } catch (error) { console.error('Carve: rich content', error) }
+    if (serial !== this.renderSerial) return
     const prism = await this.plugin.prism()
     if (serial !== this.renderSerial) return
     highlightCodeBlocks(article, prism)
@@ -716,13 +705,6 @@ export class CarveView extends TextFileView {
     if (suppressed > 0) box.createDiv({ cls: 'carve-include-diagnostics-more', text: `${suppressed} further warning${suppressed === 1 ? '' : 's'} not shown.` })
   }
 
-  private decorateCallouts(root: HTMLElement): void {
-    for (const el of Array.from(root.querySelectorAll<HTMLElement>('.admonition'))) {
-      const type = Array.from(el.classList).find((name) => name !== 'admonition') ?? 'note'
-      el.addClass('callout'); el.dataset.callout = type
-    }
-  }
-
   private async resolveEmbeds(root: HTMLElement, sourcePath: string, depth: number): Promise<void> {
     for (const link of Array.from(root.querySelectorAll<HTMLAnchorElement>('a.carve-embed'))) {
       const target = link.dataset.carveEmbed
@@ -737,7 +719,7 @@ export class CarveView extends TextFileView {
         // The body is another file's content displayed inside this document,
         // so its relative links belong to that file, not to the open note.
         claimRenderedOrigins(body, file.path)
-        this.decorateCallouts(body)
+        decorateCallouts(body, setIcon)
         await this.resolveEmbeds(body, file.path, depth + 1)
       }
       link.replaceWith(box)
@@ -770,7 +752,7 @@ export class CarveView extends TextFileView {
     const properties = Object.entries(metadata.properties)
     if (properties.length) {
       parent.createEl('h3', { text: 'Properties' }); const list = parent.createEl('dl')
-      for (const [key, value] of properties) { list.createEl('dt', { text: key }); list.createEl('dd', { text: typeof value === 'string' ? value : JSON.stringify(value) }) }
+      for (const [key, value] of properties) { list.createEl('dt', { text: key }); renderPropertyValue(list.createEl('dd'), key, value) }
     }
     if (metadata.tags.length) {
       parent.createEl('h3', { text: 'Tags' }); const tags = parent.createDiv({ cls: 'carve-tags' })

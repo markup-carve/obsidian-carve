@@ -15,7 +15,10 @@ The plugin registers `.crv` as its own Obsidian view and provides four modes:
 
 - **Reading** renders the document with `@markup-carve/carve` and highlights
   code blocks with Obsidian's bundled Prism, including `carve`/`crv` fences
-  (carve-grammars' Prism grammar) and the lines of a `{.diff}` fence.
+  (carve-grammars' Prism grammar) and the lines of a `{.diff}` fence. It
+  typesets math, renders Mermaid diagrams and Obsidian callouts, and shows list
+  properties as pills in the inspector. The Live split preview renders the same
+  content.
 - **Source** uses a full CodeMirror 6 editor with Carve highlighting, line
   numbers, search, history, selections, standard editing keys, and semantic
   Live Preview. Highlighting uses the same carve-grammars Prism grammar as the

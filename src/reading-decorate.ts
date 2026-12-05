@@ -1,0 +1,83 @@
+export interface RichRenderers {
+  loadMathJax: () => Promise<void>
+  renderMath: (tex: string, display: boolean) => HTMLElement
+  finishRenderMath: () => Promise<void>
+  loadMermaid: () => Promise<{ render: (id: string, source: string) => Promise<{ svg: string }> }>
+}
+
+let mermaidSerial = 0
+
+export async function decorateRich(root: HTMLElement, renderers: RichRenderers, scope = '', current: () => boolean = () => true): Promise<void> {
+  const maths = Array.from(root.querySelectorAll<HTMLElement>(`${scope}.math[role="math"]`))
+  if (maths.length) {
+    // Obsidian loads MathJax on demand; renderMath throws until it has.
+    let ready = true
+    try { await renderers.loadMathJax() } catch (error) { ready = false; for (const math of maths) math.setAttribute('title', String(error)) }
+    if (!current()) return
+    if (ready) {
+      for (const math of maths) {
+        const display = math.classList.contains('display')
+        const authored = math.textContent ?? ''
+        const tex = authored.replace(display ? /^\\\[|\\\]$/g : /^\\\(|\\\)$/g, '')
+        try { math.replaceWith(renderers.renderMath(tex, display)) } catch (error) { math.setAttribute('title', String(error)) }
+      }
+      // A failed typesetting pass leaves the math as TeX; diagrams below still render.
+      try { await renderers.finishRenderMath() } catch { /* math stays as TeX */ }
+      if (!current()) return
+    }
+  }
+  // A fence may spell the language `Mermaid`; the class keeps that case.
+  const diagrams = Array.from(root.querySelectorAll<HTMLElement>(`${scope}pre code`)).filter((code) => Array.from(code.classList).some((name) => name.toLowerCase() === 'language-mermaid'))
+  if (!diagrams.length) return
+  const mermaid = await renderers.loadMermaid()
+  if (!current()) return
+  for (const code of diagrams) {
+    try {
+      const rendered = await mermaid.render(`carve-mermaid-${++mermaidSerial}`, code.textContent ?? '')
+      if (!current()) return
+      const host = root.ownerDocument.createElement('div'); host.className = 'carve-mermaid'; host.innerHTML = rendered.svg; code.parentElement?.replaceWith(host)
+    } catch (error) {
+      if (!current()) return
+      code.parentElement?.classList.add('carve-visual-render-error'); code.parentElement?.setAttribute('title', String(error))
+    }
+  }
+}
+
+const icons: Record<string, string> = {
+  note: 'pencil', abstract: 'clipboard-list', summary: 'clipboard-list', tldr: 'clipboard-list',
+  info: 'info', todo: 'check-circle-2', tip: 'flame', hint: 'flame', important: 'flame',
+  success: 'check', check: 'check', done: 'check', question: 'help-circle', help: 'help-circle', faq: 'help-circle',
+  warning: 'alert-triangle', caution: 'alert-triangle', attention: 'alert-triangle',
+  failure: 'x', fail: 'x', missing: 'x', danger: 'zap', error: 'zap', bug: 'bug',
+  example: 'list', quote: 'quote', cite: 'quote',
+}
+
+export function decorateCallouts(root: HTMLElement, setIcon: (parent: HTMLElement, icon: string) => void): void {
+  for (const el of Array.from(root.querySelectorAll<HTMLElement>('aside.admonition'))) {
+    if (el.querySelector(':scope > .callout-title')) continue
+    const type = Array.from(el.classList).find((name) => name !== 'admonition' && name !== 'callout') ?? 'note'
+    el.classList.add('callout'); el.dataset.callout = type
+    const title = el.ownerDocument.createElement('div'); title.className = 'callout-title'
+    const icon = el.ownerDocument.createElement('div'); icon.className = 'callout-icon'; setIcon(icon, icons[type] ?? 'pencil'); title.append(icon)
+    const inner = el.ownerDocument.createElement('div'); inner.className = 'callout-title-inner'
+    const authored = el.querySelector<HTMLElement>(':scope > .admonition-title')
+    if (authored) inner.append(authored)
+    else inner.textContent = el.getAttribute('aria-label') ?? type.charAt(0).toUpperCase() + type.slice(1)
+    title.append(inner)
+    const content = el.ownerDocument.createElement('div'); content.className = 'callout-content'
+    while (el.firstChild) content.append(el.firstChild)
+    el.append(title, content)
+  }
+}
+
+export function renderPropertyValue(parent: HTMLElement, key: string, value: unknown): void {
+  if (Array.isArray(value)) {
+    parent.classList.add('carve-property-pills')
+    for (const item of value) {
+      const text = item !== null && typeof item === 'object' ? JSON.stringify(item) : String(item)
+      const pill = parent.ownerDocument.createElement('span'); pill.className = 'carve-property-pill'
+      pill.textContent = key === 'tags' ? `#${text.replace(/^#/, '')}` : text
+      parent.append(pill)
+    }
+  } else parent.textContent = value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value)
+}
