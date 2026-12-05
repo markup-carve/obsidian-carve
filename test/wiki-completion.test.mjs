@@ -52,6 +52,8 @@ test('embed completion uses includes only for a standalone legacy embed', () => 
   assert.equal(wikiInsertion('![[Part#He]]', 8, 10, 'Heading', true, 'custom-id').insert, '{{ Part.crv#custom-id }}')
   assert.equal(wikiInsertion('![[Part#He]]', 8, 10, 'Heading', true).insert, ':wiki[Part#Heading]{embed}')
   assert.equal(wikiInsertion('![[My', 3, 5, 'My Note').insert, '{{ "My Note.crv" }}')
+  assert.equal(wikiInsertion('![[Pa]]', 3, 5, 'Part', false, undefined, '/shared/Part.crv').insert, '{{ /shared/Part.crv }}')
+  assert.equal(wikiInsertion('![[Part#He]]', 8, 10, 'Heading', true, 'custom-id', '/shared/Part.crv').insert, '{{ /shared/Part.crv#custom-id }}')
 })
 
 test('completing inside an existing link replaces the rest of its target and keeps the brackets and alias', () => {

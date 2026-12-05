@@ -102,7 +102,7 @@ export function rebaseChildWikilinks(
         // The bare target was also the label. Carrying it over as an alias is
         // what keeps the reading view showing `Sibling` rather than the whole
         // path, which is how the unflattened document renders it.
-        return `${bang}[[${rebased}${fragment}${alias || `|${clean}`}]]`
+        return `${bang}[[/${rebased}${fragment}${alias || `|${clean}`}]]`
       })
     }
   }
@@ -121,8 +121,8 @@ export function rebaseChildWikilinks(
           // new source body still agrees with this fallback.
           const fallback = wiki.fallback?.[0]
           const label = fallback?.type === 'text' ? fallback.value : target
-          wiki.props.target = `${rebased}${tail}`
-          wiki.source.body = `${escapeWikiTarget(rebased + tail)}|${escapeWikiTarget(label)}`
+          wiki.props.target = `/${rebased}${tail}`
+          wiki.source.body = `${escapeWikiTarget(`/${rebased}${tail}`)}|${escapeWikiTarget(label)}`
           tally.rebased++
         } else tally.ambiguous.push(path)
       }

@@ -157,9 +157,9 @@ test('canonical links in includes resolve relative to their own file and flatten
   const preview = await renderCarveWithIncludes(source, options)
   assert.match(preview.html, /data-carve-origin="book\/sub\/child.crv"/)
   const flat = await flattenDocument(source, options)
-  assert.match(flat.text, /:wiki\[book\/sub\/Sibling\|Sibling\]/)
-  assert.match(flat.text, /:wiki\[book\/sub\/Sibling#Top\|Sibling#Top\]/)
-  assert.match(flat.text, /:wiki\[book\/sub\/Foo\\\]Bar\|Foo\\\]Bar\]/)
+  assert.match(flat.text, /:wiki\[\/book\/sub\/Sibling\|Sibling\]/)
+  assert.match(flat.text, /:wiki\[\/book\/sub\/Sibling#Top\|Sibling#Top\]/)
+  assert.match(flat.text, /:wiki\[\/book\/sub\/Foo\\\]Bar\|Foo\\\]Bar\]/)
   assert.match(renderCarve(flat.text), />Sibling<\/a>/)
 })
 

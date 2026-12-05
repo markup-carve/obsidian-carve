@@ -2,6 +2,7 @@ import { type MappedNode as EditorMappedNode, mappedNodes } from './engine.js'
 import { EditorSelection, EditorState, type Extension, Prec, type SelectionRange, StateEffect, StateField, type Transaction, type TransactionSpec } from '@codemirror/state'
 import { type Command, Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType, keymap } from '@codemirror/view'
 import { openFenceBefore } from './fences.js'
+import type { InlineExtensionNode } from '@markup-carve/carve'
 
 export type LivePresentation =
   | { kind: 'heading'; from: number; to: number; level: number }
@@ -206,10 +207,11 @@ export function livePresentations(
       continue
     }
     if (node.type === 'inline_extension' && node.node.name === 'carve.wiki') {
-      const wiki = node.node as { props?: { target?: string }; fallback?: Array<{ value?: string }>; attrs?: { keyValues?: [string, string][] } }
+      const wiki = node.node as InlineExtensionNode & typeof node.node
       const target = wiki.props?.target
       if (typeof target === 'string' && !active(node, selections)) {
-        const label = wiki.fallback?.[0]?.value ?? target
+        const fallback = wiki.fallback?.[0]
+        const label = fallback?.type === 'text' ? fallback.value : target
         if (wiki.attrs?.keyValues?.some(([key]) => key === 'embed')) presentations.push({ kind: 'image', at: node.start, destination: target, alt: label })
         else presentations.push({ kind: 'widget', at: node.start, label: `↗ ${label}`, className: 'carve-live-wikilink', target })
         presentations.push({ kind: 'hide', from: node.start, to: node.end })

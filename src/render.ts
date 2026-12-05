@@ -165,7 +165,7 @@ export function rewriteWikiSyntax(source: string, base = ''): string {
   let at = 0
   for (const { start, end, embed, target, fragment, alias } of matches) {
     const clean = target.trim()
-    const rebased = base && !clean.startsWith('/') ? `${base}/${clean}` : clean
+    const rebased = base && !clean.startsWith('/') ? `/${base}/${clean}` : clean
     const label = alias ? `|${alias}` : base ? `|${target}` : ''
     out += source.slice(at, start) + `:wiki[${escapeWikiTarget(rebased)}${fragment}${label}]${embed ? '{embed}' : ''}`
     at = end
@@ -181,7 +181,7 @@ export function rewriteLegacyForRendering(source: string, base = ''): string {
   let at = 0
   for (const { start, end, embed, target, fragment, alias } of matches) {
     const clean = target.trim()
-    const rebased = base && !clean.startsWith('/') ? `${base}/${clean}` : clean
+    const rebased = base && !clean.startsWith('/') ? `/${base}/${clean}` : clean
     const href = `${encodePath(rebased)}${fragment ? `#${encodeSegment(fragment.slice(1))}` : ''}`
     const label = alias || target
     out += source.slice(at, start) + (embed ? `[Embedded: ${label}](${href}){.carve-embed data-carve-embed="${encodePath(rebased)}"}` : `[${label}](${href}){.carve-wikilink}`)
