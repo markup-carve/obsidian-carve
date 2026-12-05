@@ -12,6 +12,11 @@
 - A wikilink that starts with `/`, such as `[[/folder/Note]]`, names a path from the vault root.
 - Restore each Carve tab in its previous view mode.
 - Renumber following ordered list items when Enter inserts an item in Source mode.
+- Show Markdown links to a Carve note in its Backlinks inspector.
+- Preview linked Carve notes on Ctrl/Cmd hover and pass other links to Obsidian's Page preview.
+- Complete vault wikilinks and target headings in Source mode.
+- Show parse issue counts for the active Carve note in the status bar.
+- Style missing wikilinks as unresolved in Reading, Live split, and Source Live Preview.
 
 ### Fixes
 

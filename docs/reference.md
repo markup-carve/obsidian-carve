@@ -26,6 +26,8 @@ The plugin registers `.crv` as its own Obsidian view and provides four modes:
   link and tag variables. It covers the visible part of a note plus a margin
   and refreshes shortly after typing stops, so a large note stays responsive. Authored markers hide away from the cursor and reappear exactly
   where they can be edited.
+  Wikilink completion starts after `[[` or `![[` and offers vault files.
+  After `[[target#`, it offers headings from Carve or Markdown targets.
 - **Live split** keeps the CodeMirror source and rendered document side by side
   and refreshes the preview as you type. Its source pane deliberately remains a
   conventional highlighted editor because the adjacent pane supplies the
@@ -170,12 +172,21 @@ file is renamed**.
   resolves next to the linking note, then from the vault root, then by a
   basename only one Carve file has. `[[/folder/Note]]` names a path from the
   vault root only.
+- Hold Ctrl/Cmd and hover over a wikilink to preview it: Markdown targets open
+  in Obsidian's Page preview (its "Carve" source setting can drop the
+  modifier), Carve targets in the plugin's own preview. The same behavior applies to
+  Reading, Live split, embed titles, and Source Live Preview links.
+- Missing wikilink targets have Obsidian's unresolved link class in Reading,
+  Live split, and Source Live Preview.
 - `![[Note]]` embeds and renders another Carve note, with a depth limit for
   cyclic documents.
 - YAML, TOML, and JSON frontmatter appears in a Properties inspector.
 - Carve tags and headings feed the Tags and Outline inspectors.
 - A public-API-only Carve index updates on create, edit, rename, and delete;
-  linked Carve notes appear under Backlinks.
+  linked Carve notes appear under Backlinks alongside Markdown notes whose
+  links Obsidian resolved to the open file.
+- The status bar shows the active Carve note's parse issue count. Click the
+  item to read the messages; it disappears when there are no issues.
 - `Carve: Search files, headings, and tags` searches that index.
 - Admonitions, embedded notes, tables, and the inspector use Obsidian theme
   variables and remain responsive on narrow/mobile layouts.
