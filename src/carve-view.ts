@@ -1,0 +1,739 @@
+import { basicSetup } from 'codemirror'
+import { Compartment, EditorState } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
+import { autocompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
+import { forEachDiagnostic, linter, openLintPanel } from '@codemirror/lint'
+import { type Diagnostic } from '@markup-carve/carve'
+import { HoverPopover, Notice, Platform, TFile, TextFileView, WorkspaceLeaf, setIcon, sanitizeHTMLToDom, finishRenderMath, loadMathJax, loadMermaid, normalizePath, prepareFuzzySearch, renderMath, type HoverParent } from 'obsidian'
+import { extractMetadata, headingsFromDocument, withCrvExtension, type CarveMetadata } from './metadata'
+import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, renderCarve, safeDecodeURIComponent } from './render'
+import { directiveSiteAt, includeNavigation } from './include-navigation'
+import { renderCarveWithIncludes, resolveVaultPath, type IncludeDiagnostic } from './includes'
+import { carveClipboardPaste, carveClipboardPayload, writeCarveClipboard } from './clipboard'
+import { flattenDocument, flattenSummary, flattenedPath, type FlattenResult } from './flatten'
+import { bundleEntryPath, bundleManifest, bundlePath, bundleSummary, foldersFor, planBundle } from './bundle'
+import { carveHighlighting, type TokenizingPrism } from './syntax'
+import { createCarveLivePreview, refreshWikiLinks } from './live-preview'
+import { highlightCodeBlocks } from './highlight'
+import { carveEditorCommands, createLink, editTable, insertHorizontalRule, insertSimpleTable, setHeading, setLinePrefix, toggleCode, toggleEmphasis, toggleHighlight, toggleStrike, toggleStrong, wrapCallout, wrapCodeBlock } from './editor-commands'
+import { previewHoldUpdate } from './preview-hold'
+import { addCopyButtons, decorateRich, decorateCallouts } from './reading-decorate'
+import { applyLinkEdits, type LinkEdit } from './rename-links'
+import { wikiCandidates, wikiContext, wikiInsertion } from './wiki-completion'
+import { isDomInstance, renderedFragment } from './dom-html'
+import { sourceLintDelay, sourceLintDiagnostics } from './source-lint'
+import { buildHtmlDocument, encodePathHref, freeHtmlPath, inlineExportImages, relativeHref, stripExportArtifacts } from './export-html'
+
+import { type ReviewEdit } from './review'
+import { mountVisualEditor } from './visual-view'
+import { drawDiagnostics, drawInspector } from './view-helpers'
+
+import type CarvePlugin from './main.js'
+import { showIssueNotice } from './view-helpers.js'
+
+/**
+ * Exported math is MathML: browsers render it natively, while MathJax's CHTML
+ * output needs fonts that only load inside Obsidian.
+ */
+function exportMath(tex: string, display: boolean): HTMLElement {
+  const mathJax = (window as unknown as { MathJax?: { tex2mml?: (tex: string, options: { display: boolean }) => string } }).MathJax
+  if (!mathJax?.tex2mml) return renderMath(tex, display)
+  const parsed = new DOMParser().parseFromString(mathJax.tex2mml(tex, { display }), 'application/xml')
+  const math = parsed.documentElement
+  if (math.localName !== 'math' || parsed.getElementsByTagName('parsererror').length) return renderMath(tex, display)
+  return activeDocument.importNode(math, true)
+}
+const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'bmp', 'svg', 'webp', 'avif'])
+
+export const CARVE_VIEW_TYPE = 'carve-view'
+export type CarveViewMode = 'preview' | 'source' | 'split' | 'visual'
+
+export class CarveView extends TextFileView implements HoverParent {
+  hoverPopover: HoverPopover | null = null
+  private issueAction: HTMLElement | null = null
+  private issues: Diagnostic[] = []
+  private hoverPending: HoverPopover | null = null
+  private mode: CarveViewMode = 'preview'
+  source = ''
+  private editor: EditorView | null = null
+  private renderSerial = 0
+  saveTimer: number | null = null
+  private resolveTimer: number | null = null
+  private inspectorMetadata: CarveMetadata | null = null
+  visualOriginal = ''
+  visualCleanup: (() => void) | null = null
+  private watched = new Set<string>()
+  private splitPreview: HTMLElement | null = null
+  /** Zero-based cursor line whose bare list marker holds back the split preview. */
+  private heldLine: number | null = null
+  /** Where the reader last clicked in the reading view, for the include gesture. */
+  private lastPreviewTarget: Element | null = null
+
+  constructor(leaf: WorkspaceLeaf, public plugin: CarvePlugin) { super(leaf); this.navigation = true; this.mode = plugin.settings.defaultMode }
+  getViewType(): string { return CARVE_VIEW_TYPE }
+  getDisplayText(): string { return this.file?.basename ?? 'Carve' }
+  getIcon(): string { return 'file-text' }
+
+  async onOpen(): Promise<void> {
+    // EditableFileView.onOpen makes the header title editable, so a rename works there as in Markdown.
+    await super.onOpen()
+    this.addAction('book-open', 'Reading view', () => this.setMode('preview'))
+    this.addAction('pencil', 'Source view', () => this.setMode('source'))
+    this.addAction('columns-2', 'Live split view', () => this.setMode('split'))
+    this.addAction('paintbrush', 'Experimental visual editor', () => this.setMode('visual'))
+    // Obsidian mobile hides the status bar, so the parse issue count moves into the view header there.
+    if (Platform.isMobile) { this.issueAction = this.addAction('alert-triangle', 'Carve issues', () => showIssueNotice(this.issues)); this.issueAction.hide() }
+    // Index writes include this view's own debounced saves. Redrawing an active
+    // editor here would destroy its selection and browser undo history.
+    this.registerEvent(this.plugin.index.on('changed', () => { if (this.mode === 'preview') void this.draw() }))
+    this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf) => { if (leaf !== this.leaf) this.releaseHeldRender() }))
+    this.registerEvent(this.app.metadataCache.on('resolved', () => { if (this.mode !== 'visual') { if (this.resolveTimer !== null) window.clearTimeout(this.resolveTimer); this.resolveTimer = window.setTimeout(() => { this.resolveTimer = null; this.refreshLinks() }, 120) } }))
+  }
+
+  async onClose(): Promise<void> { if (this.resolveTimer !== null) window.clearTimeout(this.resolveTimer); this.hoverPopover?.unload(); this.destroyEditor() }
+  // The mode is part of getState(), so the layout is saved for it to survive a restart.
+  setMode(mode: CarveViewMode): void { if (mode !== this.mode) { this.mode = mode; this.app.workspace.requestSaveLayout(); void this.draw(); this.plugin.refreshReview() } }
+  /**
+   * Re-render without touching an open editor's selection or undo history.
+   * In split mode only the preview pane is redrawn, because `draw()` destroys
+   * and rebuilds the editor.
+   */
+  redraw(): void {
+    if (this.mode === 'preview') void this.draw()
+    // A held preview renders the latest source and dependencies when the hold releases.
+    else if (this.mode === 'split' && this.splitPreview && this.heldLine === null) void this.renderPreview(this.splitPreview)
+  }
+  /** Re-checks which links resolve and redraws the backlinks, without re-rendering the document. */
+  refreshLinks(): void {
+    if (this.editor) this.editor.dispatch({ effects: refreshWikiLinks.of() })
+    if (this.mode === 'visual') return
+    this.markUnresolved(this.contentEl)
+    this.resolveImages(this.contentEl, this.file?.path ?? '')
+    const aside = this.contentEl.querySelector<HTMLElement>('.carve-inspector')
+    if (aside && this.inspectorMetadata) { aside.empty(); this.drawInspector(aside, this.inspectorMetadata) }
+  }
+  getMode(): CarveViewMode { return this.mode }
+  setIssues(issues: Diagnostic[]): void {
+    this.issues = issues
+    const count = issues.length
+    if (!this.issueAction) return
+    if (!count) { this.issueAction.hide(); return }
+    this.issueAction.setAttribute('aria-label', `${count} Carve issue${count === 1 ? '' : 's'}`)
+    this.issueAction.show()
+  }
+  getState(): Record<string, unknown> { return { ...super.getState(), mode: this.mode } }
+  async setState(state: unknown, result: import('obsidian').ViewStateResult): Promise<void> {
+    const mode = (state as { mode?: unknown } | null)?.mode
+    if (mode === 'preview' || mode === 'source' || mode === 'split' || mode === 'visual') this.mode = mode
+    await super.setState(state, result)
+  }
+  focusSource(): void { this.editor?.focus() }
+  setViewData(data: string, clear: boolean): void { this.source = data; this.plugin.scheduleStatus(); this.plugin.refreshReview(); if (clear) this.contentEl.empty(); void this.draw() }
+  getViewData(): string { return this.editor?.state.doc.toString() ?? this.source }
+  getReviewMode(): CarveViewMode { return this.mode }
+  reviewSelection(): { from: number; to: number; head: number } | null { const range = this.editor?.state.selection.main; return range ? { from: range.from, to: range.to, head: range.head } : null }
+  selectReview(from: number, to: number): void { this.editor?.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true }); this.editor?.focus() }
+  applyReview(edits: ReviewEdit[], selection?: { anchor: number; head: number }): void {
+    if (!edits.length) return
+    if (this.editor) this.editor.dispatch({ changes: edits, ...(selection ? { selection } : {}) })
+    else { for (const edit of [...edits].sort((a, b) => b.from - a.from)) this.source = this.source.slice(0, edit.from) + edit.insert + this.source.slice(edit.to); void this.draw() }
+    this.requestSave(); this.plugin.refreshReview(true)
+  }
+  /** Rewrites the open buffer, unsaved edits included, and saves it; false when nothing changed. */
+  rewriteSource(edit: (source: string) => LinkEdit[]): boolean {
+    const current = this.getViewData()
+    const edits = edit(current)
+    if (!edits.length) return false
+    // One change per link, so a caret between two links stays where it was.
+    if (this.editor) this.editor.dispatch({ changes: edits.map((item) => ({ from: item.from, to: item.to, insert: item.insert })) })
+    else { this.source = applyLinkEdits(current, edits); void this.draw() }
+    this.requestSave()
+    return true
+  }
+  // Includes are expanded by the reading view, not by this bare parse, so its include-* notes are not issues.
+  parseIssues(): Diagnostic[] { return this.plugin.parseIssues(this.getViewData()) }
+  showParseIssues(): boolean { return this.editor !== null && (this.mode === 'source' || this.mode === 'split') ? openLintPanel(this.editor) : false }
+  clear(): void { this.source = ''; this.destroyEditor(); this.contentEl.empty() }
+
+  private destroyEditor(): void {
+    if (this.saveTimer !== null) { window.clearTimeout(this.saveTimer); this.requestSave() }
+    this.saveTimer = null
+    this.editor?.destroy()
+    this.editor = null
+    this.visualCleanup?.(); this.visualCleanup = null
+  }
+
+  private createEditor(parent: HTMLElement, livePreview?: HTMLElement): void {
+    const toolbar = parent.createDiv({ cls: 'carve-source-toolbar', attr: { role: 'toolbar', 'aria-label': 'Source formatting' } })
+    const status = parent.createDiv({ cls: 'carve-source-status', attr: { role: 'status', 'aria-live': 'polite' } })
+    const host = parent.createDiv({ cls: 'carve-source-editor' })
+    host.addEventListener('pointerover', (event) => this.hoverLink(event))
+    const lintDelay = new Compartment()
+    const lintSource = (view: EditorView) => {
+      const source = view.state.doc.toString()
+      return sourceLintDiagnostics(this.plugin.parseIssues(source), source)
+    }
+    let delay = sourceLintDelay(this.source.length)
+    // On mobile a tap shows the message as a notice; the hover tooltip would repeat it.
+    const lintOptions = (wait: number) => ({ delay: wait, ...(Platform.isMobile ? { tooltipFilter: () => [] } : {}) })
+    if (Platform.isMobile) {
+      let start: { id: number; x: number; y: number } | null = null
+      host.addEventListener('pointerdown', (event) => { start = { id: event.pointerId, x: event.clientX, y: event.clientY } })
+      host.addEventListener('pointercancel', () => { start = null })
+      host.addEventListener('pointerup', (event) => {
+        const tap = start
+        start = null
+        if (!tap || tap.id !== event.pointerId || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 6 || !this.editor || !isDomInstance(event.target, HTMLElement) || !event.target.closest('.cm-lintRange')) return
+        const position = this.editor.posAtCoords({ x: event.clientX, y: event.clientY })
+        if (position === null) return
+        const messages: string[] = []
+        forEachDiagnostic(this.editor.state, (diagnostic, from, to) => { if (from <= position && position <= to) messages.push(diagnostic.message) })
+        if (messages.length) new Notice(messages.join('\n'), 10000)
+      })
+    }
+    this.editor = new EditorView({
+      parent: host,
+      state: EditorState.create({
+        doc: this.source,
+        extensions: [basicSetup, lintDelay.of(linter(lintSource, lintOptions(delay))), autocompletion({ override: [(context) => this.wikiCompletions(context)] }), carveHighlighting(() => this.plugin.prism() as Promise<TokenizingPrism | null>), ...(livePreview ? [] : [createCarveLivePreview((destination) => {
+          if (/^https?:\/\//i.test(destination)) return destination
+          const target = this.plugin.app.metadataCache.getFirstLinkpathDest(destination, this.file?.path ?? '')
+          // Only images get a picture; a note embed keeps its badge, which carries the hover target.
+          return target && IMAGE_EXTENSIONS.has(target.extension.toLowerCase()) ? this.plugin.app.vault.getResourcePath(target) : null
+        }, (destination) => this.plugin.resolveWiki(destination, this.file?.path ?? '') !== null)]), carveEditorCommands, EditorView.lineWrapping,
+          ...(Platform.isMobile ? [] : [carveClipboardPaste(() => navigator.clipboard)]),
+          // Ctrl/cmd-click on an include directive opens the file it names,
+          // the same gesture Obsidian uses for a link.
+          EditorView.domEventHandlers({
+            mousedown: (event, view) => {
+              if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return false
+              const offset = view.posAtCoords({ x: event.clientX, y: event.clientY })
+              const site = offset === null ? null : directiveSiteAt(view.state.doc.toString(), offset)
+              if (!site) return false
+              event.preventDefault()
+              this.openDirective(site.path)
+              return true
+            },
+          }),
+          EditorView.contentAttributes.of({ 'aria-label': 'Carve source' }),
+          EditorView.updateListener.of((update) => {
+            if (update.docChanged) {
+              this.source = update.state.doc.toString()
+              this.plugin.scheduleStatus()
+              const nextDelay = sourceLintDelay(this.source.length)
+              if (nextDelay !== delay) {
+                delay = nextDelay
+                window.setTimeout(() => { if (this.editor === update.view) update.view.dispatch({ effects: lintDelay.reconfigure(linter(lintSource, lintOptions(delay))) }) }, 0)
+              }
+              this.plugin.refreshReview()
+              if (this.saveTimer !== null) window.clearTimeout(this.saveTimer)
+              this.saveTimer = window.setTimeout(() => { this.requestSave(); this.saveTimer = null }, 250)
+            }
+            if (!livePreview) return
+            const next = previewHoldUpdate(update, this.heldLine)
+            this.heldLine = next.heldLine
+            if (next.render) void this.renderPreview(livePreview)
+          })],
+      }),
+    })
+    const action = (label: string, title: string, command: (view: EditorView) => boolean): void => {
+      const button = toolbar.createEl('button', { text: label, attr: { type: 'button', title, 'aria-label': title } })
+      button.addEventListener('mousedown', (event) => {
+        event.preventDefault()
+        const applied = this.editor ? command(this.editor) : false
+        status.setText(applied ? '' : 'That action is unavailable here. Place the cursor in a compatible element; the final table row and column are protected.')
+        status.toggleClass('is-warning', !applied)
+        this.editor?.focus()
+      })
+    }
+    action('B', 'Strong (Ctrl/Cmd+B)', toggleStrong)
+    action('I', 'Emphasis (Ctrl/Cmd+I)', toggleEmphasis)
+    action('S', 'Strikethrough', toggleStrike)
+    action('=', 'Highlight', toggleHighlight)
+    action('`c`', 'Inline code', toggleCode)
+    action('Link', 'Create link (Ctrl/Cmd+K)', createLink)
+    action('P', 'Paragraph', (view) => setHeading(view, 0))
+    action('H1', 'Heading 1', (view) => setHeading(view, 1))
+    action('H2', 'Heading 2', (view) => setHeading(view, 2))
+    action('H3', 'Heading 3', (view) => setHeading(view, 3))
+    action('H4', 'Heading 4', (view) => setHeading(view, 4))
+    action('H5', 'Heading 5', (view) => setHeading(view, 5))
+    action('H6', 'Heading 6', (view) => setHeading(view, 6))
+    action('Table', 'Insert a 2 × 2 table', insertSimpleTable)
+    action('↑ Row', 'Insert table row before', (view) => editTable(view, 'row-before'))
+    action('↓ Row', 'Insert table row after', (view) => editTable(view, 'row-after'))
+    action('← Col', 'Insert table column before', (view) => editTable(view, 'column-before'))
+    action('→ Col', 'Insert table column after', (view) => editTable(view, 'column-after'))
+    action('− Row', 'Delete table row', (view) => editTable(view, 'delete-row'))
+    action('− Col', 'Delete table column', (view) => editTable(view, 'delete-column'))
+    action('•', 'Toggle bulleted list item', (view) => setLinePrefix(view, 'bullet'))
+    action('1.', 'Toggle numbered list item', (view) => setLinePrefix(view, 'ordered'))
+    action('☐', 'Toggle task item', (view) => setLinePrefix(view, 'task'))
+    action('❯', 'Toggle block quote', (view) => setLinePrefix(view, 'quote'))
+    action('<>', 'Wrap selection in code fence', wrapCodeBlock)
+    action('Callout', 'Wrap selection in a note callout', wrapCallout)
+    action('―', 'Insert horizontal rule', insertHorizontalRule)
+  }
+
+  private wikiCompletions(context: CompletionContext): CompletionResult | null {
+    const source = context.state.doc.toString()
+    const site = wikiContext(source, context.pos)
+    if (!site) return null
+    const files = this.app.vault.getFiles()
+    // An embed renders Carve notes only, so it offers nothing else.
+    const candidates = site.target === undefined ? wikiCandidates(site.embed ? files.filter((file) => file.extension === 'crv') : files) : (() => {
+      const file = this.plugin.resolveWiki(site.target, this.file?.path ?? '')
+      if (!file) return []
+      const headings = file.extension === 'crv' ? this.plugin.index.get(file.path)?.headings.map((item) => item.text) ?? [] : this.app.metadataCache.getFileCache(file)?.headings?.map((item) => item.heading) ?? []
+      return [...new Set(headings)].map((heading) => ({ path: file.path, label: heading, insert: heading }))
+    })()
+    const fuzzy = prepareFuzzySearch(site.query)
+    const options = candidates.map((item) => ({ item, score: site.query ? fuzzy(item.label)?.score ?? -Infinity : 0 })).filter(({ score }) => score !== -Infinity).sort((a, b) => b.score - a.score || a.item.label.localeCompare(b.item.label)).map(({ item }) => ({ label: item.label, detail: item.path, apply: (view: EditorView) => { const current = wikiContext(view.state.doc.toString(), view.state.selection.main.head); if (!current) return; const edit = wikiInsertion(view.state.doc.toString(), current.from, view.state.selection.main.head, item.insert, current.target !== undefined); view.dispatch({ changes: { from: edit.from, to: edit.to, insert: edit.insert }, selection: { anchor: edit.cursor } }) } }))
+    return { from: site.from, options, filter: false }
+  }
+
+  private releaseHeldRender(): void {
+    if (this.heldLine === null) return
+    this.heldLine = null
+    if (this.mode === 'split' && this.splitPreview) void this.renderPreview(this.splitPreview)
+  }
+
+  async draw(): Promise<void> {
+    this.heldLine = null
+    this.destroyEditor()
+    this.splitPreview = null
+    this.contentEl.empty()
+    this.contentEl.className = `view-content carve-view carve-mode-${this.mode}`
+    if (this.mode === 'source') { this.createEditor(this.contentEl.createDiv({ cls: 'carve-editor' })); return }
+    if (this.mode === 'visual') { this.createVisualEditor(); return }
+    if (this.mode === 'split') {
+      const split = this.contentEl.createDiv({ cls: 'carve-split' })
+      const editor = split.createDiv({ cls: 'carve-editor' })
+      const preview = split.createDiv({ cls: ['carve-preview', 'markdown-rendered'] })
+      this.splitPreview = preview
+      this.createEditor(editor, preview)
+      await this.renderPreview(preview)
+      return
+    }
+    await this.renderPreview(this.contentEl.createDiv({ cls: ['carve-preview', 'markdown-rendered'] }))
+  }
+
+  private createVisualEditor(): void { mountVisualEditor(this) }
+
+  async decorateVisualRich(root: HTMLElement): Promise<void> {
+    await decorateRich(root, { loadMathJax, renderMath, finishRenderMath, loadMermaid }, 'carve-opaque ')
+  }
+
+  private async renderPreview(preview: HTMLElement): Promise<void> {
+    this.heldLine = null
+    const serial = ++this.renderSerial
+    // Read once: a render still awaiting includes must not pick up a later, held keystroke.
+    const source = this.source
+    const metadata = extractMetadata(source)
+    const expansion = await this.expand(source)
+    // The watch set belongs to the render that is about to be shown. A render
+    // overtaken while it awaited must not leave its own dependencies behind.
+    if (serial !== this.renderSerial) return
+    this.watched = new Set(expansion?.watchPaths ?? [])
+    this.lastPreviewTarget = null
+    preview.empty()
+    this.drawInlineTitle(preview)
+    const layout = preview.createDiv({ cls: 'carve-reading-layout' })
+    if (expansion) this.drawDiagnostics(layout, expansion.diagnostics, expansion.suppressed)
+    const article = layout.createEl('article', { cls: 'carve-document' })
+    article.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source), sanitizeHTMLToDom))
+    // The expanded path stamped origins from the tree, where the engine says
+    // each node came from. The plain path has no tree, so the open file claims
+    // every link - which is also what drops an origin the document wrote.
+    if (!expansion) claimRenderedOrigins(article, this.file?.path ?? '')
+    decorateCallouts(article, setIcon)
+    this.resolveImages(article, this.file?.path ?? '')
+    await this.resolveEmbeds(article, this.file?.path ?? '', 0)
+    if (serial !== this.renderSerial) return
+    // A math or diagram failure keeps its source on screen and must not cost the inspector.
+    try { await decorateRich(article, { loadMathJax, renderMath, finishRenderMath, loadMermaid }, '', () => serial === this.renderSerial) } catch (error) { console.error('Carve: rich content', error) }
+    if (serial !== this.renderSerial) return
+    const prism = await this.plugin.prism()
+    if (serial !== this.renderSerial) return
+    highlightCodeBlocks(article, prism, sanitizeHTMLToDom)
+    addCopyButtons(article, setIcon, (text) => navigator.clipboard.writeText(text))
+    this.markUnresolved(article)
+    this.wireLinks(article)
+    // The outline pairs headings with rendered elements by index, so an
+    // expanded document has to report the headings its children contributed.
+    if (expansion) metadata.headings = headingsFromDocument(expansion.doc)
+    this.inspectorMetadata = metadata
+    this.drawInspector(layout.createEl('aside', { cls: 'carve-inspector' }), metadata)
+  }
+
+  /**
+   * Expand includes for this document, or null when the feature is off, the
+   * document carries no directive, or it has no path to resolve against.
+   */
+  private async expand(source: string, path = this.file?.path): Promise<(Awaited<ReturnType<typeof renderCarveWithIncludes>>) | null> {
+    if (!this.plugin.settings.includes.enabled || !path || !source.includes('{{')) return null
+    return renderCarveWithIncludes(source, { sourcePath: path, gateway: this.plugin.gateway, cache: this.plugin.includeCache })
+  }
+
+  /** `forPrint` keeps oversized images as app resource URLs, since the print frame cannot resolve vault-relative paths. */
+  private async renderExport(forPrint = false): Promise<{ fragment: string; plain: string; kept: number; warnings: number }> {
+    const source = this.getViewData()
+    const exportPath = this.file?.path ?? ''
+    const expansion = await this.expand(source)
+    const article = createEl('article')
+    if (expansion) this.drawDiagnostics(article, expansion.diagnostics, expansion.suppressed)
+    article.append(renderedFragment(expansion ? expansion.html : renderCarve(source), sanitizeHTMLToDom))
+    if (!expansion) claimRenderedOrigins(article, this.file?.path ?? '')
+    decorateCallouts(article, setIcon)
+    await this.resolveEmbeds(article, this.file?.path ?? '', 0)
+    try { await decorateRich(article, { loadMathJax, renderMath: exportMath, finishRenderMath, loadMermaid }) } catch (error) { console.error('Carve: rich export', error) }
+    highlightCodeBlocks(article, await this.plugin.prism(), sanitizeHTMLToDom)
+    this.markUnresolved(article)
+    for (const link of Array.from(article.querySelectorAll<HTMLAnchorElement>('a[href]'))) {
+      const href = link.getAttribute('href') ?? ''
+      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(href)) continue
+      const origin = link.getAttribute(ORIGIN_ATTRIBUTE) ?? this.file?.path ?? ''
+      const hash = href.indexOf('#')
+      const fragment = hash < 0 ? '' : href.slice(hash)
+      const decoded = safeDecodeURIComponent(hash < 0 ? href : href.slice(0, hash))
+      const target = this.plugin.resolveWiki(decoded, origin) ?? this.app.metadataCache.getFirstLinkpathDest(decoded, origin)
+      const path = target?.path ?? resolveVaultPath(decoded, origin)
+      if (path) link.setAttribute('href', `${encodePathHref(relativeHref(exportPath, path))}${fragment}`)
+    }
+    const files = this.app.vault.getFiles().filter((file) => IMAGE_EXTENSIONS.has(file.extension.toLowerCase()))
+    const resources = new Map(files.map((file) => [this.app.vault.getResourcePath(file), file]))
+    const kept = await inlineExportImages(article, (src, image) => {
+      const origin = image.getAttribute(ORIGIN_ATTRIBUTE) ?? image.closest(`[${ORIGIN_ATTRIBUTE}]`)?.getAttribute(ORIGIN_ATTRIBUTE) ?? this.file?.path ?? ''
+      // A fragment or query names a part of the file, not the file.
+      const path = resolveVaultPath(safeDecodeURIComponent(src.replace(/[?#].*$/s, '')), origin)
+      const file = resources.get(src) ?? (path ? this.app.vault.getAbstractFileByPath(path) : null)
+      const targetPath = file instanceof TFile ? file.path : path
+      if (!targetPath) return null
+      const extension = targetPath.split('.').pop()?.toLowerCase() ?? ''
+      if (!IMAGE_EXTENSIONS.has(extension)) return null
+      const mime = extension === 'svg' ? 'image/svg+xml' : `image/${extension === 'jpg' ? 'jpeg' : extension}`
+      return { path: targetPath, mime, size: file instanceof TFile ? file.stat.size : undefined }
+    }, (path) => {
+      const file = this.app.vault.getAbstractFileByPath(path)
+      if (!(file instanceof TFile)) throw new Error('Image is missing')
+      return this.app.vault.readBinary(file)
+    }, (path) => {
+      const file = this.app.vault.getAbstractFileByPath(path)
+      return forPrint && file instanceof TFile ? this.app.vault.getResourcePath(file) : encodePathHref(relativeHref(exportPath, path))
+    })
+    stripExportArtifacts(article)
+    // innerText keeps block line breaks only while the element is laid out.
+    const host = activeDocument.body.createDiv({ cls: 'carve-export-measure' })
+    host.append(article)
+    const plain = article.innerText
+    host.remove()
+    return { fragment: article.innerHTML, plain, kept, warnings: expansion?.diagnostics.length ?? 0 }
+  }
+
+  async copyHtml(): Promise<void> {
+    try {
+      const result = await this.renderExport()
+      let rich = false
+      if (!Platform.isMobile && typeof ClipboardItem !== 'undefined') {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([result.fragment], { type: 'text/html' }), 'text/plain': new Blob([result.plain], { type: 'text/plain' }) })])
+          rich = true
+        } catch { /* Use plain text below. */ }
+      }
+      if (!rich) await navigator.clipboard.writeText(result.plain)
+      new Notice(`Carve: copied ${rich ? 'HTML and plain text' : 'plain text only; rich clipboard unavailable'}.${this.exportLimits(result)}`)
+    } catch { new Notice('Carve: could not copy the rendered note.') }
+  }
+
+  private exportLimits(result: { kept: number; warnings: number }): string {
+    return `${result.kept ? ` ${result.kept} image(s) kept as vault paths.` : ''}${result.warnings ? ` ${result.warnings} include warning(s).` : ''}`
+  }
+
+  async exportHtml(): Promise<void> {
+    const source = this.file?.path
+    if (!source) return
+    const path = freeHtmlPath(source, (candidate) => this.plugin.exists(candidate))
+    if (!path) { new Notice('Carve: no free HTML file name remains.'); return }
+    try {
+      const result = await this.renderExport()
+      await this.app.vault.create(path, buildHtmlDocument(this.file?.basename ?? 'Carve', result.fragment))
+      new Notice(`Carve: exported ${path}.${this.exportLimits(result)}`)
+    } catch { new Notice(`Carve: could not write ${path}.`) }
+  }
+
+  async printHtml(): Promise<void> {
+    try {
+      const result = await this.renderExport(true)
+      const frame = createEl('iframe', { cls: 'carve-print-frame' })
+      activeDocument.body.append(frame)
+      const cleanup = (): void => { window.clearTimeout(timeout); frame.remove() }
+      const timeout = window.setTimeout(cleanup, 60000)
+      frame.addEventListener('load', () => {
+        // The srcdoc load replaces the frame's window, so listen on the loaded one.
+        frame.contentWindow?.addEventListener('afterprint', cleanup, { once: true })
+        frame.contentWindow?.focus()
+        frame.contentWindow?.print()
+      }, { once: true })
+      frame.srcdoc = buildHtmlDocument(this.file?.basename ?? 'Carve', result.fragment)
+      if (result.kept || result.warnings) new Notice(`Carve: print opened.${this.exportLimits(result)}`)
+    } catch { new Notice('Carve: could not prepare the print view.') }
+  }
+
+  /**
+   * Expand every include and write the document back as one Carve file.
+   *
+   * The reading-view setting is deliberately not consulted: this is a named
+   * gesture the reader just asked for, and honouring the setting here would
+   * quietly hand back the unflattened document instead of refusing.
+   */
+  private async flatten(): Promise<FlattenResult | null> {
+    const path = this.file?.path
+    if (!path) return null
+    return flattenDocument(this.getViewData(), { sourcePath: path, gateway: this.plugin.gateway, cache: this.plugin.includeCache })
+  }
+
+  /**
+   * Put the flattened document on the clipboard as `text/plain`, and the
+   * author's document beside it under the Carve type where the platform
+   * carries one. Mobile gets the plain text only.
+   */
+  async copyFlattened(): Promise<void> {
+    const path = this.file?.path
+    const source = this.getViewData()
+    const result = await this.flatten()
+    if (!result || !path) return
+    const payload = carveClipboardPayload(source, path, result.text)
+    let copied: 'carve' | 'plain'
+    try {
+      copied = await writeCarveClipboard(navigator.clipboard, payload, { rich: !Platform.isMobile, ClipboardItem: window.ClipboardItem })
+    } catch { new Notice('Carve: the clipboard refused the flattened activeDocument.'); return }
+    const lead = copied === 'plain' && !Platform.isMobile ? 'Copied as a single document, as plain text only.' : 'Copied as a single activeDocument.'
+    new Notice(flattenSummary(result, lead))
+  }
+
+  /**
+   * Write the flattened document into the vault beside its original.
+   *
+   * The destination is derived from the open file's own vault path and created
+   * through the vault, so the export is contained by construction rather than
+   * by a check on a path someone typed.
+   */
+  async exportFlattened(): Promise<void> {
+    const source = this.file?.path
+    if (!source) return
+    const destination = flattenedPath(source, (path) => this.plugin.gateway.mtime(path) !== null)
+    if (destination === null) { new Notice('Carve: no free name left for a flattened copy of this activeDocument.'); return }
+    const result = await this.flatten()
+    if (!result) return
+    try { await this.app.vault.create(destination, result.text) } catch { new Notice(`Carve: could not write ${destination}.`); return }
+    new Notice(flattenSummary(result, `Exported ${destination}.`))
+  }
+
+  /**
+   * Write the document and every file it includes into a folder beside it.
+   *
+   * The destination is derived from the open file's own vault path, like the
+   * flatten export, so containment is structural. Inside the folder each file
+   * keeps its VAULT path, which is what leaves every spelling of a directive
+   * working: the bundle is a small vault rather than a flat pile.
+   *
+   * Files are copied byte for byte. The whole point of a bundle over a
+   * flattened file is that the recipient gets a document they can keep
+   * editing, so nothing here normalizes or rewrites their notes.
+   */
+  async exportBundle(): Promise<void> {
+    const source = this.file?.path
+    if (!source) return
+    const folder = bundlePath(source, (path) => this.plugin.exists(path))
+    if (folder === null) { new Notice('Carve: no free name left for a bundle of this activeDocument.'); return }
+    const plan = await planBundle(this.getViewData(), { sourcePath: source, gateway: this.plugin.gateway, cache: this.plugin.includeCache })
+    try {
+      await this.plugin.makeFolder(folder)
+      for (const path of plan.files) {
+        const destination = bundleEntryPath(folder, path)
+        for (const inner of foldersFor(destination)) await this.plugin.makeFolder(inner)
+        // The open document may have unsaved edits, so its bytes come from the
+        // view rather than from disk; every other file is read through the same
+        // gateway the expansion read it through.
+        await this.app.vault.create(destination, path === source ? this.getViewData() : await this.plugin.gateway.read(path))
+      }
+      await this.app.vault.create(bundleEntryPath(folder, plan.manifest), bundleManifest(plan))
+    } catch { new Notice(`Carve: could not write the bundle into ${folder}.`); return }
+    new Notice(bundleSummary(plan, folder))
+  }
+
+  /** True when a vault change touches a file this document included, or tried to. */
+  includes(path: string): boolean { return this.watched.has(path) }
+
+  /**
+   * Run the go-to-include gesture, or report that nothing here names a file.
+   * In the source views that is the directive under the cursor; in the reading
+   * view it is the file the content last clicked was written in.
+   */
+  openInclude(checking: boolean): boolean {
+    if (this.mode === 'preview') {
+      const origin = originAt(this.lastPreviewTarget)
+      if (origin && !checking) void this.plugin.openCarve(origin)
+      return origin !== null
+    }
+    const editor = this.editor
+    const site = editor ? directiveSiteAt(editor.state.doc.toString(), editor.state.selection.main.head) : null
+    if (site && !checking) this.openDirective(site.path)
+    return site !== null
+  }
+
+  /**
+   * A denied or missing target says so rather than doing nothing, in the same
+   * words the reading view's diagnostics use for it.
+   */
+  private openDirective(path: string): void {
+    const outcome = includeNavigation(path, this.file?.path ?? '', (target) => this.plugin.gateway.mtime(target) !== null)
+    if (outcome.kind === 'open') void this.plugin.openCarve(outcome.path)
+    else new Notice(outcome.message)
+  }
+
+  private drawDiagnostics(parent: HTMLElement, diagnostics: readonly IncludeDiagnostic[], suppressed: number): void { drawDiagnostics(parent, diagnostics, suppressed) }
+
+  private async resolveEmbeds(root: HTMLElement, sourcePath: string, depth: number): Promise<void> {
+    for (const link of Array.from(root.querySelectorAll<HTMLAnchorElement>('a.carve-embed'))) {
+      const target = link.dataset.carveEmbed
+      const origin = link.getAttribute(ORIGIN_ATTRIBUTE) ?? sourcePath
+      const file = target ? this.plugin.resolveCarve(target, origin) : null
+      const box = createDiv(); box.addClass('carve-embedded-note')
+      if (!file) box.createDiv({ cls: 'carve-embed-error', text: `Missing embed: ${target ?? ''}` })
+      else if (depth >= 3) box.createDiv({ cls: 'carve-embed-error', text: `Embed depth limit: ${file.path}` })
+      else {
+        const title = box.createDiv({ cls: 'carve-embed-title', text: file.basename })
+        title.dataset.carveTarget = target ?? ''
+        title.setAttribute(ORIGIN_ATTRIBUTE, origin)
+        const body = box.createDiv({ cls: 'carve-embed-body' })
+        body.replaceChildren(renderedFragment(renderCarve(await this.app.vault.cachedRead(file)), sanitizeHTMLToDom))
+        // The body is another file's content displayed inside this document,
+        // so its relative links belong to that file, not to the open note.
+        claimRenderedOrigins(body, file.path)
+        decorateCallouts(body, setIcon)
+        this.resolveImages(body, file.path)
+        addCopyButtons(body, setIcon, (text) => navigator.clipboard.writeText(text))
+        await this.resolveEmbeds(body, file.path, depth + 1)
+      }
+      link.replaceWith(box)
+    }
+  }
+
+  private wireLinks(root: HTMLElement): void {
+    root.addEventListener('pointerover', (event) => this.hoverLink(event))
+    root.addEventListener('click', (event) => {
+      const element = isDomInstance(event.target, Element) ? event.target : null
+      this.lastPreviewTarget = element
+      const anchor = element?.closest<HTMLAnchorElement>('a') ?? null
+      if (!anchor) {
+        // Inlined content has no link to click, so the gesture reaches the
+        // file it came from instead - go to definition, from the other end.
+        const origin = (event.ctrlKey || event.metaKey) ? originAt(element) : null
+        if (origin) { event.preventDefault(); void this.plugin.openCarve(origin) }
+        return
+      }
+      const href = anchor.getAttribute('href')
+      if (!href || /^(?:https?:|mailto:|#)/.test(href)) return
+      event.preventDefault()
+      // Content pulled in from another file resolves against THAT file: an
+      // included child and an embedded note both carry their own origin.
+      const origin = anchor.getAttribute(ORIGIN_ATTRIBUTE)
+      void this.app.workspace.openLinkText(withCrvExtension(safeDecodeURIComponent(href)), origin ?? this.file?.path ?? '', false)
+    })
+  }
+
+  /** A relative image path names a vault file, not a path under the app's own URL. */
+  private resolveImages(root: HTMLElement, sourcePath: string): void {
+    for (const image of Array.from(root.querySelectorAll<HTMLImageElement>('img[src]'))) {
+      const src = image.getAttribute('src') ?? ''
+      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src)) continue
+      const origin = originAt(image) ?? sourcePath
+      const decoded = safeDecodeURIComponent(src.replace(/[?#].*$/s, ''))
+      const path = resolveVaultPath(decoded, origin)
+      const direct = path ? this.app.vault.getAbstractFileByPath(path) : null
+      const file = direct instanceof TFile ? direct : this.app.metadataCache.getFirstLinkpathDest(decoded, origin)
+      if (file) image.setAttribute('src', this.app.vault.getResourcePath(file))
+    }
+  }
+
+  private markUnresolved(root: HTMLElement): void {
+    for (const link of Array.from(root.querySelectorAll<HTMLAnchorElement>('a.carve-wikilink'))) {
+      const target = safeDecodeURIComponent(link.getAttribute('href') ?? '')
+      link.addClass('internal-link')
+      link.toggleClass('is-unresolved', this.plugin.resolveWiki(target, link.getAttribute(ORIGIN_ATTRIBUTE) ?? this.file?.path ?? '') === null)
+    }
+  }
+
+  hoverLink(event: PointerEvent): void {
+    const element = isDomInstance(event.target, Element) ? event.target : null
+    const targetEl = element?.closest<HTMLElement>('a.carve-wikilink, .carve-embed-title, .carve-live-wikilink, .carve-live-image')
+    if (!targetEl || !this.contentEl.contains(targetEl)) return
+    if (isDomInstance(event.relatedTarget, Node) && targetEl.contains(event.relatedTarget)) return
+    const raw = targetEl.dataset.carveTarget ?? targetEl.getAttribute('href') ?? ''
+    const linktext = safeDecodeURIComponent(raw)
+    const sourcePath = targetEl.getAttribute(ORIGIN_ATTRIBUTE) ?? this.file?.path ?? ''
+    const file = this.plugin.resolveWiki(linktext, sourcePath)
+    if (file?.extension === 'crv') {
+      if (!(event.ctrlKey || event.metaKey)) return
+      // Obsidian moves a popover into `hoverPopover` when it shows, hiding the one already there; setting it here would hide this one.
+      const popover = new HoverPopover(this, targetEl, 300)
+      this.hoverPending = popover
+      void this.renderHover(popover, file, linktext)
+    } else this.app.workspace.trigger('hover-link', { event, source: 'carve', hoverParent: this, targetEl, linktext, sourcePath })
+  }
+
+  private async renderHover(popover: HoverPopover, file: TFile, linktext: string): Promise<void> {
+    const body = popover.hoverEl.createDiv({ cls: ['carve-hover-preview', 'markdown-rendered'] })
+    const source = await this.app.vault.cachedRead(file)
+    const expansion = await this.expand(source, file.path)
+    if (this.hoverPending !== popover) return
+    body.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source), sanitizeHTMLToDom))
+    if (!expansion) claimRenderedOrigins(body, file.path)
+    decorateCallouts(body, setIcon)
+    this.resolveImages(body, file.path)
+    addCopyButtons(body, setIcon, (text) => navigator.clipboard.writeText(text))
+    await this.resolveEmbeds(body, file.path, 0)
+    try { await decorateRich(body, { loadMathJax, renderMath, finishRenderMath, loadMermaid }, '', () => this.hoverPending === popover) } catch (error) { console.error('Carve: rich content', error) }
+    this.markUnresolved(body)
+    this.wireLinks(body)
+    const heading = linktext.split('#')[1]
+    if (heading) {
+      const wanted = safeDecodeURIComponent(heading).toLocaleLowerCase()
+      const target = Array.from(body.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')).find((item) => item.id.toLocaleLowerCase() === wanted || item.textContent?.trim().toLocaleLowerCase() === wanted)
+      if (target) window.setTimeout(() => { if (this.hoverPending === popover) target.scrollIntoView({ block: 'start' }) }, 320)
+    }
+  }
+
+  /** The file name above the document, editable like Markdown's inline title; Obsidian's "Show inline title" setting hides it through CSS. */
+  private drawInlineTitle(parent: HTMLElement): void {
+    const file = this.file
+    if (!file) return
+    const title = parent.createDiv({ cls: 'inline-title', text: file.basename, attr: { contenteditable: 'true', spellcheck: 'false', tabindex: '-1', role: 'textbox', 'aria-label': 'File name' } })
+    title.addEventListener('keydown', (event) => {
+      if (event.isComposing) return
+      if (event.key === 'Enter') { event.preventDefault(); title.blur() }
+      if (event.key === 'Escape') { event.preventDefault(); title.setText(file.basename); title.blur() }
+    })
+    title.addEventListener('blur', () => void this.renameFromTitle(title))
+  }
+
+  private async renameFromTitle(title: HTMLElement): Promise<void> {
+    const file = this.file
+    if (!file) return
+    const name = (title.textContent ?? '').trim()
+    const reset = (): void => title.setText(file.basename)
+    if (!name || name === file.basename) { reset(); return }
+    if (/[\\/:]/.test(name)) { new Notice('A file name cannot contain \\, / or :.'); reset(); return }
+    const path = normalizePath(`${file.parent && !file.parent.isRoot() ? `${file.parent.path}/` : ''}${name}.${file.extension}`)
+    if (this.app.vault.getAbstractFileByPath(path)) { new Notice(`${path} already exists.`); reset(); return }
+    try { await this.app.fileManager.renameFile(file, path) } catch (error) { new Notice(`Could not rename: ${String(error)}`); reset() }
+  }
+
+  async onRename(file: TFile): Promise<void> {
+    await super.onRename(file)
+    for (const title of Array.from(this.contentEl.querySelectorAll<HTMLElement>('.carve-preview > .inline-title'))) if (activeDocument.activeElement !== title) title.setText(file.basename)
+  }
+
+  private drawInspector(parent: HTMLElement, metadata: CarveMetadata): void { drawInspector(this, parent, metadata) }
+}

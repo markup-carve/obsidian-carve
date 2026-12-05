@@ -1,0 +1,58 @@
+import { FuzzySuggestModal, Notice, normalizePath, type FuzzyMatch } from 'obsidian'
+import type CarvePlugin from './main.js'
+import type { CarveView } from './main.js'
+import type { Diagnostic } from '@markup-carve/carve'
+import type { CarveMetadata } from './metadata.js'
+import type { IncludeDiagnostic } from './includes.js'
+import { renderPropertyValue } from './reading-decorate.js'
+
+interface CarveSearchEntry { path: string; searchable: string }
+export function showIssueNotice(issues: readonly Diagnostic[]): void { if (issues.length) new Notice(issues.map((entry) => entry.message).join('\n'), 10000) }
+export class CarveSearchModal extends FuzzySuggestModal<CarveSearchEntry> {
+  constructor(private plugin: CarvePlugin) { super(plugin.app); this.setPlaceholder('Search Carve files, headings, and tags…') }
+  getItems(): CarveSearchEntry[] { return [...this.plugin.index.all()].map(([path, data]) => ({ path, searchable: `${path} ${data.headings.map((heading) => heading.text).join(' ')} ${data.tags.map((tag) => `#${tag}`).join(' ')}` })) }
+  getItemText(item: CarveSearchEntry): string { return item.searchable }
+  renderSuggestion(match: FuzzyMatch<CarveSearchEntry>, el: HTMLElement): void { el.createDiv({ text: match.item.path }); el.createDiv({ cls: 'suggestion-note', text: match.item.searchable.slice(match.item.path.length).trim() }) }
+  onChooseItem(item: CarveSearchEntry): void { void this.plugin.openCarve(item.path) }
+}
+
+export function drawDiagnostics(parent: HTMLElement, diagnostics: readonly IncludeDiagnostic[], suppressed: number): void {
+  if (!diagnostics.length) return
+  const box = parent.createDiv({ cls: 'carve-include-diagnostics', attr: { role: 'status', 'aria-live': 'polite', 'aria-label': 'Include warnings' } })
+  box.createDiv({ cls: 'carve-include-diagnostics-title', text: `${diagnostics.length} include warning${diagnostics.length === 1 ? '' : 's'}` })
+  const list = box.createEl('ul')
+  for (const diagnostic of diagnostics) {
+    const item = list.createEl('li', { cls: `carve-include-${diagnostic.rule}` })
+    item.createSpan({ cls: 'carve-include-diagnostic-where', text: `${diagnostic.file ?? ''}:${diagnostic.line}:${diagnostic.column}` })
+    item.createSpan({ cls: 'carve-include-diagnostic-message', text: ` ${diagnostic.message}` })
+  }
+  if (suppressed > 0) box.createDiv({ cls: 'carve-include-diagnostics-more', text: `${suppressed} further warning${suppressed === 1 ? '' : 's'} not shown.` })
+}
+
+export function drawInspector(view: CarveView, parent: HTMLElement, metadata: CarveMetadata): void {
+  const properties = Object.entries(metadata.properties)
+  if (properties.length) {
+    parent.createEl('h3', { text: 'Properties' }); const list = parent.createEl('dl')
+    for (const [key, value] of properties) { list.createEl('dt', { text: key }); renderPropertyValue(list.createEl('dd'), key, value) }
+  }
+  if (metadata.tags.length) {
+    parent.createEl('h3', { text: 'Tags' }); const tags = parent.createDiv({ cls: 'carve-tags' })
+    for (const tag of metadata.tags) tags.createSpan({ cls: 'tag', text: `#${tag}` })
+  }
+  if (metadata.headings.length) {
+    parent.createEl('h3', { text: 'Outline' }); const outline = parent.createEl('ul', { cls: 'carve-outline' })
+    for (const [index, heading] of metadata.headings.entries()) outline.createEl('li', { cls: `carve-outline-level-${heading.level}` }).createEl('button', { text: heading.text }).addEventListener('click', () => view.contentEl.querySelectorAll('h1,h2,h3,h4,h5,h6')[index]?.scrollIntoView({ behavior: 'smooth' }))
+  }
+  const backlinks = view.file ? [...new Set([...view.plugin.index.backlinks(view.file.path), ...Object.entries(view.app.metadataCache.resolvedLinks).filter(([source, targets]) => source !== view.file?.path && targets[view.file!.path]).map(([source]) => source)])].sort() : []
+  if (backlinks.length) {
+    parent.createEl('h3', { text: 'Backlinks' }); const list = parent.createEl('ul', { cls: 'carve-backlinks' })
+    for (const path of backlinks) list.createEl('li').createEl('button', { text: path }).addEventListener('click', () => void view.plugin.openCarve(path))
+  }
+}
+
+/** Paths a link target may name: next to the linking note, then from the vault root; a leading `/` means the root only. */
+export function linkCandidates(wanted: string, sourcePath: string): string[] {
+  if (wanted.startsWith('/')) return [normalizePath(wanted)]
+  const parent = sourcePath.includes('/') ? sourcePath.slice(0, sourcePath.lastIndexOf('/')) : ''
+  return [normalizePath(`${parent}/${wanted}`), normalizePath(wanted)]
+}
