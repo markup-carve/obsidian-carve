@@ -269,7 +269,7 @@ export default class CarvePlugin extends Plugin {
     }
     const modal = new Modal(this.app)
     modal.titleEl.setText('Convert wiki links to :wiki')
-    modal.contentEl.createEl('pre', { text: report.join('\n') })
+    modal.contentEl.createEl('pre', { cls: 'carve-wiki-report', text: report.join('\n') })
     modal.open()
   }
 

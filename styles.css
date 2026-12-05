@@ -395,3 +395,5 @@
 .carve-review-reply { font-size: var(--font-ui-small); border-left: 2px solid var(--background-modifier-border); padding-left: var(--size-4-2); margin-top: var(--size-4-1); }
 .carve-review-error { color: var(--text-error); font-size: var(--font-ui-small); margin: var(--size-4-1) 0 0; }
 .carve-review-error:empty { display: none; }
+/* One line per note with six counts; wrap instead of scrolling sideways. */
+.carve-wiki-report { white-space: pre-wrap; overflow-wrap: anywhere; }
