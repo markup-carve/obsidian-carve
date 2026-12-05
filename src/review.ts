@@ -73,7 +73,7 @@ export function reviewAllSource(source: string, action: 'accept' | 'reject'): Re
 const BLANK_LINE = /\n[ \t]*\n/
 function attributes(author: string, date: Date): string {
   if (!author) return ''
-  const safe = /^[^\s{}"'=\\]+$/.test(author) ? author : `"${author.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
+  const safe = /^[^\s{}"'=\\|]+$/.test(author) ? author : `"${author.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
   return `{author=${safe} datetime=${date.toISOString().slice(0, 16)}Z}`
 }
 /** The innermost change holding the position; a position just after a change counts only if no change starts there. */
@@ -84,7 +84,13 @@ export function changeAt(items: ReviewItem[], position: number): ReviewItem | un
 }
 export function replyEdit(item: ReviewItem, text: string, author = '', date = new Date()): ReviewEdit | Error {
   if (!text || text.includes('#}') || BLANK_LINE.test(text)) return new Error('Reply must contain text and cannot contain #} or a blank line.')
-  return { from: item.to, to: item.to, insert: `{#${text}#}${attributes(author, date)}` }
+  // A line break inside the comment could start a block that ends the paragraph, such as a fence.
+  const line = text.split(/\r?\n/).map((part) => part.trim()).filter(Boolean).join(' ')
+  const insert = `{#${line}#}${attributes(author, date)}`
+  // An attribute block wins over a comment at the same brace, so `{#see k=v#}` would become attributes.
+  const [probe] = collectReviewItems(`{+x+}${insert}`)
+  if (probe?.replies.length !== 1 || probe.replies[0].text !== line) return new Error('Carve would read this reply as attributes, not a comment. Reword it, for example without key=value.')
+  return { from: item.to, to: item.to, insert }
 }
 export interface Suggestion { edit: ReviewEdit; anchor: number; head: number }
 
