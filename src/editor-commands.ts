@@ -2,6 +2,7 @@ import { EditorSelection, Prec, type Extension } from '@codemirror/state'
 import { keymap, type Command, type EditorView } from '@codemirror/view'
 import { parse, type DocumentNode, type Marker, type Position } from '@markup-carve/carve'
 import { BARE_CONTINUATION_MARKER, continuationPrefix, listContinuationEdits, listIndentEdits, type ContinuationEdit } from '@markup-carve/carve-lsp/browser'
+import { escapeWikiTarget } from './wiki-source.js'
 
 export interface FormatEdit {
   changes: Array<{ from: number; to: number; insert: string }>
@@ -34,9 +35,10 @@ export function headingEdit(source: string, lineFrom: number, lineTo: number, le
 }
 
 export function linkFormatEdit(source: string, from: number, to: number): FormatEdit {
-  const edit = inlineFormatEdit(source, from, to, '[', ']()')
-  const destination = edit.head + 2
-  return { ...edit, anchor: destination, head: destination }
+  const selected = source.slice(from, to)
+  const insert = `:wiki[${escapeWikiTarget(selected)}]`
+  const cursor = from + insert.length - 1
+  return { changes: [{ from, to, insert }], anchor: cursor, head: cursor }
 }
 
 export function simpleTableEdit(source: string, at: number, direction: TableDirection): FormatEdit | null {

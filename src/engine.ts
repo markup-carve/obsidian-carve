@@ -1,4 +1,5 @@
 import { parse, type DocumentNode } from '@markup-carve/carve'
+import { wikilinks } from '@markup-carve/carve/extensions'
 
 /**
  * Translate a UTF-8 byte offset into a UTF-16 one.
@@ -35,7 +36,7 @@ export interface MappedNode { path: string; type: string; start: number; end: nu
 
 /** The positioned tree of `source`, every node flattened in document order. */
 export function mappedNodes(source: string, document?: DocumentNode): MappedNode[] {
-  const tree = document ?? parse(source, { positions: true })
+  const tree = document ?? parse(source, { positions: true, extensions: wikilinks().extensions })
   const toUtf16 = byteToUtf16(source)
   const nodes: MappedNode[] = []
   const walk = (value: unknown, path: string): void => {

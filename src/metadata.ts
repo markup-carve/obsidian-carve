@@ -1,7 +1,7 @@
-import { parse as parseCarve, type Block, type DocumentNode, type FrontmatterNode, type Inline } from '@markup-carve/carve'
+import { NODE_TYPES, parse as parseCarve, type Block, type DocumentNode, type FrontmatterNode, type Inline, type Node } from '@markup-carve/carve'
 import { parse as parseYaml } from 'yaml'
 import { parse as parseToml } from 'smol-toml'
-import { wikilinkMatches } from './render.js'
+import { WIKI_EXTENSIONS, wikilinkMatches } from './render.js'
 
 export interface CarveHeading { level: number; text: string; line: number; id?: string }
 export interface CarveLink { target: string; label: string; embed: boolean }
@@ -47,6 +47,24 @@ export function headingsFromDocument(document: DocumentNode): CarveHeading[] {
   return headings
 }
 
+export function headingIdFromSource(source: string, heading: string): string | null {
+  const document = parseCarve(source, { positions: true, extensions: WIKI_EXTENSIONS })
+  const headings = headingsFromDocument(document)
+  const found = headings.find((item) => item.id === heading)
+  if (found?.id) return found.id
+  const authored = (nodes: readonly Node[]): string | null => {
+    for (const node of nodes) {
+      if (NODE_TYPES.block.includes(node.type) && node.attrs?.id === heading) return heading
+      if ('children' in node && Array.isArray(node.children)) {
+        const id = authored(node.children)
+        if (id) return id
+      }
+    }
+    return null
+  }
+  return authored(document.children) ?? headings.find((item) => item.text === heading)?.id ?? null
+}
+
 function collectTags(node: unknown, tags: string[]): void {
   if (node === null || typeof node !== 'object') return
   const record = node as { type?: unknown; name?: unknown }
@@ -60,7 +78,7 @@ function collectTags(node: unknown, tags: string[]): void {
 
 /** Tags and wikilinks come from the tree, so neither is indexed from code, comments or front matter. */
 export function extractMetadata(source: string): CarveMetadata {
-  const document = parseCarve(source, { positions: true })
+  const document = parseCarve(source, { positions: true, extensions: WIKI_EXTENSIONS })
   const headings = headingsFromDocument(document)
   const links: CarveLink[] = []
   for (const match of wikilinkMatches(source, document)) {

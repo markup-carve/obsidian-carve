@@ -272,6 +272,14 @@ test('a wikilink in an included file is not stamped, having been rebased already
   assert.equal(originOf(result.html, 'sub/Sibling'), null)
 })
 
+test('canonical wiki links and embeds in an included file retain that file as their origin', async () => {
+  const { gateway } = vault({ 'sub/child.crv': 'See :wiki[Sibling], :wiki[Part]{embed}, and [[Old]].\n' })
+  const result = await renderCarveWithIncludes('{{ sub/child.crv }}\n', { sourcePath: 'root.crv', gateway })
+  assert.equal(originOf(result.html, 'Sibling'), 'sub/child.crv')
+  assert.equal(originOf(result.html, 'Part'), 'sub/child.crv')
+  assert.equal(originOf(result.html, 'sub/Old'), null, 'the legacy link was already rebased')
+})
+
 test('an origin the root document wrote itself does not survive', async () => {
   const { gateway } = vault({ 'sub/child.crv': 'Child.\n' })
   const source = 'See [x](foo.crv){data-carve-origin="elsewhere.crv"}.\n\n{{ sub/child.crv }}\n'
@@ -337,6 +345,18 @@ test('a parse-stage extension reaches the parse the expansion runs', async () =>
   const result = await renderCarveWithIncludes(source, { sourcePath: 'root.crv', gateway, renderOptions: options })
   assert.equal(result.html, carveToHtml(source, options))
   assert.notEqual(result.html, carveToHtml(source, { rawHtml: false }))
+})
+
+test('a caller extension and the standard wiki extension both render in one include', async () => {
+  const files = new Map([['child.crv', 'See :wiki[Guide].\n']])
+  const gateway = { mtime: (path) => files.has(path) ? 1 : null, read: async (path) => files.get(path) }
+  const tabs = ':::: tabs\n::: tab "One"\nA\n:::\n::::\n'
+  const source = `${tabs}\n{{ child.crv }}\n`
+  const result = await renderCarveWithIncludes(source, {
+    sourcePath: 'root.crv', gateway, renderOptions: { rawHtml: false, extensions: tabsExtensions },
+  })
+  assert.ok(result.html.includes(carveToHtml(tabs, { rawHtml: false, extensions: tabsExtensions }).trim()))
+  assert.match(result.html, /href="Guide" class="carve-wikilink"/)
 })
 
 test('the heading-id policy is the one the caller configured', async () => {

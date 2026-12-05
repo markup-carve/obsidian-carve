@@ -2,9 +2,9 @@ import { parseWithDiagnostics, type Diagnostic } from '@markup-carve/carve'
 import { Modal, Notice, Platform, Plugin, TAbstractFile, TFile, TFolder, TextFileView, ItemView, WorkspaceLeaf, loadPrism, moment, normalizePath, type App } from 'obsidian'
 import { applyTemplate } from './templates'
 import { CarveIndex } from './indexer'
-import { withCrvExtension } from './metadata'
+import { headingIdFromSource, withCrvExtension } from './metadata'
 import { safeDecodeURIComponent } from './render'
-import { IncludeCache, type VaultGateway } from './includes'
+import { IncludeCache, resolveVaultPath, type VaultGateway } from './includes'
 import { withCarveGrammar, type Prism } from './highlight'
 import { wikilinkMatches } from './render'
 import { applyLinkEdits, renamedLinkEdits, type LinkEdit } from './rename-links'
@@ -13,6 +13,7 @@ import { sourceLintDelay } from './source-lint'
 import { changeAt, collectReviewItems, reviewEdit, reviewAllSource, replyEdit, suggest, type ReviewItem } from './review'
 import { CarveSearchModal, linkCandidates, showIssueNotice } from './view-helpers'
 import { CarveSettingTab, isViewMode } from './settings'
+import { convertLegacyWiki, convertLegacyWikiEdits, includePathForWikiTarget, preferChangedWikiBuffer } from './wiki-convert'
 
 import { CARVE_VIEW_TYPE, CarveView, type CarveViewMode } from './carve-view'
 export { CARVE_VIEW_TYPE, CarveView, type CarveViewMode } from './carve-view'
@@ -104,6 +105,8 @@ export default class CarvePlugin extends Plugin {
     this.addCommand({ id: 'show-parse-issues', name: 'Show parse issues', checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view || (view.getMode() !== 'source' && view.getMode() !== 'split')) return false; return checking || view.showParseIssues() } })
     this.addCommand({ id: 'open-include', name: 'Open the included file', checkCallback: (checking) => this.app.workspace.getActiveViewOfType(CarveView)?.openInclude(checking) ?? false })
     this.addCommand({ id: 'search', name: 'Search files, headings, and tags', callback: () => new CarveSearchModal(this).open() })
+    this.addCommand({ id: 'convert-wiki-note', name: 'Convert wiki links to :wiki (current note)', callback: () => void this.convertWikiLinks('note') })
+    this.addCommand({ id: 'convert-wiki-vault', name: 'Convert wiki links to :wiki (whole vault)', callback: () => void this.convertWikiLinks('vault') })
     for (const [id, name, run] of [
       ['copy-flattened', 'Copy as a single document', (view: CarveView) => view.copyFlattened()],
       ['export-flattened', 'Export as a self-contained Carve file', (view: CarveView) => view.exportFlattened()],
@@ -235,6 +238,45 @@ export default class CarvePlugin extends Plugin {
     return null
   }
 
+  private async convertWikiLinks(scope: 'note' | 'vault'): Promise<void> {
+    const active = this.app.workspace.getActiveViewOfType(CarveView)
+    const files = scope === 'note' ? active?.file ? [active.file] : [] : this.app.vault.getFiles().filter((file) => file.extension === 'crv')
+    if (!files.length) { new Notice('Open a Carve note to convert its wiki links.'); return }
+    const noteSources = new Map<string, string>()
+    for (const note of this.app.vault.getFiles().filter((entry) => entry.extension === 'crv')) {
+      const open = this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).find((view) => view instanceof CarveView && view.file?.path === note.path)
+      try { noteSources.set(note.path, open instanceof CarveView ? open.getViewData() : await this.app.vault.cachedRead(note)) } catch { /* An unreadable target keeps its legacy heading embed. */ }
+    }
+    const report: string[] = []
+    for (const file of files) {
+      try {
+        const cached = await this.app.vault.cachedRead(file)
+        const views = this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).filter((candidate): candidate is CarveView => candidate instanceof CarveView && candidate.file?.path === file.path)
+        const view = scope === 'note' ? active : preferChangedWikiBuffer(views, cached)
+        const source = view?.getViewData() ?? cached
+        const resolveHeadingId = (target: string, heading: string): string | null => {
+          const note = this.resolveCarve(target, file.path)
+          const text = note ? noteSources.get(note.path) : undefined
+          return text === undefined ? null : headingIdFromSource(text, heading)
+        }
+        const resolveIncludePath = (target: string): string | null => {
+          const note = this.resolveWiki(target, file.path)
+          return note ? includePathForWikiTarget(target, file.path, note.path) : null
+        }
+        const result = convertLegacyWiki(source, resolveHeadingId, resolveIncludePath)
+        if (result.edits.length) {
+          if (view) { view.rewriteSource((current) => convertLegacyWikiEdits(current, resolveHeadingId, resolveIncludePath)); await view.save() }
+          else await this.app.vault.process(file, (current) => convertLegacyWiki(current, resolveHeadingId, resolveIncludePath).text)
+        }
+        report.push(`${file.path}: ${result.simple} U-423, ${result.labeled} U-424, ${result.includes} includes, ${result.inlineEmbeds} inline embeds, ${result.unresolvedEmbeds} unresolved embeds, ${result.labeledEmbeds} labeled embeds`)
+      } catch (error) { report.push(`${file.path}: error: ${String(error)}`) }
+    }
+    const modal = new Modal(this.app)
+    modal.titleEl.setText('Convert wiki links to :wiki')
+    modal.contentEl.createEl('pre', { cls: 'carve-wiki-report', text: report.join('\n') })
+    modal.open()
+  }
+
   private async updateRenamedLinks(oldPath: string, newPath: string): Promise<void> {
     const files = this.app.vault.getFiles()
     // Mirrors resolveCarve, but a basename shared by two files resolves to nothing.
@@ -255,7 +297,13 @@ export default class CarvePlugin extends Plugin {
     const before = (target: string, sourcePath: string): string | null => beforeAt(target, sourcePath === newPath ? oldPath : sourcePath)
     // The renamed file counts as present even if a later rename already moved it on.
     const after = resolver(newPath, oldPath)
-    const edits = (source: string, path: string): LinkEdit[] => renamedLinkEdits(source, wikilinkMatches(source), path, oldPath, newPath, before, after)
+    const renamedFile = this.app.vault.getAbstractFileByPath(newPath)
+    let renamedSource: string | null = null
+    if (renamedFile instanceof TFile && renamedFile.extension === 'crv') {
+      const view = this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).find((candidate) => candidate instanceof CarveView && candidate.file?.path === newPath)
+      try { renamedSource = view instanceof CarveView ? view.getViewData() : await this.app.vault.cachedRead(renamedFile) } catch { /* An unreadable target keeps its legacy heading embed. */ }
+    }
+    const edits = (source: string, path: string): LinkEdit[] => renamedLinkEdits(source, wikilinkMatches(source), path, oldPath, newPath, before, after, (target) => resolveVaultPath(target, path === newPath ? oldPath : path), (heading) => renamedSource === null ? null : headingIdFromSource(renamedSource, heading))
     const rewrite = (source: string, path: string): string => applyLinkEdits(source, edits(source, path))
     let count = 0
     const open = new Map<string, CarveView[]>()
@@ -271,7 +319,7 @@ export default class CarvePlugin extends Plugin {
         continue
       }
       // `process` saves even an unchanged note, so untouched notes are never handed to it.
-      if (!cached.includes('[[') || rewrite(cached, file.path) === cached) continue
+      if ((!cached.includes('[[') && !cached.includes(':wiki[') && !cached.includes('{{')) || rewrite(cached, file.path) === cached) continue
       let changed = false
       // Rewritten from the content `process` hands over, so an edit since the read is kept.
       await this.app.vault.process(file, (source) => {

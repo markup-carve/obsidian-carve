@@ -17,13 +17,14 @@
 - Show Carve callouts with Obsidian titles, icons, and styling.
 - Show list properties as separate pills in the inspector, including `#tag` pills for tags.
 - Create a Carve note from the command palette or a folder menu.
-- Update links in Carve notes when a file is renamed, with a setting to turn this off.
+- Update links and include paths in Carve notes when a file is renamed, with a setting to turn this off.
 - A wikilink that starts with `/`, such as `[[/folder/Note]]`, names a path from the vault root.
 - Restore each Carve tab in its previous view mode.
 - Renumber following ordered list items when Enter inserts an item in Source mode.
 - Show Markdown links to a Carve note in its Backlinks inspector.
 - Preview linked Carve notes on Ctrl/Cmd hover and pass other links to Obsidian's Page preview.
 - Complete vault wikilinks and target headings in Source mode.
+- Write standalone wiki embeds as Carve includes, with heading ids when resolved.
 - Show parse issue counts for the active Carve note in the status bar.
 - Style missing wikilinks as unresolved in Reading, Live split, and Source Live Preview.
 - Rename a Carve note from its tab title or its inline title, as in Markdown.
