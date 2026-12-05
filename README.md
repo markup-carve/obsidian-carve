@@ -94,9 +94,12 @@ Run **Carve: Create new note** to create an empty `.crv` note in Obsidian's new-
 - The Backlinks inspector includes links from Carve and Markdown notes.
 - A status bar item shows parse issues for the active Carve note. Click it to
   read the messages.
+  Source and Live split underline issues at their source location. Hover over
+  an underline to read its message, or run **Show parse issues** to open the
+  lint panel.
   Obsidian mobile has no status bar, so on phones and tablets a warning icon
   in the view header shows instead when the note has parse issues; tap it for
-  the messages.
+  the messages. Tap an underline to read the issue at that spot.
 - A Carve index supports heading and tag search. Quick switcher lists `.crv`
   files by filename; it does not search their headings.
 - Source and visual views use Obsidian theme variables and responsive layouts.

@@ -1,7 +1,8 @@
 import { basicSetup } from 'codemirror'
-import { EditorState } from '@codemirror/state'
+import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { autocompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
+import { forEachDiagnostic, linter, openLintPanel } from '@codemirror/lint'
 import { parseWithDiagnostics, type Diagnostic } from '@markup-carve/carve'
 import { FuzzySuggestModal, HoverPopover, Modal, Notice, Platform, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TFolder, TextFileView, WorkspaceLeaf, setIcon, sanitizeHTMLToDom, finishRenderMath, loadMathJax, loadMermaid, loadPrism, normalizePath, prepareFuzzySearch, renderMath, type App, type FuzzyMatch, type HoverParent, type SettingDefinitionItem } from 'obsidian'
 import { CarveIndex } from './indexer'
@@ -27,6 +28,7 @@ import { applyLinkEdits, renamedLinkEdits, type LinkEdit } from './rename-links'
 import { wikiCandidates, wikiContext, wikiInsertion } from './wiki-completion'
 import { isDomInstance, markRichClasses, parseTrustedHtml, renderedFragment } from './dom-html'
 import { textInputModal } from './text-input-modal'
+import { sourceLintDelay, sourceLintDiagnostics } from './source-lint'
 
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'bmp', 'svg', 'webp', 'avif'])
 
@@ -165,7 +167,8 @@ export class CarveView extends TextFileView implements HoverParent {
     return true
   }
   // Includes are expanded by the reading view, not by this bare parse, so its include-* notes are not issues.
-  parseIssues(): Diagnostic[] { return parseWithDiagnostics(this.getViewData()).diagnostics.filter((entry) => entry.channel === 'parse' && !entry.code.startsWith('include-')) }
+  parseIssues(): Diagnostic[] { return this.plugin.parseIssues(this.getViewData()) }
+  showParseIssues(): boolean { return this.editor !== null && (this.mode === 'source' || this.mode === 'split') ? openLintPanel(this.editor) : false }
   clear(): void { this.source = ''; this.destroyEditor(); this.contentEl.empty() }
 
   private destroyEditor(): void {
@@ -181,11 +184,34 @@ export class CarveView extends TextFileView implements HoverParent {
     const status = parent.createDiv({ cls: 'carve-source-status', attr: { role: 'status', 'aria-live': 'polite' } })
     const host = parent.createDiv({ cls: 'carve-source-editor' })
     host.addEventListener('pointerover', (event) => this.hoverLink(event))
+    const lintDelay = new Compartment()
+    const lintSource = (view: EditorView) => {
+      const source = view.state.doc.toString()
+      return sourceLintDiagnostics(this.plugin.parseIssues(source), source)
+    }
+    let delay = sourceLintDelay(this.source.length)
+    // On mobile a tap shows the message as a notice; the hover tooltip would repeat it.
+    const lintOptions = (wait: number) => ({ delay: wait, ...(Platform.isMobile ? { tooltipFilter: () => [] } : {}) })
+    if (Platform.isMobile) {
+      let start: { id: number; x: number; y: number } | null = null
+      host.addEventListener('pointerdown', (event) => { start = { id: event.pointerId, x: event.clientX, y: event.clientY } })
+      host.addEventListener('pointercancel', () => { start = null })
+      host.addEventListener('pointerup', (event) => {
+        const tap = start
+        start = null
+        if (!tap || tap.id !== event.pointerId || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 6 || !this.editor || !isDomInstance(event.target, HTMLElement) || !event.target.closest('.cm-lintRange')) return
+        const position = this.editor.posAtCoords({ x: event.clientX, y: event.clientY })
+        if (position === null) return
+        const messages: string[] = []
+        forEachDiagnostic(this.editor.state, (diagnostic, from, to) => { if (from <= position && position <= to) messages.push(diagnostic.message) })
+        if (messages.length) new Notice(messages.join('\n'), 10000)
+      })
+    }
     this.editor = new EditorView({
       parent: host,
       state: EditorState.create({
         doc: this.source,
-        extensions: [basicSetup, autocompletion({ override: [(context) => this.wikiCompletions(context)] }), carveHighlighting(() => this.plugin.prism() as Promise<TokenizingPrism | null>), ...(livePreview ? [] : [createCarveLivePreview((destination) => {
+        extensions: [basicSetup, lintDelay.of(linter(lintSource, lintOptions(delay))), autocompletion({ override: [(context) => this.wikiCompletions(context)] }), carveHighlighting(() => this.plugin.prism() as Promise<TokenizingPrism | null>), ...(livePreview ? [] : [createCarveLivePreview((destination) => {
           if (/^https?:\/\//i.test(destination)) return destination
           const target = this.plugin.app.metadataCache.getFirstLinkpathDest(destination, this.file?.path ?? '')
           // Only images get a picture; a note embed keeps its badge, which carries the hover target.
@@ -210,6 +236,11 @@ export class CarveView extends TextFileView implements HoverParent {
             if (update.docChanged) {
               this.source = update.state.doc.toString()
               this.plugin.scheduleStatus()
+              const nextDelay = sourceLintDelay(this.source.length)
+              if (nextDelay !== delay) {
+                delay = nextDelay
+                window.setTimeout(() => { if (this.editor === update.view) update.view.dispatch({ effects: lintDelay.reconfigure(linter(lintSource, lintOptions(delay))) }) }, 0)
+              }
               if (this.saveTimer !== null) window.clearTimeout(this.saveTimer)
               this.saveTimer = window.setTimeout(() => { this.requestSave(); this.saveTimer = null }, 250)
             }
@@ -984,6 +1015,8 @@ export default class CarvePlugin extends Plugin {
   private statusTimer: number | null = null
   private statusIssues: Diagnostic[] = []
   private statusSource = ''
+  private parsedSource: string | null = null
+  private parsedIssues: Diagnostic[] = []
   /** Obsidian's own Prism with the Carve grammar added; null when it cannot load, so code stays plain. */
   prism(): Promise<Prism | null> {
     this.prismLoad ??= loadPrism().then((prism: Prism) => withCarveGrammar(prism)).catch(() => null)
@@ -1031,6 +1064,7 @@ export default class CarvePlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => { if (file instanceof TFolder) menu.addItem((item) => item.setTitle('New Carve note').setIcon('file-plus').onClick(() => void this.createCarveNote(file))) }))
     this.addCommand({ id: 'new-note', name: 'Create new note', callback: () => { const parent = this.app.fileManager.getNewFileParent(this.app.workspace.getActiveFile()?.path ?? ''); void this.createCarveNote(parent) } })
     for (const [id, name, mode] of [['reading-view', 'Open reading view', 'preview'], ['source-view', 'Open source view', 'source'], ['split-view', 'Open live split view', 'split'], ['visual-view', 'Open experimental visual editor', 'visual']] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view) return false; if (!checking) view.setMode(mode); return true } })
+    this.addCommand({ id: 'show-parse-issues', name: 'Show parse issues', checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view || (view.getMode() !== 'source' && view.getMode() !== 'split')) return false; return checking || view.showParseIssues() } })
     this.addCommand({ id: 'open-include', name: 'Open the included file', checkCallback: (checking) => this.app.workspace.getActiveViewOfType(CarveView)?.openInclude(checking) ?? false })
     this.addCommand({ id: 'search', name: 'Search files, headings, and tags', callback: () => new CarveSearchModal(this).open() })
     for (const [id, name, run] of [
@@ -1046,7 +1080,15 @@ export default class CarvePlugin extends Plugin {
     if (this.statusTimer !== null) window.clearTimeout(this.statusTimer)
     // A full parse costs about 90 ms per MB, so a big note waits for a longer pause in typing.
     const size = this.app.workspace.getActiveViewOfType(CarveView)?.getViewData().length ?? 0
-    this.statusTimer = window.setTimeout(() => { this.statusTimer = null; this.refreshStatus() }, Math.min(3000, 250 + size / 1000))
+    this.statusTimer = window.setTimeout(() => { this.statusTimer = null; this.refreshStatus() }, sourceLintDelay(size))
+  }
+
+  parseIssues(source: string): Diagnostic[] {
+    if (source !== this.parsedSource) {
+      this.parsedSource = source
+      this.parsedIssues = parseWithDiagnostics(source).diagnostics.filter((entry) => entry.channel === 'parse' && !entry.code.startsWith('include-'))
+    }
+    return this.parsedIssues
   }
 
   private refreshStatus(): void {

@@ -5,6 +5,9 @@
 .carve-editor .cm-scroller { font-family: var(--font-monospace); }
 .carve-editor .cm-gutters { color: var(--text-muted); background: var(--background-secondary); border-right-color: var(--background-modifier-border); }
 .carve-editor .cm-activeLine, .carve-editor .cm-activeLineGutter { background: var(--background-primary-alt); }
+.carve-editor .cm-lintRange-error { background-image: none; text-decoration: underline wavy var(--text-error); text-underline-offset: 3px; }
+.carve-editor .cm-lintRange-warning { background-image: none; text-decoration: underline wavy var(--text-warning); text-underline-offset: 3px; }
+.carve-editor .cm-lintRange-info { background-image: none; text-decoration: underline wavy var(--text-accent); text-underline-offset: 3px; }
 .carve-split { display: grid; grid-template-columns: minmax(18rem, 1fr) minmax(18rem, 1fr); height: 100%; }
 .carve-split > :first-child { border-right: 1px solid var(--background-modifier-border); }
 .carve-preview { padding: var(--file-margins); }
@@ -373,3 +376,5 @@
 .carve-preview .inline-title { margin-bottom: 0.5em; }
 /* Obsidian's floating phone navigation covers the bottom of a view; Bases leaves the same room. */
 .is-phone .workspace-leaf-content[data-type="carve-view"] .view-content { padding-bottom: max(0px, var(--view-bottom-spacing, 0px)); }
+/* With the hover tooltip filtered out on mobile, CodeMirror still mounts an empty box. */
+.is-mobile .carve-source-editor .cm-tooltip-lint:empty { display: none; }
