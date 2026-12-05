@@ -1378,17 +1378,18 @@ export default class CarvePlugin extends Plugin {
 
   private async claimCrvMd(file: TFile): Promise<void> {
     const target = file.path.slice(0, -'.md'.length)
-    if (this.app.vault.getAbstractFileByPath(target)) return
-    // Obsidian opens the note it just created a moment later; renaming before that leaves the tab empty.
-    await new Promise<void>((resolve) => {
-      const done = (): void => { this.app.workspace.offref(ref); window.clearTimeout(timer); resolve() }
-      const ref = this.app.workspace.on('file-open', (opened) => { if (opened === file) done() })
-      const timer = window.setTimeout(done, 1000)
+    // A link click opens the note it creates; an empty Note.crv.md that nobody opens (a sync, a script) is left alone.
+    const opened = await new Promise<boolean>((resolve) => {
+      const done = (value: boolean): void => { this.app.workspace.offref(ref); window.clearTimeout(timer); resolve(value) }
+      const ref = this.app.workspace.on('file-open', (shown) => { if (shown === file) done(true) })
+      const timer = window.setTimeout(() => done(false), 1000)
     })
+    if (!opened || this.app.vault.getAbstractFileByPath(file.path) !== file || this.app.vault.getAbstractFileByPath(target)) return
     const leaves = this.app.workspace.getLeavesOfType('markdown').filter((leaf) => leaf.view instanceof TextFileView && leaf.view.file === file)
-    await this.app.vault.rename(file, target)
+    try { await this.app.vault.rename(file, target) } catch (error) { console.error('Carve: could not rename', file.path, error); return }
     for (const leaf of leaves) await leaf.setViewState({ type: CARVE_VIEW_TYPE, state: { file: target, mode: 'source' }, active: true })
   }
+
 
 
   /** A file appeared, vanished or moved, so links to it may have changed state. */
