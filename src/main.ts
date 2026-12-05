@@ -21,7 +21,7 @@ import { addTableColumn, addTableRow, alignTableColumn, createTable, deleteTable
 import { applyVisualInputRule, backspaceVisualListItem, normalizeVisualTaskCaret, visualTaskCaretKey, clearVisualFormatting, continueVisualList, formatVisualBlock, indentVisualListItem, insertFormattedText, insertPlainText, insertSanitizedHtml, insertVisualLink, insertVisualRule, toggleVisualList, toggleVisualTask, toggleVisualTaskAtSelection, unlinkVisualSelection, wrapVisualSelection } from './visual-editing'
 import { captureVisualSnapshot, restoreVisualSnapshot, type VisualSnapshot } from './visual-history'
 import { previewHoldUpdate } from './preview-hold'
-import { decorateRich, decorateCallouts, renderPropertyValue } from './reading-decorate'
+import { addCopyButtons, decorateRich, decorateCallouts, renderPropertyValue } from './reading-decorate'
 import { wikilinkMatches } from './render'
 import { applyLinkEdits, renamedLinkEdits, type LinkEdit } from './rename-links'
 import { wikiCandidates, wikiContext, wikiInsertion } from './wiki-completion'
@@ -96,6 +96,8 @@ export class CarveView extends TextFileView implements HoverParent {
   getIcon(): string { return 'file-text' }
 
   async onOpen(): Promise<void> {
+    // EditableFileView.onOpen makes the header title editable, so a rename works there as in Markdown.
+    await super.onOpen()
     this.addAction('book-open', 'Reading view', () => this.setMode('preview'))
     this.addAction('pencil', 'Source view', () => this.setMode('source'))
     this.addAction('columns-2', 'Live split view', () => this.setMode('split'))
@@ -609,6 +611,7 @@ export class CarveView extends TextFileView implements HoverParent {
     this.watched = new Set(expansion?.watchPaths ?? [])
     this.lastPreviewTarget = null
     preview.empty()
+    this.drawInlineTitle(preview)
     const layout = preview.createDiv({ cls: 'carve-reading-layout' })
     if (expansion) this.drawDiagnostics(layout, expansion.diagnostics, expansion.suppressed)
     const article = layout.createEl('article', { cls: 'carve-document' })
@@ -626,6 +629,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const prism = await this.plugin.prism()
     if (serial !== this.renderSerial) return
     highlightCodeBlocks(article, prism)
+    addCopyButtons(article, setIcon, (text) => navigator.clipboard.writeText(text))
     this.markUnresolved(article)
     this.wireLinks(article)
     // The outline pairs headings with rendered elements by index, so an
@@ -788,6 +792,7 @@ export class CarveView extends TextFileView implements HoverParent {
         // so its relative links belong to that file, not to the open note.
         claimRenderedOrigins(body, file.path)
         decorateCallouts(body, setIcon)
+        addCopyButtons(body, setIcon, (text) => navigator.clipboard.writeText(text))
         await this.resolveEmbeds(body, file.path, depth + 1)
       }
       link.replaceWith(box)
@@ -851,6 +856,7 @@ export class CarveView extends TextFileView implements HoverParent {
     body.innerHTML = expansion ? expansion.html : renderCarve(source)
     if (!expansion) claimRenderedOrigins(body, file.path)
     decorateCallouts(body, setIcon)
+    addCopyButtons(body, setIcon, (text) => navigator.clipboard.writeText(text))
     await this.resolveEmbeds(body, file.path, 0)
     try { await decorateRich(body, { loadMathJax, renderMath, finishRenderMath, loadMermaid }, '', () => this.hoverPending === popover) } catch (error) { console.error('Carve: rich content', error) }
     this.markUnresolved(body)
@@ -861,6 +867,36 @@ export class CarveView extends TextFileView implements HoverParent {
       const target = Array.from(body.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')).find((item) => item.id.toLocaleLowerCase() === wanted || item.textContent?.trim().toLocaleLowerCase() === wanted)
       if (target) window.setTimeout(() => { if (this.hoverPending === popover) target.scrollIntoView({ block: 'start' }) }, 320)
     }
+  }
+
+  /** The file name above the document, editable like Markdown's inline title; Obsidian's "Show inline title" setting hides it through CSS. */
+  private drawInlineTitle(parent: HTMLElement): void {
+    const file = this.file
+    if (!file) return
+    const title = parent.createDiv({ cls: 'inline-title', text: file.basename, attr: { contenteditable: 'true', spellcheck: 'false', tabindex: '-1', role: 'textbox', 'aria-label': 'File name' } })
+    title.addEventListener('keydown', (event) => {
+      if (event.isComposing) return
+      if (event.key === 'Enter') { event.preventDefault(); title.blur() }
+      if (event.key === 'Escape') { event.preventDefault(); title.setText(file.basename); title.blur() }
+    })
+    title.addEventListener('blur', () => void this.renameFromTitle(title))
+  }
+
+  private async renameFromTitle(title: HTMLElement): Promise<void> {
+    const file = this.file
+    if (!file) return
+    const name = (title.textContent ?? '').trim()
+    const reset = (): void => title.setText(file.basename)
+    if (!name || name === file.basename) { reset(); return }
+    if (/[\\/:]/.test(name)) { new Notice('A file name cannot contain \\, / or :.'); reset(); return }
+    const path = normalizePath(`${file.parent && !file.parent.isRoot() ? `${file.parent.path}/` : ''}${name}.${file.extension}`)
+    if (this.app.vault.getAbstractFileByPath(path)) { new Notice(`${path} already exists.`); reset(); return }
+    try { await this.app.fileManager.renameFile(file, path) } catch (error) { new Notice(`Could not rename: ${String(error)}`); reset() }
+  }
+
+  async onRename(file: TFile): Promise<void> {
+    await super.onRename(file)
+    for (const title of Array.from(this.contentEl.querySelectorAll<HTMLElement>('.carve-preview > .inline-title'))) if (activeDocument.activeElement !== title) title.setText(file.basename)
   }
 
   private drawInspector(parent: HTMLElement, metadata: CarveMetadata): void {

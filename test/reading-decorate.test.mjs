@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Window } from 'happy-dom'
 import { render } from '@markup-carve/carve'
-import { decorateRich, decorateCallouts, renderPropertyValue } from '../dist-test/reading-decorate.js'
+import { addCopyButtons, decorateRich, decorateCallouts, renderPropertyValue } from '../dist-test/reading-decorate.js'
 
 function article(html) { const root = new Window().document.createElement('article'); root.innerHTML = html; return root }
 
@@ -81,4 +81,18 @@ test('a MathJax load failure still lets Mermaid render', async () => {
   await decorateRich(root, { loadMathJax: async () => { throw Error('no MathJax') }, renderMath: () => { throw Error('unreachable') }, finishRenderMath: async () => {}, loadMermaid: async () => ({ render: async () => ({ svg: '<svg></svg>' }) }) })
   assert.match(root.querySelector('.math').title, /no MathJax/)
   assert.equal(root.querySelectorAll('svg').length, 1)
+})
+
+test('code blocks get one copy button that copies the code text', async () => {
+  const root = article('<pre><code class="language-js">const a = 1</code></pre><pre>plain</pre>')
+  const written = []; const icons = []
+  const setIcon = (el, name) => { icons.push(name); el.dataset.icon = name }
+  addCopyButtons(root, setIcon, async (text) => { written.push(text) })
+  addCopyButtons(root, setIcon, async () => {})
+  const buttons = root.querySelectorAll('.copy-code-button')
+  assert.equal(buttons.length, 1)
+  buttons[0].click()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.deepEqual(written, ['const a = 1'])
+  assert.equal(buttons[0].dataset.icon, 'check')
 })

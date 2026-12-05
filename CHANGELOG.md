@@ -17,6 +17,9 @@
 - Complete vault wikilinks and target headings in Source mode.
 - Show parse issue counts for the active Carve note in the status bar.
 - Style missing wikilinks as unresolved in Reading, Live split, and Source Live Preview.
+- Rename a Carve note from its tab title or its inline title, as in Markdown.
+- Copy buttons on code blocks in the Reading view, Live split, embeds and hover previews.
+- On phones the Source and Visual toolbars are one scrollable row instead of several wrapped rows.
 
 ### Fixes
 

@@ -76,6 +76,11 @@ Run **Carve: Create new Carve note** to create an empty `.crv` note in Obsidian'
 
 - Wikilinks navigate between Carve notes, and embeds render with a depth limit.
 - Renaming a file updates links to it in Carve notes. Turn this off under **Update Carve links when a file is renamed**.
+- Rename a note from its tab title or from the inline title above the
+  document in the Reading view and Live split, as in Markdown. Obsidian's
+  "Show inline title" setting hides the inline title.
+- Code blocks in the Reading view, Live split, embeds and hover previews have
+  Obsidian's copy button.
 - Hold Ctrl/Cmd and hover over a wikilink to preview it: Markdown targets
   through Obsidian's Page preview (its "Carve" source setting can drop the
   modifier), Carve targets in the plugin's own preview. Missing targets use the theme's
