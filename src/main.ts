@@ -1,5 +1,6 @@
 import { parseWithDiagnostics, type Diagnostic } from '@markup-carve/carve'
-import { Modal, Notice, Platform, Plugin, TAbstractFile, TFile, TFolder, TextFileView, ItemView, WorkspaceLeaf, loadPrism, normalizePath, type App } from 'obsidian'
+import { Modal, Notice, Platform, Plugin, TAbstractFile, TFile, TFolder, TextFileView, ItemView, WorkspaceLeaf, loadPrism, moment, normalizePath, type App } from 'obsidian'
+import { applyTemplate } from './templates'
 import { CarveIndex } from './indexer'
 import { withCrvExtension } from './metadata'
 import { safeDecodeURIComponent } from './render'
@@ -23,20 +24,24 @@ export interface CarveSettings {
   defaultMode: CarveViewMode
   updateLinksOnRename: boolean
   reviewAuthorName: string
+  /** Vault path of a `.crv` file copied into each new note; empty for an empty note. */
+  templatePath: string
+  /** Folder for notes made by the command; empty follows Obsidian's own setting. */
+  newNoteFolder: string
   includes: {
     /** Expand `{{ path }}` directives in the reading view (PART 9 section 19). */
     enabled: boolean
   }
 }
 
-export const DEFAULT_SETTINGS: CarveSettings = { defaultMode: 'source', updateLinksOnRename: true, reviewAuthorName: '', includes: { enabled: true } }
+export const DEFAULT_SETTINGS: CarveSettings = { defaultMode: 'source', updateLinksOnRename: true, reviewAuthorName: '', templatePath: '', newNoteFolder: '', includes: { enabled: true } }
 
 
 export default class CarvePlugin extends Plugin {
   // Renames are handled one at a time: a scan sees the links the previous one wrote.
   private renameQueue: Promise<void> = Promise.resolve()
   index = new CarveIndex(this.app)
-  settings: CarveSettings = { defaultMode: DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: DEFAULT_SETTINGS.updateLinksOnRename, reviewAuthorName: '', includes: { ...DEFAULT_SETTINGS.includes } }
+  settings: CarveSettings = { defaultMode: DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: DEFAULT_SETTINGS.updateLinksOnRename, reviewAuthorName: '', templatePath: '', newNoteFolder: '', includes: { ...DEFAULT_SETTINGS.includes } }
   includeCache = new IncludeCache()
   private prismLoad: Promise<Prism | null> | null = null
   private statusItem: HTMLElement | null = null
@@ -94,7 +99,7 @@ export default class CarvePlugin extends Plugin {
     this.registerEvent(this.app.vault.on('rename', (file: TAbstractFile, oldPath: string) => { this.invalidate(oldPath); this.invalidate(file.path); this.refreshLinks(); if (file instanceof TFile && this.settings.updateLinksOnRename) { const newPath = file.path; this.renameQueue = this.renameQueue.then(() => this.updateRenamedLinks(oldPath, newPath)).catch((error: unknown) => console.error('Carve: updating links after a rename failed', error)) } }))
     this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => { if (file instanceof TFolder) menu.addItem((item) => item.setTitle('New Carve note').setIcon('file-plus').onClick(() => void this.createCarveNote(file))) }))
     this.registerReviewCommands()
-    this.addCommand({ id: 'new-note', name: 'Create new note', callback: () => { const parent = this.app.fileManager.getNewFileParent(this.app.workspace.getActiveFile()?.path ?? ''); void this.createCarveNote(parent) } })
+    this.addCommand({ id: 'new-note', name: 'Create new note', callback: () => void this.createCarveNote(this.newNoteParent()) })
     for (const [id, name, mode] of [['reading-view', 'Open reading view', 'preview'], ['source-view', 'Open source view', 'source'], ['split-view', 'Open live split view', 'split'], ['visual-view', 'Open experimental visual editor', 'visual']] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view) return false; if (!checking) view.setMode(mode); return true } })
     this.addCommand({ id: 'show-parse-issues', name: 'Show parse issues', checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view || (view.getMode() !== 'source' && view.getMode() !== 'split')) return false; return checking || view.showParseIssues() } })
     this.addCommand({ id: 'open-include', name: 'Open the included file', checkCallback: (checking) => this.app.workspace.getActiveViewOfType(CarveView)?.openInclude(checking) ?? false })
@@ -139,7 +144,7 @@ export default class CarvePlugin extends Plugin {
 
   async loadSettings(): Promise<void> {
     const stored = (await this.loadData()) as Partial<CarveSettings> | null
-    this.settings = { defaultMode: isViewMode(stored?.defaultMode) ? stored.defaultMode : DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: stored?.updateLinksOnRename ?? DEFAULT_SETTINGS.updateLinksOnRename, reviewAuthorName: stored?.reviewAuthorName ?? '', includes: { ...DEFAULT_SETTINGS.includes, ...(stored?.includes ?? {}) } }
+    this.settings = { defaultMode: isViewMode(stored?.defaultMode) ? stored.defaultMode : DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: stored?.updateLinksOnRename ?? DEFAULT_SETTINGS.updateLinksOnRename, reviewAuthorName: stored?.reviewAuthorName ?? '', templatePath: stored?.templatePath ?? '', newNoteFolder: stored?.newNoteFolder ?? '', includes: { ...DEFAULT_SETTINGS.includes, ...(stored?.includes ?? {}) } }
   }
 
   private reviewTimer: number | null = null
@@ -195,14 +200,39 @@ export default class CarvePlugin extends Plugin {
       if (view instanceof CarveView && view.includes(path)) view.redraw()
     }
   }
-  private async createCarveNote(parent: TFolder): Promise<void> {
+  // One note at a time: a second call must see the path the first one took.
+  private noteQueue: Promise<void> = Promise.resolve()
+  private createCarveNote(parent: TFolder): Promise<void> {
+    this.noteQueue = this.noteQueue.then(() => this.createCarveNoteNow(parent)).catch((error: unknown) => { console.error('Carve: create note', error); new Notice('Carve: could not create the note.') })
+    return this.noteQueue
+  }
+  private async createCarveNoteNow(parent: TFolder): Promise<void> {
     let number = 0
     let path: string
     do { path = normalizePath(`${parent.path}/${number ? `Untitled ${number}` : 'Untitled'}.crv`); number++ } while (this.exists(path))
-    const file = await this.app.vault.create(path, '')
+    const created = moment()
+    const title = path.slice(path.lastIndexOf('/') + 1).replace(/\.crv$/i, '')
+    const template = await this.readTemplate()
+    const result = template === null ? { text: '', cursor: null, unknown: [] } : applyTemplate(template, { title, formatDate: (pattern) => created.format(pattern) })
+    if (result.unknown.length) new Notice(`Carve: unknown template placeholder ${result.unknown.map((name) => `:tpl[${name}]`).join(', ')}`)
+    const file = await this.app.vault.create(path, result.text)
     const leaf = this.app.workspace.getLeaf(false)
     await leaf.setViewState({ type: CARVE_VIEW_TYPE, state: { file: file.path, mode: 'source' }, active: true })
-    if (leaf.view instanceof CarveView) leaf.view.focusSource()
+    if (leaf.view instanceof CarveView) leaf.view.placeCaret(result.cursor ?? result.text.length)
+  }
+  private newNoteParent(): TFolder {
+    const folder = this.settings.newNoteFolder.trim()
+    const configured = folder ? this.app.vault.getAbstractFileByPath(normalizePath(folder)) : null
+    if (folder && !(configured instanceof TFolder)) new Notice(`Carve: folder ${folder} not found, using the default location.`)
+    return configured instanceof TFolder ? configured : this.app.fileManager.getNewFileParent(this.app.workspace.getActiveFile()?.path ?? '')
+  }
+  private async readTemplate(): Promise<string | null> {
+    const path = this.settings.templatePath.trim()
+    if (!path) return null
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(withCrvExtension(path)))
+    if (file instanceof TFile) return this.app.vault.cachedRead(file)
+    new Notice(`Carve: template ${path} not found, creating an empty note.`)
+    return null
   }
 
   private async updateRenamedLinks(oldPath: string, newPath: string): Promise<void> {

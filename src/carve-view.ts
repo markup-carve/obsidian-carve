@@ -128,6 +128,7 @@ export class CarveView extends TextFileView implements HoverParent {
     await super.setState(state, result)
   }
   focusSource(): void { this.editor?.focus() }
+  placeCaret(offset: number): void { this.editor?.dispatch({ selection: { anchor: offset }, scrollIntoView: true }); this.editor?.focus() }
   setViewData(data: string, clear: boolean): void { this.source = data; this.plugin.scheduleStatus(); this.plugin.refreshReview(); if (clear) this.contentEl.empty(); void this.draw() }
   getViewData(): string { return this.editor?.state.doc.toString() ?? this.source }
   getReviewMode(): CarveViewMode { return this.mode }

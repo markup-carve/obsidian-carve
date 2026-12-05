@@ -8,6 +8,7 @@
 
 ### Added
 
+- Start new notes from a template file with `:tpl[title]`, `:tpl[date]` and `:tpl[cursor]` placeholders, and choose the folder for new notes.
 - Underline parse issues in Source and Live split; tap an underline on mobile to read its message.
 - Add **Show parse issues** to open the Source editor's lint panel.
 - Copy rendered notes as HTML, export standalone HTML files, and print or save as PDF on desktop.
