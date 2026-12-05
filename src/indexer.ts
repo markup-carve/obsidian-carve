@@ -22,6 +22,7 @@ export class CarveIndex extends Events {
     const wanted = path.replace(/\.crv$/i, '')
     return [...this.entries].filter(([source, data]) => source !== path && data.links.some((link) => {
       const target = withCrvExtension(link.target).replace(/\.crv$/i, '')
+      if (target.startsWith('/')) return target.slice(1) === wanted
       return target === wanted || target === wanted.split('/').at(-1)
     })).map(([source]) => source)
   }

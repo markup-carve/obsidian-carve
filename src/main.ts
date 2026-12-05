@@ -1,7 +1,7 @@
 import { basicSetup } from 'codemirror'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { FuzzySuggestModal, Modal, Notice, Platform, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TextFileView, WorkspaceLeaf, setIcon, finishRenderMath, loadMathJax, loadMermaid, loadPrism, normalizePath, renderMath, type App, type FuzzyMatch } from 'obsidian'
+import { FuzzySuggestModal, Modal, Notice, Platform, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TFolder, TextFileView, WorkspaceLeaf, setIcon, finishRenderMath, loadMathJax, loadMermaid, loadPrism, normalizePath, renderMath, type App, type FuzzyMatch } from 'obsidian'
 import { CarveIndex } from './indexer'
 import { extractMetadata, headingsFromDocument, withCrvExtension, type CarveMetadata } from './metadata'
 import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, renderCarve, safeDecodeURIComponent } from './render'
@@ -20,18 +20,21 @@ import { applyVisualInputRule, backspaceVisualListItem, normalizeVisualTaskCaret
 import { captureVisualSnapshot, restoreVisualSnapshot, type VisualSnapshot } from './visual-history'
 import { previewHoldUpdate } from './preview-hold'
 import { decorateRich, decorateCallouts, renderPropertyValue } from './reading-decorate'
+import { wikilinkMatches } from './render'
+import { applyLinkEdits, renamedLinkEdits, type LinkEdit } from './rename-links'
 
 export const CARVE_VIEW_TYPE = 'carve-view'
 export type CarveViewMode = 'preview' | 'source' | 'split' | 'visual'
 
 export interface CarveSettings {
+  updateLinksOnRename: boolean
   includes: {
     /** Expand `{{ path }}` directives in the reading view (PART 9 section 19). */
     enabled: boolean
   }
 }
 
-export const DEFAULT_SETTINGS: CarveSettings = { includes: { enabled: true } }
+export const DEFAULT_SETTINGS: CarveSettings = { updateLinksOnRename: true, includes: { enabled: true } }
 
 interface CarveSearchEntry { path: string; searchable: string }
 class CarveSearchModal extends FuzzySuggestModal<CarveSearchEntry> {
@@ -94,7 +97,8 @@ export class CarveView extends TextFileView {
   }
 
   async onClose(): Promise<void> { this.destroyEditor() }
-  setMode(mode: CarveViewMode): void { if (mode !== this.mode) { this.mode = mode; void this.draw() } }
+  // The mode is part of getState(), so the layout is saved for it to survive a restart.
+  setMode(mode: CarveViewMode): void { if (mode !== this.mode) { this.mode = mode; this.app.workspace.requestSaveLayout(); void this.draw() } }
   /**
    * Re-render without touching an open editor's selection or undo history.
    * In split mode only the preview pane is redrawn, because `draw()` destroys
@@ -106,8 +110,27 @@ export class CarveView extends TextFileView {
     else if (this.mode === 'split' && this.splitPreview && this.heldLine === null) void this.renderPreview(this.splitPreview)
   }
   getMode(): CarveViewMode { return this.mode }
+  getState(): Record<string, unknown> { return { ...super.getState(), mode: this.mode } }
+  async setState(state: unknown, result: import('obsidian').ViewStateResult): Promise<void> {
+    const mode = (state as { mode?: unknown } | null)?.mode
+    if (mode === 'preview' || mode === 'source' || mode === 'split' || mode === 'visual') this.mode = mode
+    await super.setState(state, result)
+  }
+  focusSource(): void { this.editor?.focus() }
   setViewData(data: string, clear: boolean): void { this.source = data; if (clear) this.contentEl.empty(); void this.draw() }
   getViewData(): string { return this.editor?.state.doc.toString() ?? this.source }
+  /** Rewrites the open buffer, unsaved edits included, and saves it; false when nothing changed. */
+  rewriteSource(edit: (source: string) => LinkEdit[]): boolean {
+    const current = this.getViewData()
+    const edits = edit(current)
+    if (!edits.length) return false
+    // One change per link, so a caret between two links stays where it was.
+    if (this.editor) this.editor.dispatch({ changes: edits.map((item) => ({ from: item.from, to: item.to, insert: item.insert })) })
+    else { this.source = applyLinkEdits(current, edits); void this.draw() }
+    this.requestSave()
+    return true
+  }
+
   clear(): void { this.source = ''; this.destroyEditor(); this.contentEl.empty() }
 
   private destroyEditor(): void {
@@ -775,6 +798,12 @@ class CarveSettingTab extends PluginSettingTab {
   display(): void {
     this.containerEl.empty()
     new Setting(this.containerEl)
+      .setName('Update Carve links when a file is renamed')
+      .addToggle((toggle) => toggle.setValue(this.plugin.settings.updateLinksOnRename).onChange(async (value) => {
+        this.plugin.settings.updateLinksOnRename = value
+        await this.plugin.saveSettings()
+      }))
+    new Setting(this.containerEl)
       .setName('Expand includes in the reading view')
       .setDesc('Replace {{ path }} directives with the file they name, resolved inside this vault. Turn it off to show the directive as written.')
       .addToggle((toggle) => toggle.setValue(this.plugin.settings.includes.enabled).onChange(async (value) => {
@@ -785,8 +814,10 @@ class CarveSettingTab extends PluginSettingTab {
 }
 
 export default class CarvePlugin extends Plugin {
+  // Renames are handled one at a time: a scan sees the links the previous one wrote.
+  private renameQueue: Promise<void> = Promise.resolve()
   index = new CarveIndex(this.app)
-  settings: CarveSettings = { includes: { ...DEFAULT_SETTINGS.includes } }
+  settings: CarveSettings = { updateLinksOnRename: DEFAULT_SETTINGS.updateLinksOnRename, includes: { ...DEFAULT_SETTINGS.includes } }
   includeCache = new IncludeCache()
   private prismLoad: Promise<Prism | null> | null = null
   /** Obsidian's own Prism with the Carve grammar added; null when it cannot load, so code stays plain. */
@@ -827,7 +858,9 @@ export default class CarvePlugin extends Plugin {
     this.registerEvent(this.app.vault.on('modify', (file: TAbstractFile) => this.invalidate(file.path)))
     this.registerEvent(this.app.vault.on('create', (file: TAbstractFile) => this.invalidate(file.path)))
     this.registerEvent(this.app.vault.on('delete', (file: TAbstractFile) => this.invalidate(file.path)))
-    this.registerEvent(this.app.vault.on('rename', (file: TAbstractFile, oldPath: string) => { this.invalidate(oldPath); this.invalidate(file.path) }))
+    this.registerEvent(this.app.vault.on('rename', (file: TAbstractFile, oldPath: string) => { this.invalidate(oldPath); this.invalidate(file.path); if (file instanceof TFile && this.settings.updateLinksOnRename) { const newPath = file.path; this.renameQueue = this.renameQueue.then(() => this.updateRenamedLinks(oldPath, newPath)).catch((error: unknown) => console.error('Carve: updating links after a rename failed', error)) } }))
+    this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => { if (file instanceof TFolder) menu.addItem((item) => item.setTitle('New Carve note').setIcon('file-plus').onClick(() => void this.createCarveNote(file))) }))
+    this.addCommand({ id: 'carve-new-note', name: 'Create new Carve note', callback: () => { const parent = this.app.fileManager.getNewFileParent(this.app.workspace.getActiveFile()?.path ?? ''); void this.createCarveNote(parent) } })
     for (const [id, name, mode] of [['carve-reading-view', 'Open reading view', 'preview'], ['carve-source-view', 'Open source view', 'source'], ['carve-split-view', 'Open live split view', 'split'], ['carve-visual-view', 'Open experimental visual editor', 'visual']] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view) return false; if (!checking) view.setMode(mode); return true } })
     this.addCommand({ id: 'carve-open-include', name: 'Open the included file', checkCallback: (checking) => this.app.workspace.getActiveViewOfType(CarveView)?.openInclude(checking) ?? false })
     this.addCommand({ id: 'carve-search', name: 'Search files, headings, and tags', callback: () => new CarveSearchModal(this).open() })
@@ -841,7 +874,7 @@ export default class CarvePlugin extends Plugin {
 
   async loadSettings(): Promise<void> {
     const stored = (await this.loadData()) as Partial<CarveSettings> | null
-    this.settings = { includes: { ...DEFAULT_SETTINGS.includes, ...(stored?.includes ?? {}) } }
+    this.settings = { updateLinksOnRename: stored?.updateLinksOnRename ?? DEFAULT_SETTINGS.updateLinksOnRename, includes: { ...DEFAULT_SETTINGS.includes, ...(stored?.includes ?? {}) } }
   }
 
   async saveSettings(): Promise<void> {
@@ -861,11 +894,80 @@ export default class CarvePlugin extends Plugin {
       if (view instanceof CarveView && view.includes(path)) view.redraw()
     }
   }
+  private async createCarveNote(parent: TFolder): Promise<void> {
+    let number = 0
+    let path: string
+    do { path = normalizePath(`${parent.path}/${number ? `Untitled ${number}` : 'Untitled'}.crv`); number++ } while (this.exists(path))
+    const file = await this.app.vault.create(path, '')
+    const leaf = this.app.workspace.getLeaf(false)
+    await leaf.setViewState({ type: CARVE_VIEW_TYPE, state: { file: file.path, mode: 'source' }, active: true })
+    if (leaf.view instanceof CarveView) leaf.view.focusSource()
+  }
+
+  private async updateRenamedLinks(oldPath: string, newPath: string): Promise<void> {
+    const files = this.app.vault.getFiles()
+    // Mirrors resolveCarve, but a basename shared by two files resolves to nothing.
+    const resolver = (present: string | null, absent: string | null) => (target: string, sourcePath: string): string | null => {
+      const wanted = withCrvExtension(safeDecodeURIComponent(target))
+      for (const candidate of linkCandidates(wanted, sourcePath)) {
+        if (candidate === present) return present
+        if (candidate !== absent && this.app.vault.getAbstractFileByPath(candidate) instanceof TFile) return candidate
+      }
+      if (wanted.startsWith('/')) return null
+      const basename = wanted.split('/').at(-1)?.toLowerCase()
+      const paths = new Set([...(present ? [present] : []), ...files.map((file) => file.path).filter((path) => path !== absent)])
+      const found = [...paths].filter((path) => path.toLowerCase().endsWith('.crv') && path.split('/').at(-1)!.toLowerCase() === basename)
+      return found.length === 1 ? found[0]! : null
+    }
+    const beforeAt = resolver(oldPath, newPath)
+    // Inside the renamed note a link meant what it meant from the note's old folder.
+    const before = (target: string, sourcePath: string): string | null => beforeAt(target, sourcePath === newPath ? oldPath : sourcePath)
+    // The renamed file counts as present even if a later rename already moved it on.
+    const after = resolver(newPath, oldPath)
+    const edits = (source: string, path: string): LinkEdit[] => renamedLinkEdits(source, wikilinkMatches(source), path, oldPath, newPath, before, after)
+    const rewrite = (source: string, path: string): string => applyLinkEdits(source, edits(source, path))
+    let count = 0
+    const open = new Map<string, CarveView[]>()
+    for (const leaf of this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE)) if (leaf.view instanceof CarveView && leaf.view.file) open.set(leaf.view.file.path, [...(open.get(leaf.view.file.path) ?? []), leaf.view])
+    for (const file of files.filter((entry) => entry.extension === 'crv')) {
+      // An open note may hold unsaved edits, so its buffer is rewritten instead of the file.
+      const views = open.get(file.path)
+      const cached = await this.app.vault.cachedRead(file)
+      if (views) {
+        // One view is rewritten and saved, the one holding unsaved edits if any: Obsidian carries that save to the file's other views.
+        const view = views.find((candidate) => candidate.getViewData() !== cached) ?? views[0]!
+        if (view.rewriteSource((source) => edits(source, file.path))) { count++; await view.save() }
+        continue
+      }
+      // `process` saves even an unchanged note, so untouched notes are never handed to it.
+      if (!cached.includes('[[') || rewrite(cached, file.path) === cached) continue
+      let changed = false
+      // Rewritten from the content `process` hands over, so an edit since the read is kept.
+      await this.app.vault.process(file, (source) => {
+        const rewritten = rewrite(source, file.path)
+        changed = rewritten !== source
+        return rewritten
+      })
+      if (changed) count++
+    }
+    if (count) new Notice(`Updated links in ${count} Carve note${count === 1 ? '' : 's'}`)
+  }
+
   async openCarve(path: string): Promise<void> { const file = this.app.vault.getAbstractFileByPath(normalizePath(path)); if (file instanceof TFile) await this.app.workspace.getLeaf(false).openFile(file) }
   resolveCarve(target: string, sourcePath: string): TFile | null {
-    const clean = safeDecodeURIComponent(target.split('#', 1)[0] ?? ''); const wanted = withCrvExtension(clean); const parent = sourcePath.includes('/') ? sourcePath.slice(0, sourcePath.lastIndexOf('/')) : ''
-    for (const candidate of [normalizePath(`${parent}/${wanted}`), normalizePath(wanted)]) { const file = this.app.vault.getAbstractFileByPath(candidate); if (file instanceof TFile) return file }
+    const clean = safeDecodeURIComponent(target.split('#', 1)[0] ?? ''); const wanted = withCrvExtension(clean)
+    for (const candidate of linkCandidates(wanted, sourcePath)) { const file = this.app.vault.getAbstractFileByPath(candidate); if (file instanceof TFile) return file }
+    if (wanted.startsWith('/')) return null
     const basename = wanted.split('/').at(-1)?.toLocaleLowerCase()
-    return this.app.vault.getFiles().find((file) => file.extension === 'crv' && file.name.toLocaleLowerCase() === basename) ?? null
+    // Only a basename one Carve file has: picking among several would depend on vault order.
+    const matches = this.app.vault.getFiles().filter((file) => file.extension === 'crv' && file.name.toLocaleLowerCase() === basename)
+    return matches.length === 1 ? matches[0]! : null
   }
+}
+
+/** Paths a link target may name: next to the linking note, then from the vault root; a leading `/` means the root only. */
+function linkCandidates(wanted: string, sourcePath: string): string[] {
+  if (wanted.startsWith('/')) return [normalizePath(wanted)]
+  const parent = sourcePath.includes('/') ? sourcePath.slice(0, sourcePath.lastIndexOf('/')) : ''
+  return [normalizePath(`${parent}/${wanted}`), normalizePath(wanted)]
 }

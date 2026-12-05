@@ -181,6 +181,37 @@ function enter(source, head) {
   return `${next.slice(0, edit.head)}|${next.slice(edit.head)}`
 }
 
+test('source Enter renumbers following Arabic siblings without editing before the caret', () => {
+  const source = '1. One\n2. Two\n3. Three'
+  const edit = listContinuationEdit(source, 0, 6, 6)
+  assert.ok(edit.changes.every((change) => change.from >= 6))
+  assert.equal(apply(source, edit.changes), '1. One\n2. \n3. Two\n4. Three')
+  assert.equal(enter('1. One\n  1. Child\n2. Two', 6), '1. One\n2. |\n  1. Child\n3. Two')
+})
+
+test('source Enter renumbers past lazy continuation text but stops where Carve ends the list', () => {
+  assert.equal(enter('1. One\n2. Two\ncontinued line\n3. Three', 6), '1. One\n2. |\n3. Two\ncontinued line\n4. Three')
+  assert.equal(enter('1. One\n2. Two\n= Heading\n3. Later', 6), '1. One\n2. |\n3. Two\n= Heading\n4. Later')
+  assert.equal(enter('1. One\n2. Two\n- dash\n3. Later', 6), '1. One\n2. |\n3. Two\n- dash\n3. Later')
+  assert.equal(enter('1. One\n2. Two\n> Quote\n3. Three', 6), '1. One\n2. |\n3. Two\n> Quote\n4. Three')
+  assert.equal(enter('1. One\n2. Two\n```\n3. example\n```\n3. Later', 6), '1. One\n2. |\n3. Two\n```\n3. example\n```\n3. Later')
+})
+
+test('source Enter renumbers zero-padded markers at their width', () => {
+  assert.equal(enter('01. One\n02. Two\n03. Three', 7), '01. One\n02. |\n03. Two\n04. Three')
+})
+
+test('source Enter renumbers ordered siblings inside a quote', () => {
+  assert.equal(enter('> 1. One\n> 2. Two\n> 3. Three', 8), '> 1. One\n> 2. |\n> 3. Two\n> 4. Three')
+  assert.equal(enter('> 1. One\n> 2. Two\n\n2. Outside', 8), '> 1. One\n> 2. |\n> 3. Two\n\n2. Outside')
+})
+
+test('source Enter renumbers siblings past nested items and the blank lines of a loose list', () => {
+  assert.equal(enter('1. One\n2. Two\n  1. Child\n3. Three', 6), '1. One\n2. |\n3. Two\n  1. Child\n4. Three')
+  assert.equal(enter('1. One\n\n2. Two\n\n3. Three', 6), '1. One\n2. |\n\n3. Two\n\n4. Three')
+  assert.equal(enter('1. One\n2. Two\n\nText\n\n3. Later', 6), '1. One\n2. |\n3. Two\n\nText\n\n3. Later')
+})
+
 test('source Enter before or inside a marker is a plain Enter', () => {
   // Enter at column 0 of `- a` used to write `\n- - a`.
   for (const head of [0, 1, 2]) assert.equal(enter('- a', head), null, `caret at ${head}`)
