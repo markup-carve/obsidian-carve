@@ -11,16 +11,20 @@ export async function decorateRich(root: HTMLElement, renderers: RichRenderers, 
   const maths = Array.from(root.querySelectorAll<HTMLElement>(`${scope}.math[role="math"]`))
   if (maths.length) {
     // Obsidian loads MathJax on demand; renderMath throws until it has.
-    await renderers.loadMathJax()
+    let ready = true
+    try { await renderers.loadMathJax() } catch (error) { ready = false; for (const math of maths) math.setAttribute('title', String(error)) }
     if (!current()) return
-    for (const math of maths) {
-      const display = math.classList.contains('display')
-      const authored = math.textContent ?? ''
-      const tex = authored.replace(display ? /^\\\[|\\\]$/g : /^\\\(|\\\)$/g, '')
-      try { math.replaceWith(renderers.renderMath(tex, display)) } catch (error) { math.setAttribute('title', String(error)) }
+    if (ready) {
+      for (const math of maths) {
+        const display = math.classList.contains('display')
+        const authored = math.textContent ?? ''
+        const tex = authored.replace(display ? /^\\\[|\\\]$/g : /^\\\(|\\\)$/g, '')
+        try { math.replaceWith(renderers.renderMath(tex, display)) } catch (error) { math.setAttribute('title', String(error)) }
+      }
+      // A failed typesetting pass leaves the math as TeX; diagrams below still render.
+      try { await renderers.finishRenderMath() } catch { /* math stays as TeX */ }
+      if (!current()) return
     }
-    await renderers.finishRenderMath()
-    if (!current()) return
   }
   // A fence may spell the language `Mermaid`; the class keeps that case.
   const diagrams = Array.from(root.querySelectorAll<HTMLElement>(`${scope}pre code`)).filter((code) => Array.from(code.classList).some((name) => name.toLowerCase() === 'language-mermaid'))

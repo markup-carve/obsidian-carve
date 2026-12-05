@@ -75,3 +75,10 @@ test('a Mermaid fence written with capitals still renders', async () => {
   assert.deepEqual(sources, ['graph TD; A-->B'])
   assert.equal(root.querySelectorAll('svg').length, 1)
 })
+
+test('a MathJax load failure still lets Mermaid render', async () => {
+  const root = article(render('$`x`\n\n``` mermaid\ngraph TD; A-->B\n```'))
+  await decorateRich(root, { loadMathJax: async () => { throw Error('no MathJax') }, renderMath: () => { throw Error('unreachable') }, finishRenderMath: async () => {}, loadMermaid: async () => ({ render: async () => ({ svg: '<svg></svg>' }) }) })
+  assert.match(root.querySelector('.math').title, /no MathJax/)
+  assert.equal(root.querySelectorAll('svg').length, 1)
+})
