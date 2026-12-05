@@ -84,7 +84,7 @@ function asWikiMatch(match: LegacyMatch): WikiMatch {
 /** Use the positioned extension node for decoded targets, including escaped `]`. */
 function canonicalWikiMatch(source: string, node: MappedNode): WikiMatch | null {
   if (node.type !== 'inline_extension') return null
-  const record = node.node as Record<string, unknown> & InlineExtensionNode
+  const record = node.node as InlineExtensionNode & typeof node.node
   if (record.name !== 'carve.wiki' || typeof record.props?.target !== 'string') return null
   const start = node.start
   const targetStart = start + 6
