@@ -76,7 +76,7 @@ toolbar, keyboard, table, paste, undo, and protected-node behavior.
 
 ## Vault integration
 
-Run **Carve: Create new note** to create an empty `.crv` note in Obsidian's new-note folder. A folder's context menu also has **New Carve note**.
+Run **Carve: Create new note** to create a `.crv` note in Obsidian's new-note folder, or in the folder the **Folder for new notes** setting names. A folder's context menu also has **New Carve note**. Set **Template for new notes** to a Carve file to start each note from it, with `:tpl[title]`, `:tpl[date]` and `:tpl[cursor]` filled in; see [Vault features](docs/reference.md#vault-features).
 
 - Wikilinks navigate between Carve notes, and embeds render with a depth limit.
 - Renaming a file updates links to it in Carve notes. Turn this off under **Update Carve links when a file is renamed**.

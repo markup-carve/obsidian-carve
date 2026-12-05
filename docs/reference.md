@@ -158,10 +158,53 @@ whole body through HTML.
 
 ## Vault features
 
-**Carve: Create new note** creates an empty `.crv` file in Obsidian's
-new-note folder and opens Source mode. Use **New Carve note** in a folder's
-context menu to create one there. Names start at `Untitled.crv` and increment
-when needed. Renaming a file updates links and embeds to it in Carve notes,
+**Carve: Create new note** creates a `.crv` file and opens Source mode. It
+goes to **Folder for new notes** when that setting names a folder, otherwise to
+Obsidian's new-note folder. Use **New Carve note** in a folder's context menu
+to create one in that folder. Names start at `Untitled.crv` and increment when
+needed.
+
+With **Template for new notes** set to a Carve file, its content is copied into
+each new note and three placeholders are filled in:
+
+| Placeholder | Becomes |
+|---|---|
+| `:tpl[title]` | the new note's name |
+| `:tpl[date]{format="YYYY-MM-DD"}` | the creation date, in Obsidian's date format syntax; `YYYY-MM-DD` when `format` is left out |
+| `:tpl[cursor]` | nothing; the caret is placed there |
+
+Template `templates/meeting.crv`:
+
+```crv
+= :tpl[title]
+
+Date: :tpl[date]{format="YYYY-MM-DD"}
+
+== Agenda
+
+- :tpl[cursor]
+```
+
+A new note `Kickoff.crv` created on 6 December 2026:
+
+```crv
+= Kickoff
+
+Date: 2026-12-06
+
+== Agenda
+
+-
+```
+
+Placeholders are Carve inline extensions, so a template is an ordinary Carve
+document and a placeholder inside code is left as written. Punctuation in a
+note name that could start markup is escaped, so `Q4_plan` is written as
+`Q4\_plan`. An unknown name such as `:tpl[foo]` stays in the note and a notice
+names it. Snippets (`{$name}: value`, `{{ $name }}`) and includes in a template
+are copied unchanged.
+
+Renaming a file updates links and embeds to it in Carve notes,
 open notes with unsaved edits included. A rewritten link keeps its form
 (extension, path, `#Heading`, `|label`); when the short name would open another
 file it is written as a path, from the vault root if needed, and a link no form

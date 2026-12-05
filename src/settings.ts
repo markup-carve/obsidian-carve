@@ -45,6 +45,20 @@ export class CarveSettingTab extends PluginSettingTab {
         this.plugin.settings.updateLinksOnRename = value
         await this.plugin.saveSettings()
       }))
+    new Setting(this.containerEl)
+      .setName('Template for new notes')
+      .setDesc('Vault path of a Carve file copied into each new note. :tpl[title], :tpl[date]{format="YYYY-MM-DD"} and :tpl[cursor] are filled in. Leave empty for an empty note.')
+      .addText((text) => text.setPlaceholder('templates/note.crv').setValue(this.plugin.settings.templatePath).onChange(async (value) => {
+        this.plugin.settings.templatePath = value.trim()
+        await this.plugin.saveSettings()
+      }))
+    new Setting(this.containerEl)
+      .setName('Folder for new notes')
+      .setDesc('Where Create new note puts the note. Leave empty to follow Obsidian\'s setting. The folder menu always uses the folder you clicked.')
+      .addText((text) => text.setPlaceholder('notes').setValue(this.plugin.settings.newNoteFolder).onChange(async (value) => {
+        this.plugin.settings.newNoteFolder = value.trim()
+        await this.plugin.saveSettings()
+      }))
     new Setting(this.containerEl).setName('Review author name').setDesc('Written as author on suggestions, comments, and replies. Leave empty to write no author or time.').addText((text) => text.setValue(this.plugin.settings.reviewAuthorName).onChange(async (value) => { this.plugin.settings.reviewAuthorName = value; await this.plugin.saveSettings() }))
     new Setting(this.containerEl)
       .setName('Expand includes in the reading view')
