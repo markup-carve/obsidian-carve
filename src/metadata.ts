@@ -1,4 +1,4 @@
-import { parse as parseCarve, type Block, type DocumentNode, type FrontmatterNode, type Inline, type Node } from '@markup-carve/carve'
+import { NODE_TYPES, parse as parseCarve, type Block, type DocumentNode, type FrontmatterNode, type Inline, type Node } from '@markup-carve/carve'
 import { parse as parseYaml } from 'yaml'
 import { parse as parseToml } from 'smol-toml'
 import { WIKI_EXTENSIONS, wikilinkMatches } from './render.js'
@@ -54,7 +54,7 @@ export function headingIdFromSource(source: string, heading: string): string | n
   if (found?.id) return found.id
   const authored = (nodes: readonly Node[]): string | null => {
     for (const node of nodes) {
-      if (node.attrs?.id === heading) return heading
+      if (NODE_TYPES.block.includes(node.type) && node.attrs?.id === heading) return heading
       if ('children' in node && Array.isArray(node.children)) {
         const id = authored(node.children)
         if (id) return id

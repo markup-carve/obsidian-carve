@@ -2,6 +2,7 @@ import { wikilinkMatches } from './render.js'
 import { applyLinkEdits, type LinkEdit } from './rename-links.js'
 import { escapeWikiTarget, includePathToken } from './wiki-source.js'
 import { withCrvExtension } from './metadata.js'
+import { resolveVaultPath } from './includes.js'
 
 export interface WikiConversion {
   text: string
@@ -24,8 +25,23 @@ export function preferChangedWikiBuffer<T extends WikiBuffer>(views: readonly T[
 export const INTERNAL_SOURCE_DRAG = 'application/x-carve-source-drag'
 
 export type HeadingIdResolver = (target: string, heading: string) => string | null
+export type IncludePathResolver = (target: string) => string | null
 
-export function convertLegacyWiki(source: string, resolveHeadingId?: HeadingIdResolver): WikiConversion {
+/** Use a local include only when it names the file the wiki resolver found. */
+export function includePathForWikiTarget(target: string, sourcePath: string, resolvedPath: string): string {
+  const written = withCrvExtension(target)
+  return resolveVaultPath(written, sourcePath) === resolvedPath ? written : `/${resolvedPath}`
+}
+
+function includeForTarget(target: string, fragment: string, resolveHeadingId?: HeadingIdResolver, resolveIncludePath?: IncludePathResolver): string | null {
+  const path = resolveIncludePath ? resolveIncludePath(target) : withCrvExtension(target)
+  if (path === null) return null
+  const id = fragment ? resolveHeadingId?.(target, fragment.slice(1)) ?? null : ''
+  if (id === null) return null
+  return `{{ ${includePathToken(path)}${id ? `#${id}` : ''} }}`
+}
+
+export function convertLegacyWiki(source: string, resolveHeadingId?: HeadingIdResolver, resolveIncludePath?: IncludePathResolver): WikiConversion {
   if (!source.includes('[[')) return { text: source, edits: [], simple: 0, labeled: 0, includes: 0, inlineEmbeds: 0, unresolvedEmbeds: 0, labeledEmbeds: 0 }
   const edits: LinkEdit[] = []
   let simple = 0
@@ -46,9 +62,9 @@ export function convertLegacyWiki(source: string, resolveHeadingId?: HeadingIdRe
       if (!alone) inlineEmbeds++
       else if (match.alias) labeledEmbeds++
       else {
-        const id = match.fragment ? resolveHeadingId?.(match.target, match.fragment.slice(1)) ?? null : ''
-        if (match.fragment && !id) unresolvedEmbeds++
-        else { insert = `{{ ${includePathToken(withCrvExtension(match.target))}${id ? `#${id}` : ''} }}`; includes++ }
+        const include = includeForTarget(match.target, match.fragment, resolveHeadingId, resolveIncludePath)
+        if (include === null) unresolvedEmbeds++
+        else { insert = include; includes++ }
       }
     }
     edits.push({ from: match.start, to: match.end, insert })
@@ -56,17 +72,17 @@ export function convertLegacyWiki(source: string, resolveHeadingId?: HeadingIdRe
   return { text: applyLinkEdits(source, edits), edits, simple, labeled, includes, inlineEmbeds, unresolvedEmbeds, labeledEmbeds }
 }
 
-export function convertLegacyWikiEdits(source: string, resolveHeadingId?: HeadingIdResolver): LinkEdit[] { return convertLegacyWiki(source, resolveHeadingId).edits }
+export function convertLegacyWikiEdits(source: string, resolveHeadingId?: HeadingIdResolver, resolveIncludePath?: IncludePathResolver): LinkEdit[] { return convertLegacyWiki(source, resolveHeadingId, resolveIncludePath).edits }
 
-export function wikiDropSource(text: string, standalone = false, resolveHeadingId?: HeadingIdResolver): string | null {
+export function wikiDropSource(text: string, standalone = false, resolveHeadingId?: HeadingIdResolver, resolveIncludePath?: IncludePathResolver): string | null {
   const value = text.trim()
   const legacy = /^(!?)\[\[([^\]\n]+)\]\]$/.exec(value)
   if (legacy) {
     if (legacy[1] && standalone && !legacy[2].includes('|')) {
       const hash = legacy[2].indexOf('#')
       const target = hash < 0 ? legacy[2] : legacy[2].slice(0, hash)
-      const id = hash < 0 ? '' : resolveHeadingId?.(target, legacy[2].slice(hash + 1)) ?? null
-      if (id !== null) return `{{ ${includePathToken(withCrvExtension(target))}${id ? `#${id}` : ''} }}`
+      const include = includeForTarget(target, hash < 0 ? '' : legacy[2].slice(hash), resolveHeadingId, resolveIncludePath)
+      if (include !== null) return include
     }
     return `:wiki[${escapeWikiTarget(legacy[2])}]${legacy[1] ? '{embed}' : ''}`
   }

@@ -13,7 +13,7 @@ import { sourceLintDelay } from './source-lint'
 import { changeAt, collectReviewItems, reviewEdit, reviewAllSource, replyEdit, suggest, type ReviewItem } from './review'
 import { CarveSearchModal, linkCandidates, showIssueNotice } from './view-helpers'
 import { CarveSettingTab, isViewMode } from './settings'
-import { convertLegacyWiki, convertLegacyWikiEdits, preferChangedWikiBuffer } from './wiki-convert'
+import { convertLegacyWiki, convertLegacyWikiEdits, includePathForWikiTarget, preferChangedWikiBuffer } from './wiki-convert'
 
 import { CARVE_VIEW_TYPE, CarveView, type CarveViewMode } from './carve-view'
 export { CARVE_VIEW_TYPE, CarveView, type CarveViewMode } from './carve-view'
@@ -259,12 +259,16 @@ export default class CarvePlugin extends Plugin {
           const text = note ? noteSources.get(note.path) : undefined
           return text === undefined ? null : headingIdFromSource(text, heading)
         }
-        const result = convertLegacyWiki(source, resolveHeadingId)
-        if (result.edits.length) {
-          if (view) { view.rewriteSource((current) => convertLegacyWikiEdits(current, resolveHeadingId)); await view.save() }
-          else await this.app.vault.process(file, (current) => convertLegacyWiki(current, resolveHeadingId).text)
+        const resolveIncludePath = (target: string): string | null => {
+          const note = this.resolveWiki(target, file.path)
+          return note ? includePathForWikiTarget(target, file.path, note.path) : null
         }
-        report.push(`${file.path}: ${result.simple} U-423, ${result.labeled} U-424, ${result.includes} includes, ${result.inlineEmbeds} inline embeds, ${result.unresolvedEmbeds} unresolved heading embeds, ${result.labeledEmbeds} labeled embeds`)
+        const result = convertLegacyWiki(source, resolveHeadingId, resolveIncludePath)
+        if (result.edits.length) {
+          if (view) { view.rewriteSource((current) => convertLegacyWikiEdits(current, resolveHeadingId, resolveIncludePath)); await view.save() }
+          else await this.app.vault.process(file, (current) => convertLegacyWiki(current, resolveHeadingId, resolveIncludePath).text)
+        }
+        report.push(`${file.path}: ${result.simple} U-423, ${result.labeled} U-424, ${result.includes} includes, ${result.inlineEmbeds} inline embeds, ${result.unresolvedEmbeds} unresolved embeds, ${result.labeledEmbeds} labeled embeds`)
       } catch (error) { report.push(`${file.path}: error: ${String(error)}`) }
     }
     const modal = new Modal(this.app)

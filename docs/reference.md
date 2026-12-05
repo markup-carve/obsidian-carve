@@ -231,14 +231,14 @@ file, with their `#id`, relative or vault-root path style, and brace spacing int
   Reading, Live split, embed titles, and Source Live Preview links.
 - Missing wikilink targets have Obsidian's unresolved link class in Reading,
   Live split, and Source Live Preview.
-- A standalone `![[Note]]` is written as `{{ Note.crv }}`. A heading embed is
+- A standalone `![[Note]]` is written as `{{ Note.crv }}` when the target resolves there; a target elsewhere uses its vault-root path. A heading embed is
   written as `{{ Note.crv#id }}` when the target heading or authored block id
-  resolves. An embed inside a sentence uses `:wiki[Note]{embed}`. Includes have
+  resolves. An embed inside a sentence or with an unresolved target uses `:wiki[Note]{embed}`. Includes have
   a depth limit for cyclic documents.
 - Old `[[Note]]`, `[[Note|label]]`, and `![[Note]]` still render. The commands
   **Convert wiki links to :wiki (current note)** and **(whole vault)** apply
   U-423 and U-424 and report separate counts for includes, inline embeds, and
-  unresolved heading embeds, and labeled embeds.
+  unresolved embeds, and labeled embeds.
 - YAML, TOML, and JSON frontmatter appears in a Properties inspector.
 - Carve tags and headings feed the Tags and Outline inspectors.
 - A public-API-only Carve index updates on create, edit, rename, and delete;

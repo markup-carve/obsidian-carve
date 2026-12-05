@@ -10,10 +10,10 @@
  * Carve returns the author's document), so this is a separate, named action
  * rather than a target.
  */
-import { write, type DocumentNode } from '@markup-carve/carve'
+import { write, type DocumentNode, type InlineExtensionNode } from '@markup-carve/carve'
 import { WIKI_EXTENSIONS } from './render.js'
 import { convertLegacyWiki } from './wiki-convert.js'
-import { directoryOf, expandForPreview, type IncludeDiagnostic, type PreviewExpansionOptions } from './includes.js'
+import { directoryOf, expandForPreview, resolveVaultPath, type IncludeDiagnostic, type PreviewExpansionOptions } from './includes.js'
 import { withCrvExtension } from './metadata.js'
 import { escapeWikiTarget } from './wiki-source.js'
 
@@ -81,7 +81,7 @@ export function rebaseChildWikilinks(
   parentFile?: string,
 ): WikilinkRebase {
   if (node === null || typeof node !== 'object') return tally
-  const record = node as { type?: string; name?: string; value?: string; pos?: { file?: string }; props?: { target?: string }; source?: { body?: string }; fallback?: Array<{ value?: string }> }
+  const record = node as { type?: string; name?: string; value?: string; pos?: { file?: string } }
   const file = record.pos?.file ?? parentFile
   // A node the engine did not attribute inherits its parent's file. The pinned
   // engine attributes an inline include too, so this reaches a mid-sentence
@@ -96,8 +96,8 @@ export function rebaseChildWikilinks(
       record.value = record.value.replace(WIKILINK, (all, bang: string, target: string, fragment = '', alias = '') => {
         const clean = target.trim()
         if (clean.startsWith('/')) return all
-        const rebased = `${base}/${clean}`
-        if (!exists(withCrvExtension(rebased))) { tally.ambiguous.push(clean); return all }
+        const rebased = resolveVaultPath(clean, file)
+        if (rebased === null || !exists(withCrvExtension(rebased))) { tally.ambiguous.push(clean); return all }
         tally.rebased++
         // The bare target was also the label. Carrying it over as an alias is
         // what keeps the reading view showing `Sibling` rather than the whole
@@ -106,22 +106,26 @@ export function rebaseChildWikilinks(
       })
     }
   }
-  if (record.type === 'inline_extension' && record.name === 'carve.wiki' && typeof record.props?.target === 'string' && record.source?.body && file !== undefined) {
-    const base = directoryOf(file)
-    const target = record.props.target
-    const path = target.split('#', 1)[0]
-    if (path && base && base !== directoryOf(sourcePath) && !path.startsWith('/')) {
-      const rebased = `${base}/${path}`
-      if (exists(withCrvExtension(rebased))) {
-        const tail = target.slice(path.length)
-        // The extension's fallback is the displayed label. A fragment-only
-        // target displays its fragment too, and the writer checks that the
-        // new source body still agrees with this fallback.
-        const label = record.fallback?.[0]?.value ?? target
-        record.props.target = `${rebased}${tail}`
-        record.source.body = `${escapeWikiTarget(rebased + tail)}|${escapeWikiTarget(label)}`
-        tally.rebased++
-      } else tally.ambiguous.push(path)
+  if (record.type === 'inline_extension' && record.name === 'carve.wiki' && file !== undefined) {
+    const wiki = node as InlineExtensionNode
+    if (typeof wiki.props?.target === 'string' && wiki.source?.body) {
+      const base = directoryOf(file)
+      const target = wiki.props.target
+      const path = target.split('#', 1)[0]
+      if (path && base && base !== directoryOf(sourcePath) && !path.startsWith('/')) {
+        const rebased = resolveVaultPath(path, file)
+        if (rebased !== null && exists(withCrvExtension(rebased))) {
+          const tail = target.slice(path.length)
+          // The extension's fallback is the displayed label. A fragment-only
+          // target displays its fragment too, and the writer checks that the
+          // new source body still agrees with this fallback.
+          const fallback = wiki.fallback?.[0]
+          const label = fallback?.type === 'text' ? fallback.value : target
+          wiki.props.target = `${rebased}${tail}`
+          wiki.source.body = `${escapeWikiTarget(rebased + tail)}|${escapeWikiTarget(label)}`
+          tally.rebased++
+        } else tally.ambiguous.push(path)
+      }
     }
   }
   for (const value of Object.values(record as Record<string, unknown>)) {

@@ -84,7 +84,7 @@ Run **Carve: Create new note** to create a `.crv` note in Obsidian's new-note fo
 - Source completion and drops write includes for standalone legacy embeds; other links use `:wiki[...]`.
 - Run **Carve: Convert wiki links to :wiki (current note)** or **(whole vault)**
   to migrate old links. The command reports U-423, U-424, include, inline embed,
-  unresolved heading embed, and labeled embed counts for each file. Conversion skips code and other literal constructs.
+  unresolved embed, and labeled embed counts for each file. Conversion skips code and other literal constructs.
 - Renaming a file updates links and include paths to it in Carve notes. Turn this off under **Update Carve links when a file is renamed**.
 - Rename a note from its tab title or from the inline title above the
   document in the Reading view and Live split, as in Markdown. Obsidian's

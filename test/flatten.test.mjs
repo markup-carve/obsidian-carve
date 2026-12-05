@@ -101,6 +101,17 @@ test('the embed, fragment and alias spellings each keep their parts', async () =
   assert.equal(result.rebased, 3)
 })
 
+test('flattening normalizes parent segments in canonical and legacy child links', async () => {
+  const gateway = vault({
+    'book/sub/child.crv': 'See :wiki[../Sibling] and [[../Sibling]].\n',
+    'book/Sibling.crv': 'A sibling.\n',
+  })
+  const result = await flattenDocument('{{ sub/child.crv }}\n', { sourcePath: 'book/root.crv', gateway })
+  assert.match(result.text, /:wiki\[book\/Sibling\|\.\.\/Sibling\]/)
+  assert.equal(result.rebased, 2)
+  assert.deepEqual(result.ambiguous, [])
+})
+
 test('a target with no file beside the child is left alone and reported', async () => {
   const gateway = vault({ 'book/sub/child.crv': 'Child links to [[Elsewhere]] and [[/Rooted]].\n' })
   const result = await flattenDocument('{{ sub/child.crv }}\n', { sourcePath: 'book/root.crv', gateway })

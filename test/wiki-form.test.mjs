@@ -6,7 +6,7 @@ import { renderCarve, wikilinkMatches } from '../dist-test/render.js'
 import { extractMetadata, headingIdFromSource } from '../dist-test/metadata.js'
 import { wikiInsertion } from '../dist-test/wiki-completion.js'
 import { linkFormatEdit } from '../dist-test/editor-commands.js'
-import { INTERNAL_SOURCE_DRAG, convertLegacyWiki, preferChangedWikiBuffer, wikiDropFromTransfer, wikiDropSource } from '../dist-test/wiki-convert.js'
+import { INTERNAL_SOURCE_DRAG, convertLegacyWiki, includePathForWikiTarget, preferChangedWikiBuffer, wikiDropFromTransfer, wikiDropSource } from '../dist-test/wiki-convert.js'
 import { rewriteRenamedLinks } from '../dist-test/rename-links.js'
 import { livePresentations } from '../dist-test/live-preview.js'
 import { flattenDocument } from '../dist-test/flatten.js'
@@ -69,6 +69,24 @@ test('standalone legacy embeds become includes and heading ids resolve from the 
   assert.equal(wikiDropSource('![[Part]]', false), ':wiki[Part]{embed}')
   assert.equal(wikiDropSource('![[Part#Authored Heading]]', true, (_target, heading) => headingIdFromSource(target, heading)), '{{ Part.crv#custom }}')
   assert.equal(wikiDropSource('![[Part|label]]', true), ':wiki[Part|label]{embed}')
+})
+
+test('a converted include names the resolved file across folders', () => {
+  const resolved = includePathForWikiTarget('Shared', 'docs/note.crv', 'Shared.crv')
+  assert.equal(resolved, '/Shared.crv')
+  assert.equal(convertLegacyWiki('![[Shared]]\n', undefined, () => resolved).text, '{{ /Shared.crv }}\n')
+  assert.equal(wikiDropSource('![[Shared]]', true, undefined, () => resolved), '{{ /Shared.crv }}')
+  const unresolved = convertLegacyWiki('![[Gone]]\n', undefined, () => null)
+  assert.equal(unresolved.text, ':wiki[Gone]{embed}\n')
+  assert.equal(unresolved.includes, 0)
+  assert.equal(unresolved.unresolvedEmbeds, 1)
+})
+
+test('an inline id is not a section target for a converted embed', () => {
+  const target = '[link](x){#foo}\n\n{#block-id}\nA block.\n'
+  assert.equal(headingIdFromSource(target, 'foo'), null)
+  assert.equal(headingIdFromSource(target, 'block-id'), 'block-id')
+  assert.equal(convertLegacyWiki('![[Note#foo]]\n', (_target, heading) => headingIdFromSource(target, heading)).text, ':wiki[Note#foo]{embed}\n')
 })
 
 test('include paths with spaces are quoted for the Carve parser', () => {

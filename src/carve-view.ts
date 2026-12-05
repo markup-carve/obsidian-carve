@@ -27,7 +27,7 @@ import { buildHtmlDocument, encodePathHref, freeHtmlPath, inlineExportImages, re
 import { type ReviewEdit } from './review'
 import { mountVisualEditor } from './visual-view'
 import { drawDiagnostics, drawInspector } from './view-helpers'
-import { INTERNAL_SOURCE_DRAG, wikiDropSource } from './wiki-convert'
+import { INTERNAL_SOURCE_DRAG, includePathForWikiTarget, wikiDropSource } from './wiki-convert'
 
 import type CarvePlugin from './main.js'
 import { showIssueNotice } from './view-helpers.js'
@@ -218,6 +218,10 @@ export class CarveView extends TextFileView implements HoverParent {
                 const file = this.plugin.resolveCarve(target, this.file?.path ?? '')
                 const headings = file ? this.plugin.index.get(file.path)?.headings : undefined
                 return headings?.find((item) => item.id === heading || item.text === heading)?.id ?? null
+              }, (target) => {
+                const sourcePath = this.file?.path ?? ''
+                const file = this.plugin.resolveWiki(target, sourcePath)
+                return file ? includePathForWikiTarget(target, sourcePath, file.path) : null
               })
               if (!inserted || at === null) return false
               event.preventDefault()
