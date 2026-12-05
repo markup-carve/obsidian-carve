@@ -11,6 +11,27 @@ Copy `main.js`, `manifest.json`, and `styles.css` into
 `.obsidian/plugins/carve/` in a test vault, then enable **Carve** under Community
 plugins.
 
+## Testing on a phone
+
+Build the plugin with `npm run build`, then copy `main.js`, `manifest.json`,
+and `styles.css` into `.obsidian/plugins/carve/` in a vault synced to the
+phone. Let the vault finish syncing, then reload or re-enable Carve on the
+phone.
+
+For a manual pass, check:
+
+- Reading, Source, Live split, and Visual modes.
+- Horizontal scrolling in each toolbar row.
+- Tapping a wikilink opens the note (hover previews are desktop only).
+- Wikilink completion with the on-screen keyboard open.
+- The mobile issue icon and a tap on a parse underline.
+- Rename from the note title.
+- Saving in Visual mode without duplicated blocks.
+- Copy buttons in rendered code blocks.
+
+Android can be inspected with Chrome's `chrome://inspect` over USB debugging.
+On iOS, use Safari's Web Inspector on a Mac.
+
 ## Verification
 
 `npm run test:all` runs renderer, metadata, wikilink, and security tests, checks
