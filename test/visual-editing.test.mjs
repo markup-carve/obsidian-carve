@@ -477,3 +477,14 @@ test('a block island is not wrapped in a paragraph, so saving does not duplicate
   assert.match(visual.html, /<carve-opaque[^>]*is-block[^>]*><pre>/)
   assert.equal(visualHtmlToSource(visual.html, visual.frontmatter, visual.opaque).source, source)
 })
+
+test('lifting block islands out of paragraphs keeps the blank lines between blocks', () => {
+  for (const source of [
+    '``` mermaid\ngraph TD; A-->B\n```\n\n``` mermaid\ngraph TD; C-->D\n```\n',
+    '- one\n\n- two\n\n``` mermaid\ngraph TD; A-->B\n```\n\nAfter\n',
+  ]) {
+    const visual = sourceToVisualDocument(source)
+    assert.equal(visual.canonicalBody, source)
+    assert.equal(visualHtmlToSource(visual.html, visual.frontmatter, visual.opaque).source, source)
+  }
+})
