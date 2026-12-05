@@ -376,3 +376,5 @@
 .carve-preview .inline-title { margin-bottom: 0.5em; }
 /* Obsidian's floating phone navigation covers the bottom of a view; Bases leaves the same room. */
 .is-phone .workspace-leaf-content[data-type="carve-view"] .view-content { padding-bottom: max(0px, var(--view-bottom-spacing, 0px)); }
+/* With the hover tooltip filtered out on mobile, CodeMirror still mounts an empty box. */
+.is-mobile .carve-source-editor .cm-tooltip-lint:empty { display: none; }
