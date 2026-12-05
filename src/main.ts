@@ -27,6 +27,8 @@ import { applyLinkEdits, renamedLinkEdits, type LinkEdit } from './rename-links'
 import { wikiCandidates, wikiContext, wikiInsertion } from './wiki-completion'
 import { byteToUtf16 } from './engine'
 
+const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'bmp', 'svg', 'webp', 'avif'])
+
 export const CARVE_VIEW_TYPE = 'carve-view'
 export type CarveViewMode = 'preview' | 'source' | 'split' | 'visual'
 
@@ -171,7 +173,8 @@ export class CarveView extends TextFileView implements HoverParent {
         extensions: [basicSetup, autocompletion({ override: [(context) => this.wikiCompletions(context)] }), carveHighlighting(() => this.plugin.prism() as Promise<TokenizingPrism | null>), ...(livePreview ? [] : [createCarveLivePreview((destination) => {
           if (/^https?:\/\//i.test(destination)) return destination
           const target = this.plugin.app.metadataCache.getFirstLinkpathDest(destination, this.file?.path ?? '')
-          return target ? this.plugin.app.vault.getResourcePath(target) : null
+          // Only images get a picture; a note embed keeps its badge, which carries the hover target.
+          return target && IMAGE_EXTENSIONS.has(target.extension.toLowerCase()) ? this.plugin.app.vault.getResourcePath(target) : null
         }, (destination) => this.plugin.resolveWiki(destination, this.file?.path ?? '') !== null)]), carveEditorCommands, EditorView.lineWrapping,
           ...(Platform.isMobile ? [] : [carveClipboardPaste(() => navigator.clipboard)]),
           // Ctrl/cmd-click on an include directive opens the file it names,
@@ -912,6 +915,7 @@ export default class CarvePlugin extends Plugin {
   private statusItem: HTMLElement | null = null
   private statusTimer: number | null = null
   private statusIssues: Diagnostic[] = []
+  private statusSource = ''
   /** Obsidian's own Prism with the Carve grammar added; null when it cannot load, so code stays plain. */
   prism(): Promise<Prism | null> {
     this.prismLoad ??= loadPrism().then((prism: Prism) => withCarveGrammar(prism)).catch(() => null)
@@ -972,12 +976,15 @@ export default class CarvePlugin extends Plugin {
 
   scheduleStatus(): void {
     if (this.statusTimer !== null) window.clearTimeout(this.statusTimer)
-    this.statusTimer = window.setTimeout(() => { this.statusTimer = null; this.refreshStatus() }, 250)
+    // A full parse costs about 90 ms per MB, so a big note waits for a longer pause in typing.
+    const size = this.app.workspace.getActiveViewOfType(CarveView)?.getViewData().length ?? 0
+    this.statusTimer = window.setTimeout(() => { this.statusTimer = null; this.refreshStatus() }, Math.min(3000, 250 + size / 1000))
   }
 
   private refreshStatus(): void {
     const view = this.app.workspace.getActiveViewOfType(CarveView)
-    this.statusIssues = view?.file ? view.parseIssues() : []
+    const source = view?.file ? view.getViewData() : ''
+    if (source !== this.statusSource) { this.statusSource = source; this.statusIssues = view?.file ? view.parseIssues() : [] }
     if (this.statusIssues.length) { this.statusItem?.setText(`${this.statusIssues.length} Carve issue${this.statusIssues.length === 1 ? '' : 's'}`); this.statusItem?.show() }
     else this.statusItem?.hide()
   }
