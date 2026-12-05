@@ -1,4 +1,5 @@
-.carve-view { height: 100%; padding: 0 !important; overflow: hidden; }
+.carve-view { height: 100%; overflow: hidden; }
+.workspace-leaf-content[data-type="carve-view"] .view-content.carve-view { padding: 0; }
 .carve-editor, .carve-preview { min-width: 0; height: 100%; overflow: auto; }
 .carve-editor .cm-editor { height: 100%; color: var(--text-normal); background: var(--background-primary); }
 .carve-editor .cm-scroller { font-family: var(--font-monospace); }
@@ -255,9 +256,9 @@
 :is(.carve-preview, .carve-visual-editor, .carve-construct-preview).markdown-rendered blockquote > p { margin-block: 0 .75rem; }
 :is(.carve-preview, .carve-visual-editor, .carve-construct-preview).markdown-rendered blockquote > :first-child { margin-block-start: 0; }
 :is(.carve-preview, .carve-visual-editor, .carve-construct-preview).markdown-rendered blockquote > :last-child { margin-block-end: 0; }
-:is(.carve-preview, .carve-visual-editor, .carve-construct-preview).markdown-rendered figure:has(> blockquote) { margin-inline: 0; text-align: start; }
+:is(.carve-preview, .carve-visual-editor, .carve-construct-preview).markdown-rendered figure.carve-quote-figure { margin-inline: 0; text-align: start; }
 :is(.carve-preview, .carve-visual-editor, .carve-construct-preview).markdown-rendered figure > blockquote { margin-block-end: 0; }
-:is(.carve-preview, .carve-visual-editor, .carve-construct-preview).markdown-rendered figure:has(> blockquote) > figcaption {
+:is(.carve-preview, .carve-visual-editor, .carve-construct-preview).markdown-rendered figure.carve-quote-figure > figcaption {
   color: var(--text-muted);
   font-size: var(--font-smaller);
   margin-block-start: .5rem;
@@ -266,17 +267,17 @@
 @media (forced-colors: active) {
   :is(.carve-preview, .carve-visual-editor, .carve-construct-preview).markdown-rendered blockquote { border-color: CanvasText; }
 }
-:is(.carve-preview, .carve-visual-editor, .carve-construct-preview) li:has(> input[type="checkbox"]:first-child) { list-style-type: none; }
+:is(.carve-preview, .carve-visual-editor, .carve-construct-preview) li.carve-task-item { list-style-type: none; }
 :is(.carve-preview, .carve-visual-editor, .carve-construct-preview) li > input[type="checkbox"]:first-child { margin-inline-start: calc(var(--checkbox-size, 1em) * -1.5); opacity: 1; }
 /* The visual editor drops the space after a task box (it collapses on an empty item), so the gap is a margin. */
 .carve-visual-editor li > input[type="checkbox"]:first-child { margin-inline-end: .3em; }
 /* Done and cancelled items fade and strike their own text only. A decoration
    cannot be undone on a descendant, so a nested list is made an atomic inline box. */
-:is(.carve-preview, .carve-visual-editor, .carve-construct-preview) li:is(:has(> input[type="checkbox"]:checked:first-child), [data-task-state="-"]) {
+:is(.carve-preview, .carve-visual-editor, .carve-construct-preview) li:is(.carve-task-done, [data-task-state="-"]) {
   color: var(--checklist-done-color, var(--text-muted));
   text-decoration: var(--checklist-done-decoration, line-through);
 }
-:is(.carve-preview, .carve-visual-editor, .carve-construct-preview) li:is(:has(> input[type="checkbox"]:checked:first-child), [data-task-state="-"]) > :is(ul, ol) {
+:is(.carve-preview, .carve-visual-editor, .carve-construct-preview) li:is(.carve-task-done, [data-task-state="-"]) > :is(ul, ol) {
   display: inline-block;
   inline-size: 100%;
   vertical-align: top;

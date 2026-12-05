@@ -20,7 +20,7 @@ export function isBareListMarker(line: string): boolean {
 /** Whether a render should wait while the cursor is on zero-based `line` of `source`. */
 export function shouldHoldRender(source: string, line: number): boolean {
   const lines = source.split(/\r\n|\r|\n/)
-  if (line < 0 || line >= lines.length || !isBareListMarker(lines[line]!)) return false
+  if (line < 0 || line >= lines.length || !isBareListMarker(lines[line])) return false
   const code = codeBlockLines(source)
   return code !== null && !code.has(line)
 }

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Window } from 'happy-dom'
+import { installObsidianDom } from './setup-dom.mjs'
 
 const window = new Window()
+installObsidianDom(window)
 Object.assign(globalThis, { document: window.document, Node: window.Node })
 const { captureVisualSnapshot, restoreVisualSnapshot } = await import('../dist-test/visual-history.js')
 

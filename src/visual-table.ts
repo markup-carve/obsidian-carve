@@ -1,14 +1,15 @@
+import { isDomInstance } from './dom-html.js'
 export type TableDirection = 'before' | 'after'
 
 function editableCell(tag: 'td' | 'th'): HTMLTableCellElement {
-  const cell = document.createElement(tag) as HTMLTableCellElement
+  const cell = createEl(tag)
   ensureCellPlaceholder(cell)
   return cell
 }
 
 export function ensureCellPlaceholder(cell: HTMLTableCellElement): void {
   if (cell.textContent || cell.querySelector('img,br:not([data-carve-placeholder])')) return
-  if (!cell.querySelector('br[data-carve-placeholder]')) cell.append(document.createElement('br'))
+  if (!cell.querySelector('br[data-carve-placeholder]')) cell.append(createEl('br'))
   cell.querySelector('br:last-child')?.setAttribute('data-carve-placeholder', '')
 }
 
@@ -23,9 +24,9 @@ export function parseTableSize(input: string | null, fallback: [number, number] 
   return [Math.max(1, Math.min(20, Number(match[1]))), Math.max(1, Math.min(20, Number(match[2])))]
 }
 
-export function selectionCell(surface: HTMLElement, selection: Selection | null = document.getSelection()): HTMLTableCellElement | null {
+export function selectionCell(surface: HTMLElement, selection: Selection | null = surface.ownerDocument.getSelection()): HTMLTableCellElement | null {
   const node = selection?.anchorNode
-  const element = node instanceof Element ? node : node?.parentElement
+  const element = isDomInstance(node, Element) ? node : node?.parentElement
   const cell = element?.closest<HTMLTableCellElement>('td,th') ?? null
   return cell && surface.contains(cell) ? cell : null
 }
@@ -60,7 +61,7 @@ export function isSimpleTable(table: HTMLTableElement): boolean {
 export function addTableRow(cell: HTMLTableCellElement, direction: TableDirection): HTMLTableRowElement | null {
   const row = cell.parentElement as HTMLTableRowElement | null
   if (!row) return null
-  const created = document.createElement('tr')
+  const created = createEl('tr')
   for (const sibling of Array.from(row.cells)) created.append(editableCell(sibling.tagName.toLowerCase() as 'td' | 'th'))
   row.parentElement?.insertBefore(created, direction === 'before' ? row : row.nextSibling)
   return created
@@ -101,7 +102,7 @@ export function moveTableRow(cell: HTMLTableCellElement, direction: TableDirecti
   const row = cell.parentElement as HTMLTableRowElement | null
   if (!row) return null
   const sibling = direction === 'before' ? row.previousElementSibling : row.nextElementSibling
-  if (!(sibling instanceof HTMLTableRowElement)) return cell
+  if (!(isDomInstance(sibling, HTMLTableRowElement))) return cell
   if (direction === 'before') sibling.before(row); else sibling.after(row)
   return row.cells[cell.cellIndex] ?? null
 }
@@ -125,7 +126,7 @@ export function sortTableColumn(cell: HTMLTableCellElement, descending = false):
   const body = cell.parentElement?.parentElement
   if (!table || !body || body.tagName !== 'TBODY' || !isSimpleTable(table)) return null
   const index = cell.cellIndex
-  const rows = Array.from(body.children).filter((row): row is HTMLTableRowElement => row instanceof HTMLTableRowElement)
+  const rows = Array.from(body.children).filter((row): row is HTMLTableRowElement => isDomInstance(row, HTMLTableRowElement))
   const activeRow = cell.parentElement as HTMLTableRowElement
   rows.sort((left, right) => {
     const a = left.cells[index]?.textContent?.trim() ?? ''
@@ -145,7 +146,7 @@ export function alignTableColumn(cell: HTMLTableCellElement, alignment: 'left' |
 }
 
 export function toggleTableHeader(cell: HTMLTableCellElement): HTMLTableCellElement {
-  const replacement = document.createElement(cell.tagName === 'TH' ? 'td' : 'th') as HTMLTableCellElement
+  const replacement = createEl(cell.tagName === 'TH' ? 'td' : 'th')
   for (const attribute of Array.from(cell.attributes)) replacement.setAttribute(attribute.name, attribute.value)
   while (cell.firstChild) replacement.append(cell.firstChild)
   cell.replaceWith(replacement)
@@ -155,7 +156,7 @@ export function toggleTableHeader(cell: HTMLTableCellElement): HTMLTableCellElem
 export function toggleTableHeaderAxis(cell: HTMLTableCellElement, axis: 'row' | 'column'): HTMLTableCellElement | null {
   const table = cell.closest('table'); const row = cell.parentElement as HTMLTableRowElement | null
   if (!table || !row || !isSimpleTable(table)) return null
-  const cells = axis === 'row' ? Array.from(row.cells) : Array.from(table.rows).map((candidate) => candidate.cells[cell.cellIndex]).filter(Boolean) as HTMLTableCellElement[]
+  const cells = axis === 'row' ? Array.from(row.cells) : Array.from(table.rows).map((candidate) => candidate.cells[cell.cellIndex]).filter((candidate): candidate is HTMLTableCellElement => Boolean(candidate))
   const makeHeader = !cells.every((candidate) => candidate.tagName === 'TH')
   let active: HTMLTableCellElement | null = null
   for (const candidate of cells) {
@@ -174,7 +175,7 @@ export function setTableCaption(table: HTMLTableElement, text: string): HTMLTabl
 }
 
 export function createTable(rows = 2, columns = 2): HTMLTableElement {
-  const table = document.createElement('table')
+  const table = createEl('table')
   const head = table.createTHead().insertRow()
   for (let column = 0; column < columns; column++) head.append(editableCell('th'))
   const body = table.createTBody()
@@ -187,10 +188,10 @@ export function createTable(rows = 2, columns = 2): HTMLTableElement {
 
 export function focusCell(cell: HTMLTableCellElement | undefined | null): void {
   if (!cell) return
-  const range = document.createRange()
+  const range = cell.ownerDocument.createRange()
   range.selectNodeContents(cell)
   range.collapse(true)
-  const selection = document.getSelection()
+  const selection = cell.ownerDocument.getSelection()
   selection?.removeAllRanges()
   selection?.addRange(range)
 }

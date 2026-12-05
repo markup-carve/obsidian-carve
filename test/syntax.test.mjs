@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import Prism from 'prismjs'
 import { Window } from 'happy-dom'
+import { installObsidianDom } from './setup-dom.mjs'
+installObsidianDom(new Window())
 import { withCarveGrammar } from '../dist-test/highlight.js'
 import { HIGHLIGHT_DEBOUNCE_MS, HIGHLIGHT_FULL_CONTEXT, HIGHLIGHT_MARGIN, carveHighlighting, carveTokenRanges, highlightWindow } from '../dist-test/syntax.js'
 import { openFenceBefore } from '../dist-test/fences.js'

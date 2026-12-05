@@ -96,7 +96,7 @@ export function simpleTableEdit(source: string, at: number, direction: TableDire
 export type LinePrefix = 'bullet' | 'ordered' | 'task' | 'quote'
 export function linePrefixEdit(source: string, lineFrom: number, lineTo: number, kind: LinePrefix): FormatEdit {
   const line = source.slice(lineFrom, lineTo)
-  const prefixes: Record<LinePrefix, RegExp> = { bullet: /^[-*] [ \t]*/, ordered: /^(?:(?:\.|[0-9]+[.)]|(?:[A-Za-z]|[ivxlcdm]+|[IVXLCDM]+)\)) |(?:[A-Za-z]|[ivxlcdm]+|[IVXLCDM]+)\.  )[ \t]*/, task: /^[-*] [ \t]*\[[ xX_>?/!-]\] [ \t]*/, quote: /^>[ \t]+/ }
+  const prefixes: Record<LinePrefix, RegExp> = { bullet: /^[-*] [ \t]*/, ordered: /^(?:(?:\.|[0-9]+[.)]|(?:[A-Za-z]|[ivxlcdm]+|[IVXLCDM]+)\)) |(?:[A-Za-z]|[ivxlcdm]+|[IVXLCDM]+)\. {2})[ \t]*/, task: /^[-*] [ \t]*\[[ xX_>?/!-]\] [ \t]*/, quote: /^>[ \t]+/ }
   const insertions: Record<LinePrefix, string> = { bullet: '- ', ordered: '1. ', task: '- [ ] ', quote: '> ' }
   const own = prefixes[kind].exec(line)?.[0] ?? ''
   const any = /^(?:[-*] [ \t]*(?:\[[ xX_>?/!-]\] [ \t]*)?|>[ \t]+)/.exec(line)?.[0] ?? ''
@@ -262,9 +262,9 @@ interface ItemParts { indent: number; marker: string; separator: string; rest: s
 function itemParts(line: string): ItemParts | null {
   const match = ITEM_MARKER.exec(line)
   if (!match) return null
-  const indent = columns(match[1]!)
-  const content = indent + match[2]!.length + columns(match[3]!, indent + match[2]!.length)
-  return { indent, marker: match[2]!, separator: match[3]!, rest: line.slice(match[0].length), content }
+  const indent = columns(match[1])
+  const content = indent + match[2].length + columns(match[3], indent + match[2].length)
+  return { indent, marker: match[2], separator: match[3], rest: line.slice(match[0].length), content }
 }
 
 function sameListKind(a: SourceList, aMarker: string, b: SourceList, bMarker: string): boolean {
@@ -328,17 +328,17 @@ function planMove(lines: string[], item: SourceItem, parts: ItemParts, outdent: 
   }
   if (outdent) {
     const parent = item.list.parent
-    const parentParts = parent && itemParts(lines[parent.line]!)
+    const parentParts = parent && itemParts(lines[parent.line])
     if (!parent || !parentParts) return null
     const marker = sameListKind(item.list, parts.marker, parent.list, parentParts.marker) ? nextOrdinal(parent.list, parentParts.marker) : firstOrdinal(item.list, parts.marker)
     return marker === null ? null : { item, column: parentParts.indent, marker, parentLine: parent.list.parent?.line ?? null }
   }
   // A list right after another one (`1. a` then `- b`) nests under its last item.
   const sibling = item.index > 0 ? item.list.items[item.index - 1] : item.list.previous?.items.at(-1)
-  const siblingParts = sibling && itemParts(lines[sibling.line]!)
+  const siblingParts = sibling && itemParts(lines[sibling.line])
   if (!sibling || !siblingParts) return null
   const child = sibling.childList?.items.at(-1)
-  const childParts = child && itemParts(lines[child.line]!)
+  const childParts = child && itemParts(lines[child.line])
   let column = siblingParts.content
   let marker: string | null = firstOrdinal(item.list, parts.marker)
   if (child && childParts) {
@@ -362,13 +362,13 @@ function indentItems(original: string[], first: number, last: number, outdent: b
   let run: ItemMove | null = null
   for (let line = first; line <= last; line++) {
     const item = lists.items.get(line)
-    const parts = item && itemParts(lines[line]!)
+    const parts = item && itemParts(lines[line])
     if (!item || !parts || lists.code.has(line)) continue
     const move = planMove(lines, item, parts, outdent, run)
     if (!move) continue
     const content = move.column + move.marker.length + columns(parts.separator, move.column + move.marker.length)
     next[line] = ' '.repeat(move.column) + move.marker + parts.separator + parts.rest
-    for (let index = line + 1; index <= item.end; index++) next[index] = shiftLine(next[index]!, content - parts.content)
+    for (let index = line + 1; index <= item.end; index++) next[index] = shiftLine(next[index], content - parts.content)
     moves.push(move); run = move
     line = item.end
   }
@@ -379,7 +379,7 @@ function indentItems(original: string[], first: number, last: number, outdent: b
     const reparsed = moved?.items.get(move.item.line)
     if (!reparsed || (reparsed.list.parent?.line ?? null) !== move.parentLine) return null
   }
-  for (const line of placeholders) if (next[line]!.endsWith(PLACEHOLDER)) next[line] = next[line]!.slice(0, -PLACEHOLDER.length)
+  for (const line of placeholders) if (next[line].endsWith(PLACEHOLDER)) next[line] = next[line].slice(0, -PLACEHOLDER.length)
   return next
 }
 
@@ -387,7 +387,7 @@ function lineDiff(before: string[], after: string[], eols: string[]): FormatEdit
   const changes: FormatEdit['changes'] = []
   let offset = 0
   for (let index = 0; index < before.length; index++) {
-    const old = before[index]!; const updated = after[index]!
+    const old = before[index]; const updated = after[index]
     if (old !== updated) {
       let prefix = 0
       while (prefix < old.length && prefix < updated.length && old[prefix] === updated[prefix]) prefix++
@@ -395,7 +395,7 @@ function lineDiff(before: string[], after: string[], eols: string[]): FormatEdit
       while (suffix < old.length - prefix && suffix < updated.length - prefix && old[old.length - 1 - suffix] === updated[updated.length - 1 - suffix]) suffix++
       changes.push({ from: offset + prefix, to: offset + old.length - suffix, insert: updated.slice(prefix, updated.length - suffix) })
     }
-    offset += old.length + eols[index]!.length + 1
+    offset += old.length + eols[index].length + 1
   }
   return changes
 }
@@ -520,13 +520,13 @@ export function listContinuationEdit(source: string, lineFrom: number, lineTo: n
         // Each line splits into its quote markers and a body; only lines at the item's quote depth belong to the list.
         const depth = (lead: string): number => lead.split('>').length - 1
         const split = (text: string): { depth: number, body: string } => { const lead = /^(?:[ \t]*>[ \t]?)*/.exec(text)![0]; return { depth: depth(lead), body: text.slice(lead.length) } }
-        const level = depth(ordered[1]!)
-        const indent = ordered[2]!.length
+        const level = depth(ordered[1])
+        const indent = ordered[2].length
         const blank = (text: string): boolean => { const line = split(text); return line.depth === level && line.body.trim() === '' }
         const deeper = (text: string): boolean => { const line = split(text); return line.depth === level && line.body.trim() !== '' && /^[ \t]*/.exec(line.body)![0].length > indent }
-        const sibling = (text: string): RegExpExecArray | null => { const item = marker.exec(text); return item && depth(item[1]!) === level && item[2]!.length === indent && item[4] === ordered[4] ? item : null }
+        const sibling = (text: string): RegExpExecArray | null => { const item = marker.exec(text); return item && depth(item[1]) === level && item[2].length === indent && item[4] === ordered[4] ? item : null }
         for (let i = 0; i < lines.length; i++) {
-          const text = lines[i]!
+          const text = lines[i]
           // Nested items, continuation lines and the blank lines of a loose list stay inside the list.
           if (blank(text)) {
             const following = lines.slice(i + 1).find((later) => !blank(later))
@@ -543,7 +543,7 @@ export function listContinuationEdit(source: string, lineFrom: number, lineTo: n
             break
           }
           // A zero-padded marker keeps its width: `02.` becomes `03.`.
-          const number = item[3]!.startsWith('0') ? String(next++).padStart(item[3]!.length, '0') : String(next++)
+          const number = item[3].startsWith('0') ? String(next++).padStart(item[3].length, '0') : String(next++)
           lines[i] = `${item[1]}${item[2]}${number}${item[4]}${item[5]}${text.slice(item[0].length)}`
         }
         after = after.slice(0, start + 1) + lines.join('\n')
@@ -569,11 +569,11 @@ export function taskToggleEdit(source: string, lineFrom: number, lineTo: number)
   const line = source.slice(lineFrom, lineTo)
   const task = /^([ \t]*[-*] [ \t]*)\[([ xX_>?/!-])\]( [ \t]*|$)/.exec(line)
   if (task) {
-    const from = lineFrom + task[1]!.length + 1; const checked = task[2]!.toLowerCase() === 'x'
+    const from = lineFrom + task[1].length + 1; const checked = task[2].toLowerCase() === 'x'
     return { changes: [{ from, to: from + 1, insert: checked ? ' ' : 'x' }], anchor: from, head: from }
   }
   const marker = /^([ \t]*)[-*] [ \t]*/.exec(line)
-  if (marker) return { changes: [{ from: lineFrom + marker[1]!.length, to: lineFrom + marker[0].length, insert: '- [ ] ' }], anchor: lineFrom + marker[1]!.length + 6, head: lineFrom + marker[1]!.length + 6 }
+  if (marker) return { changes: [{ from: lineFrom + marker[1].length, to: lineFrom + marker[0].length, insert: '- [ ] ' }], anchor: lineFrom + marker[1].length + 6, head: lineFrom + marker[1].length + 6 }
   const indent = /^[ \t]*/.exec(line)?.[0] ?? ''
   return { changes: [{ from: lineFrom + indent.length, to: lineFrom + indent.length, insert: '- [ ] ' }], anchor: lineFrom + indent.length + 6, head: lineFrom + indent.length + 6 }
 }

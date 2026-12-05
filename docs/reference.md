@@ -158,7 +158,7 @@ whole body through HTML.
 
 ## Vault features
 
-**Carve: Create new Carve note** creates an empty `.crv` file in Obsidian's
+**Carve: Create new note** creates an empty `.crv` file in Obsidian's
 new-note folder and opens Source mode. Use **New Carve note** in a folder's
 context menu to create one there. Names start at `Untitled.crv` and increment
 when needed. Renaming a file updates links and embeds to it in Carve notes,

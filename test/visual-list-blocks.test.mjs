@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Window } from 'happy-dom'
+import { installObsidianDom } from './setup-dom.mjs'
 
 const window = new Window()
+installObsidianDom(window)
 Object.assign(globalThis, { document: window.document, Element: window.Element, HTMLLIElement: window.HTMLLIElement, HTMLInputElement: window.HTMLInputElement })
 const { toggleVisualList } = await import('../dist-test/visual-editing.js')
 

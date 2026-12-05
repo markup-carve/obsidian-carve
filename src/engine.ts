@@ -8,7 +8,7 @@ import { parse, type DocumentNode } from '@markup-carve/carve'
  * units. An ASCII-only source cannot differ, so the walk is skipped.
  */
 export function byteToUtf16(source: string): (offset: number) => number {
-  // eslint-disable-next-line no-control-regex
+  // eslint-disable-next-line no-control-regex -- The ASCII fast path intentionally checks outside the byte range.
   if (!/[^\u0000-\u007f]/.test(source)) return (offset) => Math.min(Math.max(offset, 0), source.length)
   const units: number[] = []
   for (let index = 0; index < source.length;) {
@@ -18,7 +18,7 @@ export function byteToUtf16(source: string): (offset: number) => number {
     index += code > 0xffff ? 2 : 1
   }
   units.push(source.length)
-  return (offset) => units[Math.min(Math.max(offset, 0), units.length - 1)] as number
+  return (offset) => units[Math.min(Math.max(offset, 0), units.length - 1)]
 }
 
 /**
@@ -75,8 +75,8 @@ const ATTRIBUTE_LINE = /^\{[^\n]*\}[ \t]*$/
 
 function blockAttributeTokens(source: string, record: Record<string, unknown>, start: number, end: number): MappedToken[] {
   const column = start - (source.lastIndexOf('\n', start - 1) + 1)
-  const childStarts = Object.values(record).flatMap((value) => Array.isArray(value) ? value : [value])
-    .map((child) => (child as { pos?: { startOffset?: number } } | null)?.pos?.startOffset)
+  const childStarts = Object.values(record).flatMap((value): unknown[] => Array.isArray(value) ? value as unknown[] : [value])
+    .map((child: unknown) => child && typeof child === 'object' && 'pos' in child ? (child.pos as { startOffset?: number } | undefined)?.startOffset : undefined)
     .filter((offset): offset is number => offset !== undefined)
   const contentStart = childStarts.length ? Math.min(...childStarts.map(byteToUtf16(source))) : end
   const tokens: MappedToken[] = []

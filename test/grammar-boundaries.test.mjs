@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Window } from 'happy-dom'
+import { installObsidianDom } from './setup-dom.mjs'
+import { parseTrustedHtml } from '../dist-test/dom-html.js'
+installObsidianDom(new Window())
 import Prism from 'prismjs'
 
 import { highlightCodeBlocks, withCarveGrammar } from '../dist-test/highlight.js'
@@ -10,7 +13,7 @@ async function highlighted(source) {
   const document = new Window().document
   const root = document.createElement('article')
   root.innerHTML = renderCarve('```carve\n' + source + '```\n')
-  highlightCodeBlocks(root, await withCarveGrammar(Prism))
+  highlightCodeBlocks(root, await withCarveGrammar(Prism), (html) => parseTrustedHtml(html, root.ownerDocument))
   return root.querySelector('pre > code.language-carve')
 }
 

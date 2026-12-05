@@ -197,15 +197,15 @@ test('math and Mermaid are protected as lossless rich visual widgets', () => {
   assert.equal(visualHtmlToSource(visual.html, '', visual.opaque).source, source)
 })
 
-test('protected constructs expose construct-aware visual editing fields', () => {
+test('protected constructs expose construct-aware visual editing fields', async () => {
   const callout = sourceToVisualDocument('::: note "Old"\nBody\n:::\n').opaque[0]
   const answers = ['warning', 'New title', 'New body']
-  assert.equal(editOpaqueWithPrompts(callout, () => answers.shift()), '::: warning "New title"\nNew body\n:::')
+  assert.equal(await editOpaqueWithPrompts(callout, () => answers.shift()), '::: warning "New title"\nNew body\n:::')
   const link = sourceToVisualDocument('[[Old|Label]]\n').opaque[0]
   const linkAnswers = ['New', 'Readable']
-  assert.equal(editOpaqueWithPrompts(link, () => linkAnswers.shift()), '[[New|Readable]]')
+  assert.equal(await editOpaqueWithPrompts(link, () => linkAnswers.shift()), '[[New|Readable]]')
   const math = sourceToVisualDocument('$`x`\n').opaque[0]
-  assert.equal(editOpaqueWithPrompts(math, () => 'x + y'), '$`x + y`')
+  assert.equal(await editOpaqueWithPrompts(math, () => 'x + y'), '$`x + y`')
 })
 
 test('a wikilink target with spaces or parentheses still renders as a link', () => {

@@ -15,5 +15,5 @@ export function codepointToUtf16(source: string): (offset: number) => number {
     index += (source.codePointAt(index) as number) > 0xffff ? 2 : 1
   }
   units.push(source.length)
-  return (offset) => units[Math.min(Math.max(offset, 0), units.length - 1)] as number
+  return (offset) => units[Math.min(Math.max(offset, 0), units.length - 1)]
 }

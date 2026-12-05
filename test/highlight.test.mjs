@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Window } from 'happy-dom'
+import { installObsidianDom } from './setup-dom.mjs'
+import { parseTrustedHtml } from '../dist-test/dom-html.js'
+installObsidianDom(new Window())
 import Prism from 'prismjs'
 
 import { highlightCodeBlocks, withCarveGrammar } from '../dist-test/highlight.js'
@@ -10,7 +13,7 @@ async function rendered(source) {
   const document = new Window().document
   const root = document.createElement('article')
   root.innerHTML = renderCarve(source)
-  highlightCodeBlocks(root, await withCarveGrammar(Prism))
+  highlightCodeBlocks(root, await withCarveGrammar(Prism), (html) => parseTrustedHtml(html, root.ownerDocument))
   return root
 }
 
@@ -58,7 +61,7 @@ test('only a whole diff class on the pre or its figure marks a diff fence', () =
   root.innerHTML = '<figure class="diffs"><pre><code class="language-js">+ a\n</code></pre></figure>'
     + '<pre class="side-diff"><code class="language-js">+ b\n</code></pre>'
     + '<div class="diff"><pre><code class="language-js">+ c\n</code></pre></div>'
-  highlightCodeBlocks(root, null)
+  highlightCodeBlocks(root, null, (html) => parseTrustedHtml(html, root.ownerDocument))
   assert.equal(root.querySelector('.has-diff'), null)
   assert.equal(root.querySelector('.line'), null)
 })
@@ -76,7 +79,7 @@ test('without a highlighter, diff fences are still presented', () => {
   const document = new Window().document
   const root = document.createElement('article')
   root.innerHTML = renderCarve('{.diff}\n```js\n+ added()\n```\n')
-  highlightCodeBlocks(root, null)
+  highlightCodeBlocks(root, null, (html) => parseTrustedHtml(html, root.ownerDocument))
   assert.equal(root.querySelector('.line.diff.add .diff-marker').textContent, '+')
 })
 
@@ -85,7 +88,7 @@ test('without a highlighter, an ordinary fence is left unchanged', () => {
   const root = document.createElement('article')
   root.innerHTML = '<pre><code class="language-js">+ ordinary();\n</code></pre>'
   const before = root.innerHTML
-  highlightCodeBlocks(root, null)
+  highlightCodeBlocks(root, null, (html) => parseTrustedHtml(html, root.ownerDocument))
   assert.equal(root.innerHTML, before)
 })
 

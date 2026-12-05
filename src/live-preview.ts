@@ -30,7 +30,7 @@ function blockStartBefore(source: string, at: number): number {
     const blank = source.lastIndexOf('\n\n', index - 1)
     if (blank === -1) return 0
     const start = blank + 2
-    if (start < source.length && !/\s/.test(source[start] as string)) {
+    if (start < source.length && !/\s/.test(source[start])) {
       const fence = openFenceBefore(source, start)
       if (fence === null) return start
       index = fence
@@ -82,7 +82,7 @@ function taskBox(source: string, node: EditorMappedNode, children: readonly Edit
   if (!content || content.start <= node.start) return null
   const marker = source.slice(node.start, content.start)
   const task = /^[-*] [ \t]*\[([ xX_>?/!-])\]( [ \t]*)$/.exec(marker)
-  if (task) return { state: task[1]!, hideEnd: content.start, content }
+  if (task) return { state: task[1], hideEnd: content.start, content }
   // A 0.2 paragraph range keeps the item's trailing blanks.
   const text = source.slice(content.start, content.end).replace(/[ \t]+$/, '')
   const pending = /^\[([ xX_>?/!-])\]$/.exec(text)
@@ -90,7 +90,7 @@ function taskBox(source: string, node: EditorMappedNode, children: readonly Edit
   if (!pending || !/^[-*] [ \t]*$/.test(marker) || children!.some((child) => child !== content && child.type !== 'list')) return null
   const textEnd = content.start + text.length
   const blank = /^[ \t]*/.exec(source.slice(textEnd))![0]
-  return { state: pending[1]!, hideEnd: textEnd + blank.length, content: null }
+  return { state: pending[1], hideEnd: textEnd + blank.length, content: null }
 }
 
 function childrenByParent(nodes: readonly EditorMappedNode[]): Map<string, EditorMappedNode[]> {
@@ -195,11 +195,11 @@ export function livePresentations(
     if (node.type === 'text') {
       const wikilink = /(!?)\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g
       for (const match of authored.matchAll(wikilink)) {
-        const start = node.start + match.index!
+        const start = node.start + match.index
         const end = start + match[0].length
         if (active({ start, end }, selections)) continue
         const embed = match[1] === '!'
-        if (embed) presentations.push({ kind: 'image', at: start, destination: match[2]!, alt: match[3] ?? match[2]! })
+        if (embed) presentations.push({ kind: 'image', at: start, destination: match[2], alt: match[3] ?? match[2] })
         else presentations.push({ kind: 'widget', at: start, label: `↗ ${match[3] ?? match[2]}`, className: 'carve-live-wikilink' })
         presentations.push({ kind: 'hide', from: start, to: end })
       }
@@ -211,7 +211,7 @@ export function livePresentations(
       const lineStart = lastAttribute ? source.indexOf('\n', lastAttribute.end) + 1 : node.start
       const marker = /^(#{1,6}|={1,6})[ \t]+/.exec(source.slice(lineStart, node.end))
       if (marker) {
-        presentations.push({ kind: 'heading', from: lineStart, to: node.end, level: marker[1]!.length })
+        presentations.push({ kind: 'heading', from: lineStart, to: node.end, level: marker[1].length })
         presentations.push({ kind: 'hide', from: lineStart, to: lineStart + marker[0].length })
       }
       continue
@@ -296,14 +296,14 @@ export function livePresentations(
     if (node.type === 'image') {
       const image = /^!\[([^\]]*)\]\(([^)]*)\)$/.exec(authored)
       if (!image) continue
-      presentations.push({ kind: 'image', at: node.start, destination: image[2]!, alt: image[1] || image[2]! })
+      presentations.push({ kind: 'image', at: node.start, destination: image[2], alt: image[1] || image[2] })
       presentations.push({ kind: 'hide', from: node.start, to: node.end })
       continue
     }
     if (node.type === 'footnote_ref') {
       const reference = /^\[\^([^\]]+)\]$/.exec(authored)
       if (!reference) continue
-      presentations.push({ kind: 'widget', at: node.start, label: reference[1]!, className: 'carve-live-footnote-ref' })
+      presentations.push({ kind: 'widget', at: node.start, label: reference[1], className: 'carve-live-footnote-ref' })
       presentations.push({ kind: 'hide', from: node.start, to: node.end })
       continue
     }
@@ -349,8 +349,8 @@ export function livePresentations(
     if (node.type === 'math') {
       const math = /^(\$+`)([\s\S]*)(`)$/.exec(authored)
       if (!math) continue
-      const contentStart = node.start + math[1]!.length
-      const contentEnd = node.end - math[3]!.length
+      const contentStart = node.start + math[1].length
+      const contentEnd = node.end - math[3].length
       presentations.push({ kind: 'hide', from: node.start, to: contentStart })
       presentations.push({ kind: 'mark', from: contentStart, to: contentEnd, className: 'carve-live-math' })
       presentations.push({ kind: 'hide', from: contentEnd, to: node.end })
@@ -391,8 +391,8 @@ export function livePresentations(
       const raw = /^`([\s\S]*)`\{=([^}]+)\}$/.exec(authored)
       if (!raw) continue
       const contentStart = node.start + 1
-      const contentEnd = contentStart + raw[1]!.length
-      presentations.push({ kind: 'widget', at: node.start, label: raw[2]!, className: 'carve-live-raw-format' })
+      const contentEnd = contentStart + raw[1].length
+      presentations.push({ kind: 'widget', at: node.start, label: raw[2], className: 'carve-live-raw-format' })
       presentations.push({ kind: 'hide', from: node.start, to: contentStart })
       presentations.push({ kind: 'mark', from: contentStart, to: contentEnd, className: 'carve-live-raw' })
       presentations.push({ kind: 'hide', from: contentEnd, to: node.end })
@@ -413,7 +413,7 @@ export function livePresentations(
 
 class MarkerWidget extends WidgetType {
   constructor(private label: string, private className: string, private destination?: string, private resolved = true) { super() }
-  toDOM(): HTMLElement { const span = document.createElement('span'); span.className = this.className; span.textContent = this.label; if (this.destination !== undefined) { span.dataset.carveTarget = this.destination; span.classList.add('internal-link'); span.classList.toggle('is-unresolved', !this.resolved) } return span }
+  toDOM(): HTMLElement { const span = createSpan(); span.className = this.className; span.textContent = this.label; if (this.destination !== undefined) { span.dataset.carveTarget = this.destination; span.classList.add('internal-link'); span.classList.toggle('is-unresolved', !this.resolved) } return span }
   eq(other: MarkerWidget): boolean { return this.label === other.label && this.className === other.className && this.destination === other.destination && this.resolved === other.resolved }
 }
 
@@ -422,13 +422,13 @@ export function taskToggle(source: string, at: number): { from: number; to: numb
   const marker = /^[-*] [ \t]*\[([ xX_>?/!-])\]/.exec(source.slice(at, at + 64))
   if (!marker) return null
   const from = at + marker[0].length - 2
-  return { from, to: from + 1, insert: /[xX]/.test(marker[1]!) ? ' ' : 'x' }
+  return { from, to: from + 1, insert: /[xX]/.test(marker[1]) ? ' ' : 'x' }
 }
 
 class TaskWidget extends WidgetType {
   constructor(private state: string) { super() }
   toDOM(view: EditorView): HTMLElement {
-    const box = document.createElement('input')
+    const box = createEl('input')
     box.type = 'checkbox'
     box.className = 'task-list-item-checkbox carve-live-task-checkbox'
     box.checked = /[xX]/.test(this.state)
@@ -529,7 +529,7 @@ function emptyTaskEdit(source: string, lineStart: number, lineEnd: number, itemE
       offset += line.length + 1
     }
   }
-  const result = { changes, head: lineStart + changes[0]!.insert.length }
+  const result = { changes, head: lineStart + changes[0].insert.length }
   let next = source
   for (const change of [...changes].reverse()) next = next.slice(0, change.from) + change.insert + next.slice(change.to)
   // Only the task's ancestors may span the emptied line; any other item there adopted its children.
@@ -561,7 +561,7 @@ function markerList(set: DecorationSet): Array<{ from: number; to: number }> {
 const taskCaretFilter = EditorState.transactionFilter.of((tr): Transaction | readonly (Transaction | TransactionSpec)[] => {
   const effect = tr.effects.find((candidate) => candidate.is(setTaskMarkers))
   if (!tr.selection && !tr.docChanged && !effect) return tr
-  const set = (effect?.value as DecorationSet | undefined) ?? tr.startState.field(taskMarkerField, false)?.map(tr.changes)
+  const set = (effect?.value) ?? tr.startState.field(taskMarkerField, false)?.map(tr.changes)
   if (!set || set.size === 0) return tr
   const markers = markerList(set)
   const source = tr.newDoc.toString()
@@ -599,8 +599,8 @@ const backspaceTask: Command = (view) => {
 class ImageWidget extends WidgetType {
   constructor(private source: string | null, private alt: string, private destination?: string, private resolved = true) { super() }
   toDOM(): HTMLElement {
-    if (!this.source) { const badge = document.createElement('span'); badge.className = 'carve-live-image'; badge.textContent = `🖼 ${this.alt}`; if (this.destination) { badge.dataset.carveTarget = this.destination; badge.classList.add('internal-link'); badge.classList.toggle('is-unresolved', !this.resolved) } return badge }
-    const image = document.createElement('img'); image.className = 'carve-live-image-preview'; image.src = this.source; image.alt = this.alt; image.loading = 'lazy'; return image
+    if (!this.source) { const badge = createSpan(); badge.className = 'carve-live-image'; badge.textContent = `🖼 ${this.alt}`; if (this.destination) { badge.dataset.carveTarget = this.destination; badge.classList.add('internal-link'); badge.classList.toggle('is-unresolved', !this.resolved) } return badge }
+    const image = createEl('img'); image.className = 'carve-live-image-preview'; image.src = this.source; image.alt = this.alt; image.loading = 'lazy'; return image
   }
   eq(other: ImageWidget): boolean { return this.source === other.source && this.alt === other.alt && this.destination === other.destination && this.resolved === other.resolved }
 }
@@ -639,7 +639,7 @@ class LivePreviewState {
   decorations: DecorationSet = Decoration.none
   private parsed: ParsedWindow | null = null
   private source: string
-  private timer: ReturnType<typeof setTimeout> | null = null
+  private timer: number | null = null
   constructor(view: EditorView, private resolveImage?: ImageResolver, private resolveWiki?: WikiResolver) {
     this.source = view.state.doc.toString()
     this.schedule(view)
@@ -669,7 +669,7 @@ class LivePreviewState {
     if (update.selectionSet || update.viewportChanged) this.decorations = this.present(update.view)
   }
 
-  destroy(): void { if (this.timer !== null) clearTimeout(this.timer) }
+  destroy(): void { if (this.timer !== null) window.clearTimeout(this.timer) }
 
   private present(view: EditorView): DecorationSet {
     const parsed = this.parsed!
@@ -677,7 +677,7 @@ class LivePreviewState {
   }
 
   private schedule(view: EditorView): void {
-    if (this.timer !== null) clearTimeout(this.timer)
+    if (this.timer !== null) window.clearTimeout(this.timer)
     const delay = livePreviewDelay(this.source.length)
     if (delay === null) {
       this.parsed = null
@@ -685,7 +685,7 @@ class LivePreviewState {
       return
     }
     const expected = this.source
-    this.timer = setTimeout(() => {
+    this.timer = window.setTimeout(() => {
       this.timer = null
       if (view.state.doc.toString() !== expected) return
       const { from, to } = livePreviewWindow(expected, view.viewport.from, view.viewport.to)
