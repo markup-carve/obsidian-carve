@@ -64,6 +64,39 @@ test('fenced blocks keep their line breaks when Live Preview hides markers', asy
   }
 })
 
+test('a line break typed inside a hidden marker does not break the editor', async () => {
+  const window = new Window()
+  const saved = {}
+  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement']) {
+    saved[name] = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { value: name === 'window' ? window : window[name], configurable: true, writable: true })
+  }
+  const errors = []
+  const consoleError = console.error
+  console.error = (...args) => { errors.push(args.map(String).join(' ')) }
+  try {
+    const { EditorView } = await import('@codemirror/view')
+    const { EditorState } = await import('@codemirror/state')
+    const parent = window.document.createElement('div')
+    window.document.body.appendChild(parent)
+    const doc = 'end\n\n=== Heading\n'
+    const view = new EditorView({ parent, state: EditorState.create({ doc, selection: { anchor: 0 }, extensions: [createCarveLivePreview()] }) })
+    await new Promise((resolve) => setTimeout(resolve, LIVE_PREVIEW_IDLE_MS + 40))
+    // `=== ` is hidden while the caret is elsewhere; a break lands inside it.
+    view.dispatch({ changes: { from: doc.indexOf('===') + 1, insert: '\n' } })
+    view.dispatch({ changes: { from: 0, insert: 'typed ' } })
+    assert.deepEqual(errors, [])
+    assert.match(view.state.doc.toString(), /^typed end/)
+    view.destroy()
+  } finally {
+    console.error = consoleError
+    for (const name of Object.keys(saved)) {
+      if (saved[name]) Object.defineProperty(globalThis, name, saved[name])
+      else delete globalThis[name]
+    }
+  }
+})
+
 test('inline markers hide and semantic styling remains', () => {
   assert.deepEqual(livePresentations('A *strong* choice', [{ from: 17, to: 17 }]), [
     { kind: 'hide', from: 2, to: 3 },
