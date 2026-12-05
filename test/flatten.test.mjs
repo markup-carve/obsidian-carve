@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { render as carveToHtml, render as renderHtml } from '@markup-carve/carve'
+import { render as carveToHtml, render as renderHtml, tabsExtensions } from '@markup-carve/carve'
 
 // The 0.2 parse returns the resolved tree; there is no separate resolve step.
 const resolve = (document) => document
 import { expandForPreview, renderCarveWithIncludes } from '../dist-test/includes.js'
 import { renderCarve as renderCarveSource } from '../dist-test/render.js'
-import { MAX_EXPORT_CANDIDATES, flattenDocument, flattenSummary, flattenedPath } from '../dist-test/flatten.js'
+import { MAX_EXPORT_CANDIDATES, flattenDocument, flattenSummary, flattenedPath, rebaseChildWikilinks } from '../dist-test/flatten.js'
 
 /** A vault of `path -> source`, read through a gateway, as the plugin does. */
 function vault(files) {
@@ -67,6 +67,17 @@ test('flattening writes canonical wiki syntax', async () => {
   assert.doesNotMatch(result.text, /carve-wikilink/, 'the reading view rewrite must not reach a document the author keeps')
   assert.equal(result.rebased, 0, 'a child in the parent\'s own folder spells its targets the same way the parent does')
   assert.deepEqual(result.ambiguous, [], 'and it is not a limit worth reporting either')
+})
+
+test('flattening keeps caller parse extensions available to the writer', async () => {
+  const source = ':::: tabs\n::: tab "One"\nA\n:::\n::::\n'
+  const result = await flattenDocument(source, { sourcePath: 'root.crv', gateway: vault({}), renderOptions: { rawHtml: false, extensions: tabsExtensions } })
+  assert.equal(carveToHtml(result.text, { rawHtml: false, extensions: tabsExtensions }), carveToHtml(source, { rawHtml: false, extensions: tabsExtensions }))
+})
+
+test('a malformed wiki extension target is left alone while flattening', () => {
+  const node = { type: 'inline_extension', name: 'carve.wiki', props: { target: 7 }, source: { body: '7' }, pos: { file: 'book/sub/child.crv' } }
+  assert.deepEqual(rebaseChildWikilinks(node, 'book/root.crv', () => true), { rebased: 0, ambiguous: [] })
 })
 
 test("a child's wikilink is respelled from the vault root, keeping its label", async () => {

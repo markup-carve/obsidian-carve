@@ -52,8 +52,7 @@ function escaped(source: string, at: number): boolean {
 }
 
 /** The compatibility reader keeps the old note path small and extension-free. */
-function legacyMatches(source: string): LegacyMatch[] {
-  const tree = parse(source, { positions: true })
+function legacyMatches(source: string, tree: DocumentNode = parse(source, { positions: true })): LegacyMatch[] {
   const toUtf16 = byteToUtf16(source)
   const text: Span[] = []
   const verbatim: Span[] = []
@@ -77,6 +76,11 @@ function legacyMatches(source: string): LegacyMatch[] {
   return matches
 }
 
+function asWikiMatch(match: LegacyMatch): WikiMatch {
+  const targetStart = match.start + (match.embed ? 3 : 2)
+  return { ...match, targetStart, targetEnd: targetStart + match.target.length, legacy: true }
+}
+
 /** Use the positioned extension node for decoded targets, including escaped `]`. */
 function canonicalWikiMatch(source: string, node: MappedNode): WikiMatch | null {
   if (node.type !== 'inline_extension') return null
@@ -91,7 +95,7 @@ function canonicalWikiMatch(source: string, node: MappedNode): WikiMatch | null 
     if (char === '\\' && (source[targetEnd + 1] === '[' || source[targetEnd + 1] === ']')) { targetEnd += 2; continue }
     if (char === '[') depth++
     else if (char === ']') { depth--; if (depth === 0) break }
-    else if (depth === 1 && (char === '#' || char === '|')) break
+    else if (char === '#' || char === '|') break
     targetEnd++
   }
   const fullTarget = record.props.target
@@ -117,29 +121,9 @@ function canonicalWikiMatch(source: string, node: MappedNode): WikiMatch | null 
 export function wikilinkMatches(source: string, document?: DocumentNode): WikiMatch[] {
   if (!source.includes('[[') && !source.includes(':wiki[')) return []
   const canonical = source.includes(':wiki[')
-  if (!canonical && !document) return legacyMatches(source).map((match) => ({ ...match, targetStart: match.start + (match.embed ? 3 : 2), targetEnd: match.start + (match.embed ? 3 : 2) + match.target.length, legacy: true }))
+  if (!canonical && !document) return legacyMatches(source).map(asWikiMatch)
   const tree = document ?? parse(source, canonical ? { positions: true, extensions: WIKI_EXTENSIONS } : { positions: true })
-  const toUtf16 = byteToUtf16(source)
-  const text: Span[] = []
-  const verbatim: Span[] = []
-  collectSpans(tree.children, toUtf16, text, verbatim)
-  text.sort((a, b) => a.from - b.from)
-  verbatim.sort((a, b) => a.from - b.from)
-  const matches: WikiMatch[] = []
-  let t = 0
-  let v = 0
-  for (const match of source.matchAll(LEGACY_WIKI)) {
-    const start = match.index
-    const end = start + match[0].length
-    while (t < text.length && text[t].to <= start) t++
-    while (v < verbatim.length && verbatim[v].to <= start) v++
-    const inText = t < text.length && text[t].from <= start
-    let touchesVerbatim = false
-    for (let index = v; index < verbatim.length && (verbatim[index]).from < end; index++) if ((verbatim[index]).to > start) { touchesVerbatim = true; break }
-    if (!inText || touchesVerbatim || escaped(source, start)) continue
-    const targetStart = start + (match[1] === '!' ? 3 : 2)
-    matches.push({ start, end, targetStart, targetEnd: targetStart + match[2].length, legacy: true, embed: match[1] === '!', target: match[2], fragment: match[3] ?? '', alias: match[4] ?? '' })
-  }
+  const matches = legacyMatches(source, tree).map(asWikiMatch)
   if (canonical) for (const node of mappedNodes(source, tree)) {
     const match = canonicalWikiMatch(source, node)
     if (match) matches.push(match)

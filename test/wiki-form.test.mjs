@@ -13,6 +13,14 @@ import { flattenDocument } from '../dist-test/flatten.js'
 import { renderCarveWithIncludes } from '../dist-test/includes.js'
 import { sourceToVisualDocument } from '../dist-test/wysiwyg.js'
 
+test('a canonical nested target leaves its alias outside the rename span', () => {
+  const source = ':wiki[[foo|bar]]'
+  const [match] = wikilinkMatches(source)
+  assert.equal(match.target, '[foo')
+  assert.equal(source.slice(match.targetStart, match.targetEnd), '[foo')
+  assert.equal(source.slice(match.targetEnd), '|bar]]')
+})
+
 test('a plugin-written note renders the same links in the Reading view and standard carve-js wiki extension', () => {
   const completed = wikiInsertion('See [[Gui', 6, 9, 'Guide')
   const note = `See ${completed.insert} and :wiki[Guide#Start|the guide].\n`

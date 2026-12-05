@@ -34,7 +34,7 @@ function canonicalFieldEnd(source: string, open: number, from: number, heading: 
   for (let at = open + 6; at < source.length; at++) {
     const char = source[at]
     if (char === '\\' && (source[at + 1] === '[' || source[at + 1] === ']')) { at++; continue }
-    if (at >= from && depth === 1 && (char === ']' || char === '|' || !heading && char === '#')) return at
+    if (at >= from && (char === '|' || !heading && char === '#' || depth === 1 && char === ']')) return at
     if (char === '[') depth++
     else if (char === ']') { depth--; if (depth === 0) return at }
     if (char === '\n') return at

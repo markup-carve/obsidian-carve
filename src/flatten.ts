@@ -106,7 +106,7 @@ export function rebaseChildWikilinks(
       })
     }
   }
-  if (record.type === 'inline_extension' && record.name === 'carve.wiki' && record.props?.target && record.source?.body && file !== undefined) {
+  if (record.type === 'inline_extension' && record.name === 'carve.wiki' && typeof record.props?.target === 'string' && record.source?.body && file !== undefined) {
     const base = directoryOf(file)
     const target = record.props.target
     const path = target.split('#', 1)[0]
@@ -148,8 +148,9 @@ export async function flattenDocument(source: string, options: PreviewExpansionO
   const needsExtensions = source.includes('{{') || options.renderOptions?.extensions !== undefined
   const expansion = await expandForPreview(source, { ...options, rewriteWiki: false, ...(needsExtensions ? {} : { renderOptions: { ...options.renderOptions, extensions: [] } }) })
   const wikilinks = rebaseChildWikilinks(expansion.doc, options.sourcePath, (path) => options.gateway.mtime(path) !== null)
+  const writerExtensions = needsExtensions ? [...new Map([...WIKI_EXTENSIONS, ...(options.renderOptions?.extensions ?? [])].map((extension) => [extension.name, extension] as const)).values()] : []
   return {
-    text: convertLegacyWiki(write(spliceIncludes(expansion.doc), { extensions: needsExtensions ? WIKI_EXTENSIONS : [] })).text,
+    text: convertLegacyWiki(write(spliceIncludes(expansion.doc), { extensions: writerExtensions })).text,
     diagnostics: expansion.diagnostics,
     suppressed: expansion.suppressed,
     renamed: expansion.diagnostics.filter((diagnostic) => RENAME_RULES.includes(diagnostic.rule)).length,
