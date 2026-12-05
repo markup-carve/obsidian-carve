@@ -47,7 +47,7 @@ Carve lists vault files to resolve links, complete wikilinks, find backlinks, up
 
 ## Editing modes
 
-The plugin registers `.crv` as its own view and provides four modes:
+The plugin registers `.crv` as its own view and provides four modes: A note opens in Source mode, ready to type in like a Markdown note; Settings, Carve, **Default view** picks another mode, and a tab that was open before keeps its own.
 
 - **Reading** renders the document with `@markup-carve/carve` and highlights
   code blocks, `carve` fences included, with Obsidian's Prism.

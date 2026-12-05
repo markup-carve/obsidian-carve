@@ -52,6 +52,8 @@ export const CARVE_REVIEW_TYPE = 'carve-review'
 export type CarveViewMode = 'preview' | 'source' | 'split' | 'visual'
 
 export interface CarveSettings {
+  /** The mode a Carve note opens in, unless its tab restores another one. */
+  defaultMode: CarveViewMode
   updateLinksOnRename: boolean
   reviewAuthorName: string
   includes: {
@@ -60,7 +62,11 @@ export interface CarveSettings {
   }
 }
 
-export const DEFAULT_SETTINGS: CarveSettings = { updateLinksOnRename: true, reviewAuthorName: '', includes: { enabled: true } }
+const VIEW_MODE_LABELS: Record<CarveViewMode, string> = { source: 'Source (editing)', preview: 'Reading', split: 'Live split', visual: 'Visual (experimental)' }
+
+function isViewMode(value: unknown): value is CarveViewMode { return value === 'preview' || value === 'source' || value === 'split' || value === 'visual' }
+
+export const DEFAULT_SETTINGS: CarveSettings = { defaultMode: 'source', updateLinksOnRename: true, reviewAuthorName: '', includes: { enabled: true } }
 
 interface CarveSearchEntry { path: string; searchable: string }
 class CarveSearchModal extends FuzzySuggestModal<CarveSearchEntry> {
@@ -112,7 +118,7 @@ export class CarveView extends TextFileView implements HoverParent {
   /** Where the reader last clicked in the reading view, for the include gesture. */
   private lastPreviewTarget: Element | null = null
 
-  constructor(leaf: WorkspaceLeaf, private plugin: CarvePlugin) { super(leaf); this.navigation = true }
+  constructor(leaf: WorkspaceLeaf, private plugin: CarvePlugin) { super(leaf); this.navigation = true; this.mode = plugin.settings.defaultMode }
   getViewType(): string { return CARVE_VIEW_TYPE }
   getDisplayText(): string { return this.file?.basename ?? 'Carve' }
   getIcon(): string { return 'file-text' }
@@ -167,7 +173,7 @@ export class CarveView extends TextFileView implements HoverParent {
   getState(): Record<string, unknown> { return { ...super.getState(), mode: this.mode } }
   async setState(state: unknown, result: import('obsidian').ViewStateResult): Promise<void> {
     const mode = (state as { mode?: unknown } | null)?.mode
-    if (mode === 'preview' || mode === 'source' || mode === 'split' || mode === 'visual') this.mode = mode
+    if (isViewMode(mode)) this.mode = mode
     await super.setState(state, result)
   }
   focusSource(): void { this.editor?.focus() }
@@ -1119,16 +1125,19 @@ class CarveSettingTab extends PluginSettingTab {
   constructor(app: App, private plugin: CarvePlugin) { super(app, plugin) }
   getSettingDefinitions(): SettingDefinitionItem[] {
     return [
+      { name: 'Default view', desc: 'The view a Carve note opens in. A tab that was open before keeps its own view.', control: { type: 'dropdown', key: 'defaultMode', options: VIEW_MODE_LABELS } },
       { name: 'Update Carve links when a file is renamed', control: { type: 'toggle', key: 'updateLinksOnRename' } },
       { name: 'Expand includes in the reading view', desc: 'Replace {{ path }} directives with the file they name, resolved inside this vault. Turn it off to show the directive as written.', control: { type: 'toggle', key: 'includes.enabled' } },
     ]
   }
   getControlValue(key: string): unknown {
+    if (key === 'defaultMode') return this.plugin.settings.defaultMode
     if (key === 'updateLinksOnRename') return this.plugin.settings.updateLinksOnRename
     if (key === 'includes.enabled') return this.plugin.settings.includes.enabled
     return undefined
   }
   async setControlValue(key: string, value: unknown): Promise<void> {
+    if (key === 'defaultMode') { if (isViewMode(value)) { this.plugin.settings.defaultMode = value; await this.plugin.saveSettings() } return }
     if (typeof value !== 'boolean') return
     if (key === 'updateLinksOnRename') this.plugin.settings.updateLinksOnRename = value
     else if (key === 'includes.enabled') this.plugin.settings.includes.enabled = value
@@ -1137,6 +1146,14 @@ class CarveSettingTab extends PluginSettingTab {
   }
   display(): void {
     this.containerEl.empty()
+    new Setting(this.containerEl)
+      .setName('Default view')
+      .setDesc('The view a Carve note opens in. A tab that was open before keeps its own view.')
+      .addDropdown((dropdown) => dropdown.addOptions(VIEW_MODE_LABELS).setValue(this.plugin.settings.defaultMode).onChange(async (value) => {
+        if (!isViewMode(value)) return
+        this.plugin.settings.defaultMode = value
+        await this.plugin.saveSettings()
+      }))
     new Setting(this.containerEl)
       .setName('Update Carve links when a file is renamed')
       .addToggle((toggle) => toggle.setValue(this.plugin.settings.updateLinksOnRename).onChange(async (value) => {
@@ -1158,7 +1175,7 @@ export default class CarvePlugin extends Plugin {
   // Renames are handled one at a time: a scan sees the links the previous one wrote.
   private renameQueue: Promise<void> = Promise.resolve()
   index = new CarveIndex(this.app)
-  settings: CarveSettings = { updateLinksOnRename: DEFAULT_SETTINGS.updateLinksOnRename, reviewAuthorName: '', includes: { ...DEFAULT_SETTINGS.includes } }
+  settings: CarveSettings = { defaultMode: DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: DEFAULT_SETTINGS.updateLinksOnRename, reviewAuthorName: '', includes: { ...DEFAULT_SETTINGS.includes } }
   includeCache = new IncludeCache()
   private prismLoad: Promise<Prism | null> | null = null
   private statusItem: HTMLElement | null = null
@@ -1261,7 +1278,7 @@ export default class CarvePlugin extends Plugin {
 
   async loadSettings(): Promise<void> {
     const stored = (await this.loadData()) as Partial<CarveSettings> | null
-    this.settings = { updateLinksOnRename: stored?.updateLinksOnRename ?? DEFAULT_SETTINGS.updateLinksOnRename, reviewAuthorName: stored?.reviewAuthorName ?? '', includes: { ...DEFAULT_SETTINGS.includes, ...(stored?.includes ?? {}) } }
+    this.settings = { defaultMode: isViewMode(stored?.defaultMode) ? stored.defaultMode : DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: stored?.updateLinksOnRename ?? DEFAULT_SETTINGS.updateLinksOnRename, reviewAuthorName: stored?.reviewAuthorName ?? '', includes: { ...DEFAULT_SETTINGS.includes, ...(stored?.includes ?? {}) } }
   }
 
   private reviewTimer: number | null = null
