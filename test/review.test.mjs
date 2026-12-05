@@ -145,3 +145,22 @@ test('a suggestion Carve would not read as a mark is refused', () => {
   assert.ok(suggest('delete', source, 5, 10) instanceof Error)
   assert.ok(!(suggest('delete', source, 0, 3) instanceof Error))
 })
+
+test('an author with a pipe is quoted so its block attaches', () => {
+  const edit = replyEdit(collectReviewItems('{+a+}')[0], 'ok', 'A|B', new Date('2026-11-20T10:01:30Z'))
+  assert.equal(edit.insert, '{#ok#}{author="A|B" datetime=2026-11-20T10:01Z}')
+  assert.equal(collectReviewItems(apply('{+a+}', [edit]))[0].replies[0].author, 'A|B')
+})
+
+test('a reply that would parse as attributes is refused', () => {
+  const item = collectReviewItems('{+public release+}')[0]
+  assert.ok(replyEdit(item, 'see k=v') instanceof Error)
+  assert.ok(!(replyEdit(item, 'see the plan') instanceof Error))
+})
+
+test('a multi-line reply is written on one line', () => {
+  const source = '{+a+}'
+  const edit = replyEdit(collectReviewItems(source)[0], 'first\n```\nsecond')
+  assert.equal(edit.insert, '{#first ``` second#}')
+  assert.equal(collectReviewItems(apply(source, [edit]))[0].replies[0].text, 'first ``` second')
+})
