@@ -37,7 +37,7 @@ export function convertLegacyWiki(source: string, resolveHeadingId?: HeadingIdRe
   for (const match of wikilinkMatches(source)) {
     if (!match.legacy) continue
     if (!match.embed) { if (match.alias) labeled++; else simple++ }
-    const body = `${escapeWikiTarget(match.target)}${match.fragment}${match.alias ? `|${escapeWikiTarget(match.alias)}` : ''}`
+    const body = `${escapeWikiTarget(match.target)}${escapeWikiTarget(match.fragment)}${match.alias ? `|${escapeWikiTarget(match.alias)}` : ''}`
     let insert = `:wiki[${body}]${match.embed ? '{embed}' : ''}`
     if (match.embed) {
       const lineStart = source.lastIndexOf('\n', match.start - 1) + 1
@@ -70,7 +70,8 @@ export function wikiDropSource(text: string, standalone = false, resolveHeadingI
     }
     return `:wiki[${escapeWikiTarget(legacy[2])}]${legacy[1] ? '{embed}' : ''}`
   }
-  if (/^[^\n]+\.crv$/i.test(value)) return `:wiki[${escapeWikiTarget(value.replace(/\.crv$/i, ''))}]`
+  // `Guide.v1` would read as a file with extension `.v1`, so such a name keeps `.crv`.
+  if (/^[^\n]+\.crv$/i.test(value)) { const bare = value.replace(/\.crv$/i, ''); return `:wiki[${escapeWikiTarget(/\.[a-z0-9]+$/i.test(bare) ? value : bare)}]` }
   return null
 }
 

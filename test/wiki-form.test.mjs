@@ -134,3 +134,9 @@ test('canonical links in includes resolve relative to their own file and flatten
   assert.match(flat.text, /:wiki\[book\/sub\/Foo\\\]Bar\|Foo\\\]Bar\]/)
   assert.match(renderCarve(flat.text), />Sibling<\/a>/)
 })
+
+test('conversion escapes heading fragments and drops keep .crv after a dotted name', () => {
+  assert.equal(convertLegacyWiki('[[Page#A[B]]\n').text.includes(':wiki[Page#A\\[B'), true)
+  assert.equal(wikiDropSource('notes/Guide.v1.crv'), ':wiki[notes/Guide.v1.crv]')
+  assert.equal(wikiDropSource('notes/Guide.crv'), ':wiki[notes/Guide]')
+})
