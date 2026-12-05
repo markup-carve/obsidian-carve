@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Window } from 'happy-dom'
+import { installObsidianDom } from './setup-dom.mjs'
 import { render as carveToHtml } from '@markup-carve/carve'
 import { LIVE_PREVIEW_IDLE_MS, LIVE_PREVIEW_MAX_SOURCE_LENGTH, LIVE_PREVIEW_WINDOW_MARGIN, LIVE_PREVIEW_WINDOW_THRESHOLD, createCarveLivePreview, livePresentations, livePreviewWindow, nodesInRanges, livePreviewDelay, liveTaskMarkers, taskBackspaceEdit, taskCaretTarget, taskToggle, refreshWikiLinks } from '../dist-test/live-preview.js'
 
@@ -41,10 +42,11 @@ test('a continued table cell hides the wrap and pipe markers on each source line
 test('fenced blocks keep their line breaks when Live Preview hides markers', async () => {
   const window = new Window()
   const saved = {}
-  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement']) {
+  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement', 'createEl', 'createDiv', 'createSpan', 'activeDocument', 'activeWindow']) {
     saved[name] = Object.getOwnPropertyDescriptor(globalThis, name)
     Object.defineProperty(globalThis, name, { value: name === 'window' ? window : window[name], configurable: true, writable: true })
   }
+  installObsidianDom(window)
   try {
     const { EditorView } = await import('@codemirror/view')
     const { EditorState } = await import('@codemirror/state')
@@ -67,13 +69,14 @@ test('fenced blocks keep their line breaks when Live Preview hides markers', asy
 test('a line break typed inside a hidden marker does not break the editor', async () => {
   const window = new Window()
   const saved = {}
-  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement']) {
+  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement', 'createEl', 'createDiv', 'createSpan', 'activeDocument', 'activeWindow']) {
     saved[name] = Object.getOwnPropertyDescriptor(globalThis, name)
     Object.defineProperty(globalThis, name, { value: name === 'window' ? window : window[name], configurable: true, writable: true })
   }
   const errors = []
   const consoleError = console.error
   console.error = (...args) => { errors.push(args.map(String).join(' ')) }
+  installObsidianDom(window)
   try {
     const { EditorView } = await import('@codemirror/view')
     const { EditorState } = await import('@codemirror/state')
@@ -212,10 +215,11 @@ test('taskToggle checks an open or extended task and unchecks a done one', () =>
 test('the source-view task widget is a checkbox that toggles the marker on click', async () => {
   const window = new Window()
   const saved = {}
-  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement']) {
+  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement', 'createEl', 'createDiv', 'createSpan', 'activeDocument', 'activeWindow']) {
     saved[name] = Object.getOwnPropertyDescriptor(globalThis, name)
     Object.defineProperty(globalThis, name, { value: name === 'window' ? window : window[name], configurable: true, writable: true })
   }
+  installObsidianDom(window)
   try {
     const { EditorView } = await import('@codemirror/view')
     const { EditorState } = await import('@codemirror/state')
@@ -257,10 +261,11 @@ test('the source-view task widget is a checkbox that toggles the marker on click
 test('after Enter on a task the new line shows a clickable checkbox, also under the caret', async () => {
   const window = new Window()
   const saved = {}
-  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement']) {
+  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement', 'createEl', 'createDiv', 'createSpan', 'activeDocument', 'activeWindow']) {
     saved[name] = Object.getOwnPropertyDescriptor(globalThis, name)
     Object.defineProperty(globalThis, name, { value: name === 'window' ? window : window[name], configurable: true, writable: true })
   }
+  installObsidianDom(window)
   try {
     const { EditorView } = await import('@codemirror/view')
     const { EditorState } = await import('@codemirror/state')
@@ -409,10 +414,11 @@ test('Obsidian wikilinks and embeds become source-backed widgets', () => {
 test('a Source Live Preview wikilink updates its unresolved class when a file appears', async () => {
   const window = new Window()
   const saved = {}
-  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement']) {
+  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement', 'createEl', 'createDiv', 'createSpan', 'activeDocument', 'activeWindow']) {
     saved[name] = Object.getOwnPropertyDescriptor(globalThis, name)
     Object.defineProperty(globalThis, name, { value: name === 'window' ? window : window[name], configurable: true, writable: true })
   }
+  installObsidianDom(window)
   try {
     const { EditorView } = await import('@codemirror/view')
     const { EditorState } = await import('@codemirror/state')
@@ -520,10 +526,11 @@ test('a caret on or left of a task box goes after it', () => {
 async function withEditor(doc, run) {
   const window = new Window()
   const saved = {}
-  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement']) {
+  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement', 'createEl', 'createDiv', 'createSpan', 'activeDocument', 'activeWindow']) {
     saved[name] = Object.getOwnPropertyDescriptor(globalThis, name)
     Object.defineProperty(globalThis, name, { value: name === 'window' ? window : window[name], configurable: true, writable: true })
   }
+  installObsidianDom(window)
   try {
     const { EditorView, runScopeHandlers } = await import('@codemirror/view')
     const { EditorState } = await import('@codemirror/state')
@@ -636,10 +643,11 @@ test('only the visible nodes are presented', () => {
 test('a long note still gets Live Preview decorations from its windowed parse', async () => {
   const window = new Window()
   const saved = {}
-  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement']) {
+  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement', 'createEl', 'createDiv', 'createSpan', 'activeDocument', 'activeWindow']) {
     saved[name] = Object.getOwnPropertyDescriptor(globalThis, name)
     Object.defineProperty(globalThis, name, { value: name === 'window' ? window : window[name], configurable: true, writable: true })
   }
+  installObsidianDom(window)
   try {
     const { EditorView } = await import('@codemirror/view')
     const { EditorState } = await import('@codemirror/state')

@@ -67,13 +67,13 @@ export function wikilinkMatches(source: string, document?: DocumentNode): WikiMa
   for (const match of source.matchAll(WIKILINK)) {
     const start = match.index
     const end = start + match[0].length
-    while (t < text.length && (text[t] as Span).to <= start) t++
-    while (v < verbatim.length && (verbatim[v] as Span).to <= start) v++
-    const inText = t < text.length && (text[t] as Span).from <= start
+    while (t < text.length && (text[t]).to <= start) t++
+    while (v < verbatim.length && (verbatim[v]).to <= start) v++
+    const inText = t < text.length && (text[t]).from <= start
     let touchesVerbatim = false
-    for (let index = v; index < verbatim.length && (verbatim[index] as Span).from < end; index++) if ((verbatim[index] as Span).to > start) { touchesVerbatim = true; break }
+    for (let index = v; index < verbatim.length && (verbatim[index]).from < end; index++) if ((verbatim[index]).to > start) { touchesVerbatim = true; break }
     if (!inText || touchesVerbatim || escaped(source, start)) continue
-    matches.push({ start, end, embed: match[1] === '!', target: match[2] as string, fragment: match[3] ?? '', alias: match[4] ?? '' })
+    matches.push({ start, end, embed: match[1] === '!', target: match[2], fragment: match[3] ?? '', alias: match[4] ?? '' })
   }
   return matches
 }

@@ -41,6 +41,10 @@ plugin folder over (Obsidian Sync with community plugins included in its
 settings, or a sync tool that copies `.obsidian`). If Carve does not show up
 on the phone, turn on community plugins there and switch it on.
 
+## Permissions
+
+Carve lists vault files to resolve links, complete wikilinks, find backlinks, update links after a rename, and build its Carve index. It uses the clipboard to copy and paste Carve with its own MIME type, copy a document as one file, copy table cells, and use copy buttons. Nothing leaves your device.
+
 ## Editing modes
 
 The plugin registers `.crv` as its own view and provides four modes:
@@ -72,7 +76,7 @@ toolbar, keyboard, table, paste, undo, and protected-node behavior.
 
 ## Vault integration
 
-Run **Carve: Create new Carve note** to create an empty `.crv` note in Obsidian's new-note folder. A folder's context menu also has **New Carve note**.
+Run **Carve: Create new note** to create an empty `.crv` note in Obsidian's new-note folder. A folder's context menu also has **New Carve note**.
 
 - Wikilinks navigate between Carve notes, and embeds render with a depth limit.
 - Renaming a file updates links to it in Carve notes. Turn this off under **Update Carve links when a file is renamed**.

@@ -1,3 +1,4 @@
+import { parseTrustedHtml } from './dom-html.js'
 export interface VisualSelectionPoint { path: number[]; offset: number }
 export interface VisualSnapshot { html: string; anchor?: VisualSelectionPoint; focus?: VisualSelectionPoint }
 
@@ -7,7 +8,7 @@ function point(root: HTMLElement, node: Node | null, offset: number): VisualSele
   while (current && current !== root) {
     const parent: Node | null = current.parentNode
     if (!parent) return undefined
-    path.unshift(Array.prototype.indexOf.call(parent.childNodes, current)); current = parent
+    path.unshift(Array.from(parent.childNodes).indexOf(current as ChildNode)); current = parent
   }
   return current === root ? { path, offset } : undefined
 }
@@ -22,7 +23,7 @@ function boundedOffset(node: Node, offset: number): number {
   return Math.max(0, Math.min(offset, node.nodeType === Node.TEXT_NODE ? (node.textContent?.length ?? 0) : node.childNodes.length))
 }
 
-export function captureVisualSnapshot(root: HTMLElement, selection: Selection | null = document.getSelection()): VisualSnapshot {
+export function captureVisualSnapshot(root: HTMLElement, selection: Selection | null = root.ownerDocument.getSelection()): VisualSnapshot {
   return {
     html: root.innerHTML,
     anchor: point(root, selection?.anchorNode ?? null, selection?.anchorOffset ?? 0),
@@ -30,8 +31,8 @@ export function captureVisualSnapshot(root: HTMLElement, selection: Selection | 
   }
 }
 
-export function restoreVisualSnapshot(root: HTMLElement, snapshot: VisualSnapshot, selection: Selection | null = document.getSelection()): boolean {
-  root.innerHTML = snapshot.html
+export function restoreVisualSnapshot(root: HTMLElement, snapshot: VisualSnapshot, selection: Selection | null = root.ownerDocument.getSelection()): boolean {
+  root.replaceChildren(parseTrustedHtml(snapshot.html, root.ownerDocument))
   const anchor = snapshot.anchor && nodeAt(root, snapshot.anchor.path)
   const focus = snapshot.focus && nodeAt(root, snapshot.focus.path)
   if (!selection || !anchor || !focus || !snapshot.anchor || !snapshot.focus) return false

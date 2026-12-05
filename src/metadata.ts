@@ -73,7 +73,7 @@ export function extractMetadata(source: string): CarveMetadata {
   const frontmatter = frontmatterOf(document)
   if (frontmatter) {
     try {
-      const parsed = frontmatter.format === 'yaml' ? parseYaml(frontmatter.value)
+      const parsed: unknown = frontmatter.format === 'yaml' ? parseYaml(frontmatter.value)
         : frontmatter.format === 'toml' ? parseToml(frontmatter.value)
           : frontmatter.format === 'json' ? JSON.parse(frontmatter.value || '{}') : null
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) properties = parsed as Record<string, unknown>

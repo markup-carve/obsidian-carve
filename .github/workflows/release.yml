@@ -133,6 +133,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write # uploads assets onto the release for this tag
+      id-token: write # signs the artifact provenance
+      attestations: write # stores the artifact attestations
     steps:
       - uses: actions/checkout@v7
 
@@ -164,6 +166,13 @@ jobs:
       # three files a user needs.
       - name: Verify the three release assets exist
         run: scripts/check-release-assets.sh
+
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
 
       # The release for this tag usually already exists as a draft holding the
       # notes, so `gh release create` would fail on it. Upload onto whatever is

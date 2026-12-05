@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Breaking
+
+- Hotkeys bound to Carve commands need to be bound again because their command IDs changed.
+
 ### Added
 
 - Render math and Mermaid diagrams in Reading view and Live split preview.

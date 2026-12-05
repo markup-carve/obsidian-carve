@@ -12,9 +12,10 @@
     "syntax-palette:check": "node scripts/sync-syntax-palette.mjs --check",
     "dev": "node esbuild.config.mjs",
     "test": "npm run build:test && node --test",
-    "build:test": "esbuild src/engine.ts src/metadata.ts src/render.ts src/rename-links.ts src/includes.ts src/flatten.ts src/bundle.ts src/include-navigation.ts src/wysiwyg.ts src/visual-table.ts src/visual-editing.ts src/visual-history.ts src/live-preview.ts src/editor-commands.ts src/preview-hold.ts src/clipboard.ts src/highlight.ts src/syntax.ts src/offsets.ts src/fences.ts src/reading-decorate.ts src/wiki-completion.ts --platform=node --format=esm --outdir=dist-test",
+    "build:test": "esbuild src/engine.ts src/metadata.ts src/render.ts src/dom-html.ts src/text-input-modal.ts src/rename-links.ts src/includes.ts src/flatten.ts src/bundle.ts src/include-navigation.ts src/wysiwyg.ts src/visual-table.ts src/visual-editing.ts src/visual-history.ts src/live-preview.ts src/editor-commands.ts src/preview-hold.ts src/clipboard.ts src/highlight.ts src/syntax.ts src/offsets.ts src/fences.ts src/reading-decorate.ts src/wiki-completion.ts --platform=node --format=esm --outdir=dist-test",
     "typecheck": "tsc --noEmit",
-    "test:all": "npm run syntax-palette:check && npm test && npm run typecheck && npm run build"
+    "test:all": "npm run syntax-palette:check && npm test && npm run typecheck && npm run build && npm run lint",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.3",
@@ -31,14 +32,17 @@
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
-    "builtin-modules": "^5.0.0",
     "esbuild": "^0.25.0",
+    "eslint": "^9.39.5",
+    "eslint-plugin-obsidianmd": "^0.6.0",
     "happy-dom": "^20.11.6",
     "obsidian": "^1.14.4",
     "prismjs": "^1.30.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.74.0"
   },
   "overrides": {
-    "@markup-carve/carve": "0.2.0"
+    "@markup-carve/carve": "0.2.0",
+    "katex": "^0.18.2"
   }
 }

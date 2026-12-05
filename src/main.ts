@@ -3,7 +3,7 @@ import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { autocompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import { parseWithDiagnostics, type Diagnostic } from '@markup-carve/carve'
-import { FuzzySuggestModal, HoverPopover, Modal, Notice, Platform, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TFolder, TextFileView, WorkspaceLeaf, setIcon, finishRenderMath, loadMathJax, loadMermaid, loadPrism, normalizePath, prepareFuzzySearch, renderMath, type App, type FuzzyMatch, type HoverParent } from 'obsidian'
+import { FuzzySuggestModal, HoverPopover, Modal, Notice, Platform, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TFolder, TextFileView, WorkspaceLeaf, setIcon, sanitizeHTMLToDom, finishRenderMath, loadMathJax, loadMermaid, loadPrism, normalizePath, prepareFuzzySearch, renderMath, type App, type FuzzyMatch, type HoverParent, type SettingDefinitionItem } from 'obsidian'
 import { CarveIndex } from './indexer'
 import { extractMetadata, headingsFromDocument, withCrvExtension, type CarveMetadata } from './metadata'
 import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, renderCarve, safeDecodeURIComponent } from './render'
@@ -25,7 +25,8 @@ import { addCopyButtons, decorateRich, decorateCallouts, renderPropertyValue } f
 import { wikilinkMatches } from './render'
 import { applyLinkEdits, renamedLinkEdits, type LinkEdit } from './rename-links'
 import { wikiCandidates, wikiContext, wikiInsertion } from './wiki-completion'
-import { byteToUtf16 } from './engine'
+import { isDomInstance, markRichClasses, parseTrustedHtml, renderedFragment } from './dom-html'
+import { textInputModal } from './text-input-modal'
 
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'bmp', 'svg', 'webp', 'avif'])
 
@@ -60,7 +61,7 @@ class CarveConstructModal extends Modal {
     editor.value = this.item.source
     this.contentEl.createDiv({ cls: 'carve-construct-preview-label', text: 'Live preview' })
     const preview = this.contentEl.createDiv({ cls: ['carve-construct-preview', 'markdown-rendered'], attr: { role: 'status', 'aria-live': 'polite', 'aria-label': 'Construct preview' } })
-    const update = (): void => { preview.innerHTML = renderOpaqueConstruct({ ...this.item, source: editor.value }) }
+    const update = (): void => { preview.replaceChildren(renderedFragment(renderOpaqueConstruct({ ...this.item, source: editor.value }), sanitizeHTMLToDom)) }
     editor.addEventListener('input', update); update()
     const actions = this.contentEl.createDiv({ cls: 'carve-construct-actions' })
     const cancel = actions.createEl('button', { text: 'Cancel', attr: { type: 'button' } }); cancel.addEventListener('click', () => this.close())
@@ -253,7 +254,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const files = this.app.vault.getFiles()
     // An embed renders Carve notes only, so it offers nothing else.
     const candidates = site.target === undefined ? wikiCandidates(site.embed ? files.filter((file) => file.extension === 'crv') : files) : (() => {
-      const file = this.plugin.resolveWiki(site.target!, this.file?.path ?? '')
+      const file = this.plugin.resolveWiki(site.target, this.file?.path ?? '')
       if (!file) return []
       const headings = file.extension === 'crv' ? this.plugin.index.get(file.path)?.headings.map((item) => item.text) ?? [] : this.app.metadataCache.getFileCache(file)?.headings?.map((item) => item.heading) ?? []
       return [...new Set(headings)].map((heading) => ({ path: file.path, label: heading, insert: heading }))
@@ -295,7 +296,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const shell = this.contentEl.createDiv({ cls: 'carve-visual-shell' })
     const toolbar = shell.createDiv({ cls: 'carve-visual-toolbar', attr: { role: 'toolbar', 'aria-label': 'Visual formatting' } })
     const surface = shell.createEl('article', { cls: ['carve-visual-editor', 'markdown-rendered'], attr: { contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Carve visual editor', spellcheck: 'true' } })
-    surface.innerHTML = visual.html
+    surface.replaceChildren(parseTrustedHtml(visual.html, surface.ownerDocument))
     void this.decorateVisualRich(surface)
     ensureTablePlaceholders(surface)
     const status = shell.createDiv({ cls: 'carve-visual-status', attr: { role: 'status', 'aria-live': 'polite' } })
@@ -308,6 +309,7 @@ export class CarveView extends TextFileView implements HoverParent {
       unlock.addEventListener('click', () => { surface.contentEditable = 'true'; shell.removeClass('is-visual-locked'); unlock.remove(); status.setText('Lossy editing enabled for this session. Revert source remains available.'); surface.focus() })
     }
     const sync = (recordHistory = true): void => {
+      markRichClasses(surface)
       if (recordHistory && history[historyIndex]?.html !== surface.innerHTML) { history.splice(historyIndex + 1); history.push(captureVisualSnapshot(surface)); historyIndex = history.length - 1 }
       const result = visualHtmlToSource(surface.innerHTML, visual.frontmatter, visual.opaque)
       this.source = result.source
@@ -319,17 +321,17 @@ export class CarveView extends TextFileView implements HoverParent {
       updateTableTools?.()
     }
     const savedRange = (): Range | null => {
-      const selection = document.getSelection()
+      const selection = surface.ownerDocument.getSelection()
       return selection?.rangeCount && surface.contains(selection.anchorNode) ? selection.getRangeAt(0).cloneRange() : null
     }
     const restoreRange = (range: Range | null): void => {
       if (!range) return
-      const selection = document.getSelection(); selection?.removeAllRanges(); selection?.addRange(range)
+      const selection = surface.ownerDocument.getSelection(); selection?.removeAllRanges(); selection?.addRange(range)
     }
     const commandButtons = new Map<string, HTMLButtonElement>()
     const pendingFormats = new Set<string>()
     const inlineCommand = (tag: string): boolean => {
-      const selection = document.getSelection()
+      const selection = surface.ownerDocument.getSelection()
       if (selection?.isCollapsed && surface.contains(selection.anchorNode)) {
         if (pendingFormats.has(tag)) pendingFormats.delete(tag); else pendingFormats.add(tag)
         updateTableTools?.(); return true
@@ -349,26 +351,26 @@ export class CarveView extends TextFileView implements HoverParent {
       if (activeTag) commandButtons.set(activeTag, button)
     }
     const link = toolbar.createEl('button', { text: 'Link', attr: { type: 'button', title: 'Create link' } })
-    link.addEventListener('mousedown', (event) => {
-      event.preventDefault(); const range = savedRange(); const url = window.prompt('Link URL'); if (!url) return
-      const label = range?.collapsed ? window.prompt('Link text', url) : null
+    link.addEventListener('mousedown', (event) => { void (async () => {
+      event.preventDefault(); const range = savedRange(); const url = await textInputModal(this.app, 'Link URL'); if (!url) return
+      const label = range?.collapsed ? await textInputModal(this.app, 'Link text', url) : null
       restoreRange(range); if (insertVisualLink(surface, url, label ?? url)) sync(); surface.focus()
-    })
+    })() })
     const unlink = toolbar.createEl('button', { text: 'Unlink', attr: { type: 'button', title: 'Remove link' } })
     unlink.addEventListener('mousedown', (event) => { event.preventDefault(); if (unlinkVisualSelection(surface)) sync(); surface.focus() })
     const undo = toolbar.createEl('button', { text: 'Undo', attr: { type: 'button' } })
-    undo.addEventListener('mousedown', (event) => { event.preventDefault(); if (historyIndex > 0) { restoreVisualSnapshot(surface, history[--historyIndex]!); void this.decorateVisualRich(surface); ensureTablePlaceholders(surface); sync(false) } surface.focus() })
+    undo.addEventListener('mousedown', (event) => { event.preventDefault(); if (historyIndex > 0) { restoreVisualSnapshot(surface, history[--historyIndex]); void this.decorateVisualRich(surface); ensureTablePlaceholders(surface); sync(false) } surface.focus() })
     const redo = toolbar.createEl('button', { text: 'Redo', attr: { type: 'button' } })
-    redo.addEventListener('mousedown', (event) => { event.preventDefault(); if (historyIndex + 1 < history.length) { restoreVisualSnapshot(surface, history[++historyIndex]!); void this.decorateVisualRich(surface); ensureTablePlaceholders(surface); sync(false) } surface.focus() })
+    redo.addEventListener('mousedown', (event) => { event.preventDefault(); if (historyIndex + 1 < history.length) { restoreVisualSnapshot(surface, history[++historyIndex]); void this.decorateVisualRich(surface); ensureTablePlaceholders(surface); sync(false) } surface.focus() })
     let openOpaqueEditor: (target: EventTarget | null) => boolean = () => false
     const insertAdvanced = (label: string, kind: string, source: string): void => {
       const button = toolbar.createEl('button', { text: label, attr: { type: 'button', title: `Insert ${kind}`, 'aria-label': `Insert ${kind}` } })
       button.addEventListener('mousedown', (event) => {
         event.preventDefault(); const range = savedRange(); const created = appendOpaqueConstruct(visual.opaque, kind, source, this.source)
-        const island = document.createElement('carve-opaque'); island.className = `carve-visual-opaque ${opaqueBlock(created.item) ? 'is-block' : 'is-inline'}`
+        const island = surface.ownerDocument.createElement('carve-opaque'); island.className = `carve-visual-opaque ${opaqueBlock(created.item) ? 'is-block' : 'is-inline'}`
         island.dataset.carveOpaque = String(created.index); island.contentEditable = 'false'; island.setAttribute('role', 'button'); island.tabIndex = 0
-        island.setAttribute('aria-label', `Edit ${kind} construct`); island.title = 'Double-click for live source editing; Enter for structured fields'; island.innerHTML = renderOpaqueConstruct(created.item)
-        const anchor = range?.commonAncestorContainer instanceof Element ? range.commonAncestorContainer : range?.commonAncestorContainer.parentElement
+        island.setAttribute('aria-label', `Edit ${kind} construct`); island.title = 'Double-click for live source editing; Enter for structured fields'; island.replaceChildren(parseTrustedHtml(renderOpaqueConstruct(created.item), island.ownerDocument))
+        const anchor = isDomInstance(range?.commonAncestorContainer, Element) ? range.commonAncestorContainer : range?.commonAncestorContainer.parentElement
         const block = anchor?.closest('p,h1,h2,h3,h4,h5,h6,blockquote,ul,ol,pre,table')
         if (opaqueBlock(created.item) && block && surface.contains(block)) block.after(island); else if (range) { range.deleteContents(); range.insertNode(island) } else surface.append(island)
         void this.decorateVisualRich(island); sync(); island.focus(); status.setText(`${kind} inserted.`); openOpaqueEditor(island)
@@ -441,23 +443,23 @@ export class CarveView extends TextFileView implements HoverParent {
       void navigator.clipboard.writeText(text).then(() => status.setText(`${targets.length} cell${targets.length === 1 ? '' : 's'} copied.`), () => { status.setText('Clipboard access was unavailable.'); status.addClass('is-warning') })
     })
     const caption = tableTools.createEl('button', { text: 'Caption', attr: { type: 'button' } })
-    caption.addEventListener('mousedown', (event) => {
+    caption.addEventListener('mousedown', (event) => { void (async () => {
       event.preventDefault(); const cell = selectionCell(surface); const table = cell?.closest('table'); if (!table) return
-      const text = window.prompt('Table caption (leave empty to remove)', table.caption?.textContent ?? ''); if (text === null) return
+      const text = await textInputModal(this.app, 'Table caption (leave empty to remove)', table.caption?.textContent ?? ''); if (text === null) return
       setTableCaption(table, text); sync(); updateTableTools()
-    })
+    })() })
     const insertTable = toolbar.createEl('button', { text: 'Table', attr: { type: 'button', title: 'Insert 2 × 2 table' } })
-    insertTable.addEventListener('mousedown', (event) => {
+    insertTable.addEventListener('mousedown', (event) => { void (async () => {
       event.preventDefault()
       const range = savedRange()
-      const size = parseTableSize(window.prompt('Table size (rows × columns)', '2 × 2'))
+      const size = parseTableSize(await textInputModal(this.app, 'Table size (rows × columns)', '2 × 2'))
       if (!size) return
       const table = createTable(...size)
-      const anchor = range?.commonAncestorContainer instanceof Element ? range.commonAncestorContainer : range?.commonAncestorContainer.parentElement
+      const anchor = isDomInstance(range?.commonAncestorContainer, Element) ? range.commonAncestorContainer : range?.commonAncestorContainer.parentElement
       const block = anchor?.closest('p,h1,h2,h3,h4,h5,h6,blockquote,ul,ol,pre,table')
       if (block && surface.contains(block)) block.after(table); else surface.append(table)
       focusCell(table.rows[0]?.cells[0]); sync(); updateTableTools()
-    })
+    })() })
     const updateTableTools = (): void => {
       activeTableCell = selectionCell(surface)
       const hasActiveCell = Boolean(activeTableCell && surface.contains(activeTableCell))
@@ -465,11 +467,11 @@ export class CarveView extends TextFileView implements HoverParent {
       undo.disabled = historyIndex === 0; redo.disabled = historyIndex + 1 >= history.length
       if (hasActiveCell) {
         const rect = activeTableCell!.getBoundingClientRect()
-        quickTableTools.style.left = `${Math.max(8, Math.min(window.innerWidth - 154, rect.left))}px`
-        quickTableTools.style.top = `${Math.max(8, rect.bottom + 42 < window.innerHeight ? rect.bottom + 4 : rect.top - 40)}px`
+        quickTableTools.style.left = `${Math.max(8, Math.min(surface.ownerDocument.defaultView!.innerWidth - 154, rect.left))}px`
+        quickTableTools.style.top = `${Math.max(8, rect.bottom + 42 < surface.ownerDocument.defaultView!.innerHeight ? rect.bottom + 4 : rect.top - 40)}px`
       }
-      const anchor = document.getSelection()?.anchorNode
-      const element = anchor instanceof Element ? anchor : anchor?.parentElement
+      const anchor = surface.ownerDocument.getSelection()?.anchorNode
+      const element = isDomInstance(anchor, Element) ? anchor : anchor?.parentElement
       for (const [tag, button] of commandButtons) { const active = pendingFormats.has(tag) || Boolean(element?.closest(tag)); button.toggleClass('is-active', active); button.setAttribute('aria-pressed', String(active)) }
     }
     const revert = toolbar.createEl('button', { text: 'Revert source', cls: 'carve-visual-revert', attr: { type: 'button', title: 'Discard this visual editing session' } })
@@ -486,7 +488,7 @@ export class CarveView extends TextFileView implements HoverParent {
     surface.addEventListener('compositionstart', () => status.setText('Composing text…'))
     surface.addEventListener('compositionend', () => { sync(); status.setText('Saved as Carve source.') })
     surface.addEventListener('click', (event) => {
-      const target = event.target instanceof Element ? event.target.closest<HTMLTableCellElement>('td,th') : null
+      const target = isDomInstance(event.target, Element) ? event.target.closest<HTMLTableCellElement>('td,th') : null
       if (target && event.shiftKey && tableSelectionAnchor?.closest('table') === target.closest('table')) {
         clearCellSelection(); selectedTableCells = tableCellRectangle(tableSelectionAnchor, target)
         for (const cell of selectedTableCells) { cell.addClass('is-carve-selected'); cell.setAttribute('aria-selected', 'true') }
@@ -496,39 +498,39 @@ export class CarveView extends TextFileView implements HoverParent {
     })
     surface.addEventListener('scroll', updateTableTools, { passive: true })
     const repositionTableTools = (): void => updateTableTools()
-    window.addEventListener('resize', repositionTableTools)
+    surface.ownerDocument.defaultView!.addEventListener('resize', repositionTableTools)
     // A caret placed on or left of a task box (click, arrow, Home) moves after it.
     const taskCaret = (): void => { if (surface.isContentEditable) normalizeVisualTaskCaret(surface) }
-    document.addEventListener('selectionchange', taskCaret)
-    this.visualCleanup = () => { window.removeEventListener('resize', repositionTableTools); document.removeEventListener('selectionchange', taskCaret) }
+    surface.ownerDocument.addEventListener('selectionchange', taskCaret)
+    this.visualCleanup = () => { surface.ownerDocument.defaultView!.removeEventListener('resize', repositionTableTools); surface.ownerDocument.removeEventListener('selectionchange', taskCaret) }
     surface.addEventListener('focusout', (event) => {
       const next = event.relatedTarget
-      if (next instanceof Node && (surface.contains(next) || toolbar.contains(next) || quickTableTools.contains(next))) return
+      if (isDomInstance(next, Node) && (surface.contains(next) || toolbar.contains(next) || quickTableTools.contains(next))) return
       activeTableCell = null; clearCellSelection(); tableTools.removeClass('is-active'); quickTableTools.removeClass('is-active')
     })
     surface.addEventListener('change', (event) => {
       const checkbox = event.target
-      if (checkbox instanceof HTMLInputElement && toggleVisualTask(surface, checkbox)) { sync(); status.setText(checkbox.checked ? 'Task completed.' : 'Task reopened.') }
+      if (isDomInstance(checkbox, HTMLInputElement) && toggleVisualTask(surface, checkbox)) { sync(); status.setText(checkbox.checked ? 'Task completed.' : 'Task reopened.') }
     })
     surface.addEventListener('keyup', updateTableTools)
-    const editOpaque = (target: EventTarget | null): boolean => {
-      const island = target instanceof Element ? target.closest<HTMLElement>('.carve-visual-opaque') : null
+    const editOpaque = async (target: EventTarget | null): Promise<boolean> => {
+      const island = isDomInstance(target, Element) ? target.closest<HTMLElement>('.carve-visual-opaque') : null
       const index = Number(island?.dataset.carveOpaque)
       if (!island || !Number.isInteger(index) || !visual.opaque[index]) return false
-      const next = editOpaqueWithPrompts(visual.opaque[index]!, (label, value) => window.prompt(label, value))
+      const next = await editOpaqueWithPrompts(visual.opaque[index], (label, value) => textInputModal(this.app, label, value))
       if (next === null) return true
       const updated = updateOpaqueConstruct(visual.opaque, index, next)
-      if (updated) { island.innerHTML = renderOpaqueConstruct(updated); void this.decorateVisualRich(island) }
+      if (updated) { island.replaceChildren(parseTrustedHtml(renderOpaqueConstruct(updated), island.ownerDocument)); void this.decorateVisualRich(island) }
       status.setText('Protected construct updated byte-for-byte.'); status.removeClass('is-warning'); sync(); island.focus()
       return true
     }
     openOpaqueEditor = (target: EventTarget | null): boolean => {
-      const island = target instanceof Element ? target.closest<HTMLElement>('.carve-visual-opaque') : null
+      const island = isDomInstance(target, Element) ? target.closest<HTMLElement>('.carve-visual-opaque') : null
       const index = Number(island?.dataset.carveOpaque)
       if (!island || !Number.isInteger(index) || !visual.opaque[index]) return false
-      new CarveConstructModal(this.app, visual.opaque[index]!, (next) => {
+      new CarveConstructModal(this.app, visual.opaque[index], (next) => {
         const updated = updateOpaqueConstruct(visual.opaque, index, next)
-        if (updated) { island.innerHTML = renderOpaqueConstruct(updated); void this.decorateVisualRich(island); sync(); status.setText('Construct updated from the live editor.') }
+        if (updated) { island.replaceChildren(parseTrustedHtml(renderOpaqueConstruct(updated), island.ownerDocument)); void this.decorateVisualRich(island); sync(); status.setText('Construct updated from the live editor.') }
       }).open()
       return true
     }
@@ -536,8 +538,8 @@ export class CarveView extends TextFileView implements HoverParent {
     surface.addEventListener('keydown', (event) => {
       if (event.ctrlKey || event.metaKey) {
         const key = event.key.toLowerCase()
-        if (key === 'z' && !event.shiftKey) { event.preventDefault(); if (historyIndex > 0) { restoreVisualSnapshot(surface, history[--historyIndex]!); void this.decorateVisualRich(surface); ensureTablePlaceholders(surface); sync(false) }; return }
-        if (key === 'y' || (key === 'z' && event.shiftKey)) { event.preventDefault(); if (historyIndex + 1 < history.length) { restoreVisualSnapshot(surface, history[++historyIndex]!); void this.decorateVisualRich(surface); ensureTablePlaceholders(surface); sync(false) }; return }
+        if (key === 'z' && !event.shiftKey) { event.preventDefault(); if (historyIndex > 0) { restoreVisualSnapshot(surface, history[--historyIndex]); void this.decorateVisualRich(surface); ensureTablePlaceholders(surface); sync(false) }; return }
+        if (key === 'y' || (key === 'z' && event.shiftKey)) { event.preventDefault(); if (historyIndex + 1 < history.length) { restoreVisualSnapshot(surface, history[++historyIndex]); void this.decorateVisualRich(surface); ensureTablePlaceholders(surface); sync(false) }; return }
         const tag = key === 'b' ? 'strong' : key === 'i' ? 'em' : null
         if (tag) { event.preventDefault(); if (inlineCommand(tag)) sync(); return }
         if (event.key === 'Enter') { event.preventDefault(); if (toggleVisualTaskAtSelection(surface)) sync(); return }
@@ -546,7 +548,7 @@ export class CarveView extends TextFileView implements HoverParent {
         if (event.shiftKey && event.code === 'Digit8') { event.preventDefault(); if (toggleVisualList(surface, false)) sync(); return }
       }
       if (event.key === 'Escape' && (pendingFormats.size || selectedTableCells.length)) { pendingFormats.clear(); clearCellSelection(); updateTableTools(); status.setText('Pending formatting and table selection cleared.'); return }
-      if (event.key === 'Enter' && editOpaque(event.target)) { event.preventDefault(); return }
+      if (event.key === 'Enter' && isDomInstance(event.target, Element) && event.target.closest('.carve-visual-opaque')) { event.preventDefault(); void editOpaque(event.target); return }
       if (!event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && visualTaskCaretKey(surface, event.key)) { event.preventDefault(); return }
       if (event.key === 'Enter' && continueVisualList(surface)) { event.preventDefault(); sync(); return }
       if (event.key === 'Backspace' && backspaceVisualListItem(surface)) { event.preventDefault(); sync(); return }
@@ -562,8 +564,8 @@ export class CarveView extends TextFileView implements HoverParent {
       }
       if (event.key !== 'Tab') return
       if (indentVisualListItem(surface, event.shiftKey)) { event.preventDefault(); sync(); return }
-      const selectionNode = document.getSelection()?.anchorNode
-      const selectionElement = selectionNode instanceof Element ? selectionNode : selectionNode?.parentElement
+      const selectionNode = surface.ownerDocument.getSelection()?.anchorNode
+      const selectionElement = isDomInstance(selectionNode, Element) ? selectionNode : selectionNode?.parentElement
       if (selectionElement?.closest('li') && surface.contains(selectionElement)) { event.preventDefault(); status.setText(event.shiftKey ? 'This item is already at the outermost list level.' : 'The first item cannot be nested without a preceding sibling.'); return }
       const cell = selectionCell(surface)
       if (!cell) return
@@ -580,12 +582,12 @@ export class CarveView extends TextFileView implements HoverParent {
     surface.addEventListener('paste', (event) => {
       const plain = event.clipboardData?.getData('text/plain')
       const html = event.clipboardData?.getData('text/html')
-      if (html) { event.preventDefault(); if (insertSanitizedHtml(surface, html)) sync(); return }
+      if (html) { event.preventDefault(); if (insertSanitizedHtml(surface, html, sanitizeHTMLToDom)) sync(); return }
       if (plain) { event.preventDefault(); if (insertPlainText(surface, plain)) sync() }
     })
     if (visual.semanticLoss) {
       status.addClass('is-warning')
-      status.setText(`Protected: rendered HTML cannot preserve every construct in this document. Visual editing is locked until explicitly enabled; Source and Live split are lossless.`)
+      status.setText(`Protected: rendered HTML cannot preserve every construct in this activeDocument. Visual editing is locked until explicitly enabled; Source and Live split are lossless.`)
     } else if (visual.canonicalizes || visual.diagnostics.length) {
       status.addClass('is-warning')
       status.setText(`Experimental: editing will canonicalize this document${visual.diagnostics.length ? ` and reported ${visual.diagnostics.length} import warning(s)` : ''}. Frontmatter is preserved verbatim; use Source for unsupported constructs.`)
@@ -615,7 +617,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const layout = preview.createDiv({ cls: 'carve-reading-layout' })
     if (expansion) this.drawDiagnostics(layout, expansion.diagnostics, expansion.suppressed)
     const article = layout.createEl('article', { cls: 'carve-document' })
-    article.innerHTML = expansion ? expansion.html : renderCarve(source)
+    article.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source), sanitizeHTMLToDom))
     // The expanded path stamped origins from the tree, where the engine says
     // each node came from. The plain path has no tree, so the open file claims
     // every link - which is also what drops an origin the document wrote.
@@ -628,7 +630,7 @@ export class CarveView extends TextFileView implements HoverParent {
     if (serial !== this.renderSerial) return
     const prism = await this.plugin.prism()
     if (serial !== this.renderSerial) return
-    highlightCodeBlocks(article, prism)
+    highlightCodeBlocks(article, prism, sanitizeHTMLToDom)
     addCopyButtons(article, setIcon, (text) => navigator.clipboard.writeText(text))
     this.markUnresolved(article)
     this.wireLinks(article)
@@ -674,9 +676,9 @@ export class CarveView extends TextFileView implements HoverParent {
     const payload = carveClipboardPayload(source, path, result.text)
     let copied: 'carve' | 'plain'
     try {
-      copied = await writeCarveClipboard(navigator.clipboard, payload, { rich: !Platform.isMobile, ClipboardItem: globalThis.ClipboardItem })
-    } catch { new Notice('Carve: the clipboard refused the flattened document.'); return }
-    const lead = copied === 'plain' && !Platform.isMobile ? 'Copied as a single document, as plain text only.' : 'Copied as a single document.'
+      copied = await writeCarveClipboard(navigator.clipboard, payload, { rich: !Platform.isMobile, ClipboardItem: window.ClipboardItem })
+    } catch { new Notice('Carve: the clipboard refused the flattened activeDocument.'); return }
+    const lead = copied === 'plain' && !Platform.isMobile ? 'Copied as a single document, as plain text only.' : 'Copied as a single activeDocument.'
     new Notice(flattenSummary(result, lead))
   }
 
@@ -691,7 +693,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const source = this.file?.path
     if (!source) return
     const destination = flattenedPath(source, (path) => this.plugin.gateway.mtime(path) !== null)
-    if (destination === null) { new Notice('Carve: no free name left for a flattened copy of this document.'); return }
+    if (destination === null) { new Notice('Carve: no free name left for a flattened copy of this activeDocument.'); return }
     const result = await this.flatten()
     if (!result) return
     try { await this.app.vault.create(destination, result.text) } catch { new Notice(`Carve: could not write ${destination}.`); return }
@@ -714,7 +716,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const source = this.file?.path
     if (!source) return
     const folder = bundlePath(source, (path) => this.plugin.exists(path))
-    if (folder === null) { new Notice('Carve: no free name left for a bundle of this document.'); return }
+    if (folder === null) { new Notice('Carve: no free name left for a bundle of this activeDocument.'); return }
     const plan = await planBundle(this.getViewData(), { sourcePath: source, gateway: this.plugin.gateway, cache: this.plugin.includeCache })
     try {
       await this.plugin.makeFolder(folder)
@@ -768,8 +770,8 @@ export class CarveView extends TextFileView implements HoverParent {
     const list = box.createEl('ul')
     for (const diagnostic of diagnostics) {
       const item = list.createEl('li', { cls: `carve-include-${diagnostic.rule}` })
-      item.createEl('span', { cls: 'carve-include-diagnostic-where', text: `${diagnostic.file ?? ''}:${diagnostic.line}:${diagnostic.column}` })
-      item.createEl('span', { cls: 'carve-include-diagnostic-message', text: ` ${diagnostic.message}` })
+      item.createSpan({ cls: 'carve-include-diagnostic-where', text: `${diagnostic.file ?? ''}:${diagnostic.line}:${diagnostic.column}` })
+      item.createSpan({ cls: 'carve-include-diagnostic-message', text: ` ${diagnostic.message}` })
     }
     if (suppressed > 0) box.createDiv({ cls: 'carve-include-diagnostics-more', text: `${suppressed} further warning${suppressed === 1 ? '' : 's'} not shown.` })
   }
@@ -779,7 +781,7 @@ export class CarveView extends TextFileView implements HoverParent {
       const target = link.dataset.carveEmbed
       const origin = link.getAttribute(ORIGIN_ATTRIBUTE) ?? sourcePath
       const file = target ? this.plugin.resolveCarve(target, origin) : null
-      const box = document.createElement('div'); box.addClass('carve-embedded-note')
+      const box = createDiv(); box.addClass('carve-embedded-note')
       if (!file) box.createDiv({ cls: 'carve-embed-error', text: `Missing embed: ${target ?? ''}` })
       else if (depth >= 3) box.createDiv({ cls: 'carve-embed-error', text: `Embed depth limit: ${file.path}` })
       else {
@@ -787,7 +789,7 @@ export class CarveView extends TextFileView implements HoverParent {
         title.dataset.carveTarget = target ?? ''
         title.setAttribute(ORIGIN_ATTRIBUTE, origin)
         const body = box.createDiv({ cls: 'carve-embed-body' })
-        body.innerHTML = renderCarve(await this.app.vault.cachedRead(file))
+        body.replaceChildren(renderedFragment(renderCarve(await this.app.vault.cachedRead(file)), sanitizeHTMLToDom))
         // The body is another file's content displayed inside this document,
         // so its relative links belong to that file, not to the open note.
         claimRenderedOrigins(body, file.path)
@@ -802,7 +804,7 @@ export class CarveView extends TextFileView implements HoverParent {
   private wireLinks(root: HTMLElement): void {
     root.addEventListener('pointerover', (event) => this.hoverLink(event))
     root.addEventListener('click', (event) => {
-      const element = event.target instanceof Element ? event.target : null
+      const element = isDomInstance(event.target, Element) ? event.target : null
       this.lastPreviewTarget = element
       const anchor = element?.closest<HTMLAnchorElement>('a') ?? null
       if (!anchor) {
@@ -831,10 +833,10 @@ export class CarveView extends TextFileView implements HoverParent {
   }
 
   hoverLink(event: PointerEvent): void {
-    const element = event.target instanceof Element ? event.target : null
+    const element = isDomInstance(event.target, Element) ? event.target : null
     const targetEl = element?.closest<HTMLElement>('a.carve-wikilink, .carve-embed-title, .carve-live-wikilink, .carve-live-image')
     if (!targetEl || !this.contentEl.contains(targetEl)) return
-    if (event.relatedTarget instanceof Node && targetEl.contains(event.relatedTarget)) return
+    if (isDomInstance(event.relatedTarget, Node) && targetEl.contains(event.relatedTarget)) return
     const raw = targetEl.dataset.carveTarget ?? targetEl.getAttribute('href') ?? ''
     const linktext = safeDecodeURIComponent(raw)
     const sourcePath = targetEl.getAttribute(ORIGIN_ATTRIBUTE) ?? this.file?.path ?? ''
@@ -853,7 +855,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const source = await this.app.vault.cachedRead(file)
     const expansion = await this.expand(source, file.path)
     if (this.hoverPending !== popover) return
-    body.innerHTML = expansion ? expansion.html : renderCarve(source)
+    body.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source), sanitizeHTMLToDom))
     if (!expansion) claimRenderedOrigins(body, file.path)
     decorateCallouts(body, setIcon)
     addCopyButtons(body, setIcon, (text) => navigator.clipboard.writeText(text))
@@ -907,7 +909,7 @@ export class CarveView extends TextFileView implements HoverParent {
     }
     if (metadata.tags.length) {
       parent.createEl('h3', { text: 'Tags' }); const tags = parent.createDiv({ cls: 'carve-tags' })
-      for (const tag of metadata.tags) tags.createEl('span', { cls: 'tag', text: `#${tag}` })
+      for (const tag of metadata.tags) tags.createSpan({ cls: 'tag', text: `#${tag}` })
     }
     if (metadata.headings.length) {
       parent.createEl('h3', { text: 'Outline' }); const outline = parent.createEl('ul', { cls: 'carve-outline' })
@@ -923,6 +925,24 @@ export class CarveView extends TextFileView implements HoverParent {
 
 class CarveSettingTab extends PluginSettingTab {
   constructor(app: App, private plugin: CarvePlugin) { super(app, plugin) }
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    return [
+      { name: 'Update Carve links when a file is renamed', control: { type: 'toggle', key: 'updateLinksOnRename' } },
+      { name: 'Expand includes in the reading view', desc: 'Replace {{ path }} directives with the file they name, resolved inside this vault. Turn it off to show the directive as written.', control: { type: 'toggle', key: 'includes.enabled' } },
+    ]
+  }
+  getControlValue(key: string): unknown {
+    if (key === 'updateLinksOnRename') return this.plugin.settings.updateLinksOnRename
+    if (key === 'includes.enabled') return this.plugin.settings.includes.enabled
+    return undefined
+  }
+  async setControlValue(key: string, value: unknown): Promise<void> {
+    if (typeof value !== 'boolean') return
+    if (key === 'updateLinksOnRename') this.plugin.settings.updateLinksOnRename = value
+    else if (key === 'includes.enabled') this.plugin.settings.includes.enabled = value
+    else return
+    await this.plugin.saveSettings()
+  }
   display(): void {
     this.containerEl.empty()
     new Setting(this.containerEl)
@@ -997,14 +1017,14 @@ export default class CarvePlugin extends Plugin {
     this.registerEvent(this.app.vault.on('delete', (file: TAbstractFile) => { this.invalidate(file.path); this.refreshLinks() }))
     this.registerEvent(this.app.vault.on('rename', (file: TAbstractFile, oldPath: string) => { this.invalidate(oldPath); this.invalidate(file.path); this.refreshLinks(); if (file instanceof TFile && this.settings.updateLinksOnRename) { const newPath = file.path; this.renameQueue = this.renameQueue.then(() => this.updateRenamedLinks(oldPath, newPath)).catch((error: unknown) => console.error('Carve: updating links after a rename failed', error)) } }))
     this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => { if (file instanceof TFolder) menu.addItem((item) => item.setTitle('New Carve note').setIcon('file-plus').onClick(() => void this.createCarveNote(file))) }))
-    this.addCommand({ id: 'carve-new-note', name: 'Create new Carve note', callback: () => { const parent = this.app.fileManager.getNewFileParent(this.app.workspace.getActiveFile()?.path ?? ''); void this.createCarveNote(parent) } })
-    for (const [id, name, mode] of [['carve-reading-view', 'Open reading view', 'preview'], ['carve-source-view', 'Open source view', 'source'], ['carve-split-view', 'Open live split view', 'split'], ['carve-visual-view', 'Open experimental visual editor', 'visual']] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view) return false; if (!checking) view.setMode(mode); return true } })
-    this.addCommand({ id: 'carve-open-include', name: 'Open the included file', checkCallback: (checking) => this.app.workspace.getActiveViewOfType(CarveView)?.openInclude(checking) ?? false })
-    this.addCommand({ id: 'carve-search', name: 'Search files, headings, and tags', callback: () => new CarveSearchModal(this).open() })
+    this.addCommand({ id: 'new-note', name: 'Create new note', callback: () => { const parent = this.app.fileManager.getNewFileParent(this.app.workspace.getActiveFile()?.path ?? ''); void this.createCarveNote(parent) } })
+    for (const [id, name, mode] of [['reading-view', 'Open reading view', 'preview'], ['source-view', 'Open source view', 'source'], ['split-view', 'Open live split view', 'split'], ['visual-view', 'Open experimental visual editor', 'visual']] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view) return false; if (!checking) view.setMode(mode); return true } })
+    this.addCommand({ id: 'open-include', name: 'Open the included file', checkCallback: (checking) => this.app.workspace.getActiveViewOfType(CarveView)?.openInclude(checking) ?? false })
+    this.addCommand({ id: 'search', name: 'Search files, headings, and tags', callback: () => new CarveSearchModal(this).open() })
     for (const [id, name, run] of [
-      ['carve-copy-flattened', 'Copy as a single document', (view: CarveView) => view.copyFlattened()],
-      ['carve-export-flattened', 'Export as a self-contained Carve file', (view: CarveView) => view.exportFlattened()],
-      ['carve-export-bundle', 'Export a bundle with every included file', (view: CarveView) => view.exportBundle()],
+      ['copy-flattened', 'Copy as a single document', (view: CarveView) => view.copyFlattened()],
+      ['export-flattened', 'Export as a self-contained Carve file', (view: CarveView) => view.exportFlattened()],
+      ['export-bundle', 'Export a bundle with every included file', (view: CarveView) => view.exportBundle()],
     ] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view?.file) return false; if (!checking) void run(view); return true } })
     this.scheduleStatus()
   }
@@ -1070,7 +1090,7 @@ export default class CarvePlugin extends Plugin {
       const basename = wanted.split('/').at(-1)?.toLowerCase()
       const paths = new Set([...(present ? [present] : []), ...files.map((file) => file.path).filter((path) => path !== absent)])
       const found = [...paths].filter((path) => path.toLowerCase().endsWith('.crv') && path.split('/').at(-1)!.toLowerCase() === basename)
-      return found.length === 1 ? found[0]! : null
+      return found.length === 1 ? found[0] : null
     }
     const beforeAt = resolver(oldPath, newPath)
     // Inside the renamed note a link meant what it meant from the note's old folder.
@@ -1088,7 +1108,7 @@ export default class CarvePlugin extends Plugin {
       const cached = await this.app.vault.cachedRead(file)
       if (views) {
         // One view is rewritten and saved, the one holding unsaved edits if any: Obsidian carries that save to the file's other views.
-        const view = views.find((candidate) => candidate.getViewData() !== cached) ?? views[0]!
+        const view = views.find((candidate) => candidate.getViewData() !== cached) ?? views[0]
         if (view.rewriteSource((source) => edits(source, file.path))) { count++; await view.save() }
         continue
       }
@@ -1120,7 +1140,7 @@ export default class CarvePlugin extends Plugin {
     const basename = wanted.split('/').at(-1)?.toLocaleLowerCase()
     // Only a basename one Carve file has: picking among several would depend on vault order.
     const matches = this.app.vault.getFiles().filter((file) => file.extension === 'crv' && file.name.toLocaleLowerCase() === basename)
-    return matches.length === 1 ? matches[0]! : null
+    return matches.length === 1 ? matches[0] : null
   }
 }
 

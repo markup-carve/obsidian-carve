@@ -118,7 +118,7 @@ export function tokenDecorations(ranges: readonly TokenRange[]): DecorationSet {
  */
 export function carveHighlighting(loadPrism: () => Promise<TokenizingPrism | null>): Extension {
   const plugin = ViewPlugin.fromClass(class {
-    private timer: ReturnType<typeof setTimeout> | null = null
+    private timer: number | null = null
     private prism: TokenizingPrism | null = null
     private destroyed = false
 
@@ -136,8 +136,8 @@ export function carveHighlighting(loadPrism: () => Promise<TokenizingPrism | nul
 
     private schedule(delay: number): void {
       if (!this.prism) return
-      if (this.timer !== null) clearTimeout(this.timer)
-      this.timer = setTimeout(() => { this.timer = null; this.highlight() }, delay)
+      if (this.timer !== null) window.clearTimeout(this.timer)
+      this.timer = window.setTimeout(() => { this.timer = null; this.highlight() }, delay)
     }
 
     private highlight(): void {
@@ -151,7 +151,7 @@ export function carveHighlighting(loadPrism: () => Promise<TokenizingPrism | nul
 
     destroy(): void {
       this.destroyed = true
-      if (this.timer !== null) clearTimeout(this.timer)
+      if (this.timer !== null) window.clearTimeout(this.timer)
     }
   })
   return [tokenField, plugin]

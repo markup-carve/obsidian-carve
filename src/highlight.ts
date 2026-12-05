@@ -1,4 +1,5 @@
 import { applyLanguageDiff } from '@markup-carve/carve-grammars/diff'
+import { renderedFragment, type HtmlSanitizer } from './dom-html.js'
 
 /** The slice of Prism the reading view uses: Obsidian's `loadPrism()` in the app, `prismjs` in tests. */
 export interface Prism {
@@ -15,7 +16,7 @@ export interface Prism {
  */
 export async function withCarveGrammar<P extends Prism>(prism: P): Promise<P> {
   if (grammarOf(prism, 'carve')) return prism
-  const scope = globalThis as { Prism?: unknown }
+  const scope = window as Window & { Prism?: unknown }
   const previous = scope.Prism
   scope.Prism = prism
   try {
@@ -33,7 +34,7 @@ export async function withCarveGrammar<P extends Prism>(prism: P): Promise<P> {
  * presentation with each line highlighted on its own; without `prism`, or for a
  * language it has no grammar for, code stays plain.
  */
-export function highlightCodeBlocks(root: ParentNode, prism: Prism | null): void {
+export function highlightCodeBlocks(root: ParentNode, prism: Prism | null, sanitize: HtmlSanitizer): void {
   for (const code of Array.from(root.querySelectorAll<HTMLElement>('pre > code[class*="language-"]'))) {
     const pre = code.parentElement
     const language = /(?:^|\s)language-(\S+)/.exec(code.className)?.[1]?.toLowerCase() ?? ''
@@ -41,7 +42,7 @@ export function highlightCodeBlocks(root: ParentNode, prism: Prism | null): void
     const grammar = prism ? grammarOf(prism, language) : undefined
     const highlight = prism && grammar ? (text: string) => prism.highlight(text, grammar, language) : undefined
     if (pre && isDiffFence(pre)) applyLanguageDiff(code, highlight)
-    else if (highlight) code.innerHTML = highlight(code.textContent ?? '')
+    else if (highlight) code.replaceChildren(renderedFragment(highlight(code.textContent ?? ''), sanitize))
     if (highlight) pre?.classList.add(`language-${language}`)
   }
 }

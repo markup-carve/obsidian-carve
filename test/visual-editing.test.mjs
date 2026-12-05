@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Window } from 'happy-dom'
+import { installObsidianDom } from './setup-dom.mjs'
+import { parseTrustedHtml } from '../dist-test/dom-html.js'
 
 const window = new Window()
+installObsidianDom(window)
 Object.assign(globalThis, { document: window.document, Element: window.Element, HTMLLIElement: window.HTMLLIElement, HTMLInputElement: window.HTMLInputElement })
 const { applyVisualInputRule, backspaceVisualListItem, normalizeVisualTaskCaret, visualTaskCaretKey, continueVisualList, formatVisualBlock, indentVisualListItem, insertFormattedText, insertPlainText, insertSanitizedHtml, insertVisualLink, toggleVisualList, toggleVisualTask, toggleVisualTaskAtSelection, wrapVisualSelection } = await import('../dist-test/visual-editing.js')
 const { sourceToVisualDocument, visualHtmlToSource } = await import('../dist-test/wysiwyg.js')
@@ -179,13 +182,13 @@ test('Backspace joins a top-level list item and outdents a nested item', () => {
 
 test('rich paste is allowlisted and strips executable or presentation markup', () => {
   const surface = document.createElement('article'); surface.innerHTML = '<p>start </p>'; document.body.append(surface)
-  assert.equal(insertSanitizedHtml(surface, '<strong style="color:red">safe</strong><script>alert(1)</script><a href="javascript:x">link</a>', selectTextNode(surface.querySelector('p'), 6)), true)
-  assert.equal(surface.innerHTML, '<p>start <strong>safe</strong>alert(1)<a>link</a></p>')
+  assert.equal(insertSanitizedHtml(surface, '<strong style="color:red">safe</strong><script>alert(1)</script><a href="javascript:x">link</a>', (html) => parseTrustedHtml(html, document), selectTextNode(surface.querySelector('p'), 6)), true)
+  assert.equal(surface.innerHTML, '<p>start <strong>safe</strong><a>link</a></p>')
 })
 
 test('rich paste retains safe relative vault links', () => {
   const surface = document.createElement('article'); surface.innerHTML = '<p><br></p>'; document.body.append(surface); placeSelection(surface.querySelector('p'))
-  assert.equal(insertSanitizedHtml(surface, '<a href="notes/Guide.crv">Guide</a>', document.getSelection()), true)
+  assert.equal(insertSanitizedHtml(surface, '<a href="notes/Guide.crv">Guide</a>', (html) => parseTrustedHtml(html, document), document.getSelection()), true)
   assert.match(surface.innerHTML, /href="notes\/Guide\.crv"/)
 })
 

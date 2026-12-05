@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { render as carveToHtml } from '@markup-carve/carve'
 import { Window } from 'happy-dom'
+import { installObsidianDom } from './setup-dom.mjs'
+import { markRichClasses } from '../dist-test/dom-html.js'
+installObsidianDom(new Window())
 
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8')
 // happy-dom ships no user-agent list styles; a browser sets these on every list.
@@ -12,6 +15,7 @@ function render(container, source) {
   const window = new Window()
   const style = window.document.createElement('style'); style.textContent = `${userAgent}\n${css}`; window.document.head.append(style)
   window.document.body.innerHTML = `<div class="${container}">${carveToHtml(source)}</div>`
+  markRichClasses(window.document.body)
   const items = Array.from(window.document.querySelectorAll('li'))
   const item = (label) => items.find((li) => (li.querySelector(':scope > input')?.getAttribute('aria-label') ?? li.firstChild.textContent.trim()) === label)
   return { marker: (label) => window.getComputedStyle(item(label)).listStyleType, box: (label) => window.getComputedStyle(item(label).querySelector(':scope > input')) }
@@ -36,6 +40,7 @@ function task(container, source) {
   const window = new Window()
   const style = window.document.createElement('style'); style.textContent = `${userAgent}\n${theme}\n${css}`; window.document.head.append(style)
   window.document.body.innerHTML = `<div class="${container}">${carveToHtml(source)}</div>`
+  markRichClasses(window.document.body)
   const item = (label) => window.document.querySelector(`li > input[aria-label="${label}"]`).parentElement
   return { item: (label) => window.getComputedStyle(item(label)), box: (label) => window.getComputedStyle(item(label).querySelector(':scope > input')), nested: (label) => window.getComputedStyle(item(label).querySelector(':scope > ul')) }
 }

@@ -9,10 +9,10 @@ export function openFenceBefore(source: string, until: number): number | null {
     if (end === -1) end = source.length
     const fence = FENCE_LINE.exec(source.slice(start, end))
     if (fence) {
-      const run = fence[1] as string
-      const rest = fence[2] as string
+      const run = fence[1]
+      const rest = fence[2]
       if (open) { if (run[0] === open.char && run.length >= open.length && rest.trim() === '') open = null }
-      else if (!(run[0] === '`' && rest.includes('`'))) open = { start, char: run[0] as string, length: run.length }
+      else if (!(run[0] === '`' && rest.includes('`'))) open = { start, char: run[0], length: run.length }
     }
     start = end + 1
   }

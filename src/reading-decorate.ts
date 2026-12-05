@@ -1,3 +1,4 @@
+import { parseTrustedHtml } from './dom-html.js'
 export interface RichRenderers {
   loadMathJax: () => Promise<void>
   renderMath: (tex: string, display: boolean) => HTMLElement
@@ -35,7 +36,7 @@ export async function decorateRich(root: HTMLElement, renderers: RichRenderers, 
     try {
       const rendered = await mermaid.render(`carve-mermaid-${++mermaidSerial}`, code.textContent ?? '')
       if (!current()) return
-      const host = root.ownerDocument.createElement('div'); host.className = 'carve-mermaid'; host.innerHTML = rendered.svg; code.parentElement?.replaceWith(host)
+      const host = root.ownerDocument.createElement('div'); host.className = 'carve-mermaid'; host.replaceChildren(parseTrustedHtml(rendered.svg, root.ownerDocument)); code.parentElement?.replaceWith(host)
     } catch (error) {
       if (!current()) return
       code.parentElement?.classList.add('carve-visual-render-error'); code.parentElement?.setAttribute('title', String(error))
