@@ -365,3 +365,7 @@
 .carve-source-editor .carve-tok-caption:is([class="carve-tok-caption carve-tok-punctuation"], [class="carve-tok-caption carve-tok-title carve-tok-punctuation"]) { color: var(--carve-syntax-caption-marker); font-weight: 700; font-style: normal; }
 /* END generated Carve syntax palette */
 .carve-hover-preview { padding: var(--size-4-3) var(--size-4-4); }
+/* One scrollable row on phones: six wrapped rows took a third of the screen. */
+.is-phone .carve-source-toolbar, .is-phone .carve-visual-toolbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.is-phone .carve-source-toolbar button, .is-phone .carve-visual-toolbar button { flex: none; }
+.carve-preview .inline-title { margin-bottom: 0.5em; }

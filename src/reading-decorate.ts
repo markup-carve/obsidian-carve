@@ -81,3 +81,21 @@ export function renderPropertyValue(parent: HTMLElement, key: string, value: unk
     }
   } else parent.textContent = value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value)
 }
+
+/** Obsidian's copy button on every code block, as Markdown notes have it. */
+export function addCopyButtons(root: HTMLElement, setIcon: (parent: HTMLElement, icon: string) => void, write: (text: string) => Promise<void>): void {
+  for (const pre of Array.from(root.querySelectorAll<HTMLElement>('pre'))) {
+    const code = pre.querySelector('code')
+    if (!code || pre.querySelector(':scope > .copy-code-button')) continue
+    const button = root.ownerDocument.createElement('button')
+    button.className = 'copy-code-button'
+    button.setAttribute('aria-label', 'Copy')
+    button.type = 'button'
+    setIcon(button, 'copy')
+    button.addEventListener('click', (event) => {
+      event.preventDefault(); event.stopPropagation()
+      void write(code.textContent ?? '').then(() => { setIcon(button, 'check'); button.classList.add('mod-copied'); root.ownerDocument.defaultView?.setTimeout(() => { setIcon(button, 'copy'); button.classList.remove('mod-copied') }, 1500) })
+    })
+    pre.append(button)
+  }
+}

@@ -172,6 +172,11 @@ file is renamed**.
   resolves next to the linking note, then from the vault root, then by a
   basename only one Carve file has. `[[/folder/Note]]` names a path from the
   vault root only.
+- Rename a note from its tab title or from the inline title above the
+  document in the Reading view and Live split, as in Markdown. Obsidian's
+  "Show inline title" setting hides the inline title.
+- Code blocks in the Reading view, Live split, embeds and hover previews have
+  Obsidian's copy button.
 - Hold Ctrl/Cmd and hover over a wikilink to preview it: Markdown targets open
   in Obsidian's Page preview (its "Carve" source setting can drop the
   modifier), Carve targets in the plugin's own preview. The same behavior applies to
