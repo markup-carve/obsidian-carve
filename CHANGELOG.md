@@ -39,6 +39,7 @@
 - Visual mode no longer duplicates block constructs on save. A Mermaid diagram, callout or other block shown as an editable island was written back twice on every save, so each edit added another copy.
 - On phones, Obsidian's floating navigation bar no longer covers the bottom of a Carve note, such as the status line of Visual mode.
 - Images with a vault path show in the Reading view, Live split, embeds and hover previews. A relative path such as `diagram.png` was resolved against Obsidian's app URL, so the image showed as broken; it now resolves against the folder of the note that wrote it, and `/path` from the vault root.
+- Clicking an unresolved `[[Note.crv]]` link in a Markdown note creates `Note.crv` and opens it in the Carve view. Obsidian created `Note.crv.md` and opened it as Markdown.
 
 ## 0.2.0 (2026-12-04)
 
