@@ -371,3 +371,5 @@
 .is-phone .carve-source-toolbar button, .is-phone .carve-visual-toolbar button { flex: none; }
 .is-phone .carve-visual-toolbar .carve-table-tools.is-active { flex: none; flex-wrap: nowrap; }
 .carve-preview .inline-title { margin-bottom: 0.5em; }
+/* Obsidian's floating phone navigation covers the bottom of a view; Bases leaves the same room. */
+.is-phone .workspace-leaf-content[data-type="carve-view"] .view-content { padding-bottom: max(0px, var(--view-bottom-spacing, 0px)); }
