@@ -34,6 +34,7 @@
 
 ### Fixes
 
+- Visual mode shows the quick table tools under the selected cell. They appeared offset by the sidebar width and the view header. Their position is now set through CSS properties instead of inline styles, as Obsidian's plugin guidelines ask.
 - Review panel: quote an author name with a pipe, write multi-line replies on one line, and refuse a reply that Carve would read as attributes.
 - Enter at the end of a list item in Source mode inserts the new item on that line. The edit started inside the next item's hidden markers: on a document with tasks the caret jumped into the next task, and a hidden marker spanning the new line made CodeMirror throw, after which typed text showed on screen but was neither kept nor saved. Live Preview also drops any hidden range an edit stretches across a line break.
 - Visual mode loads MathJax before it typesets math. It threw `MathJax is not defined` when no Markdown note had loaded MathJax in the session.

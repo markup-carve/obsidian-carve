@@ -340,8 +340,15 @@ class VisualEditorSession {
     this.redo.disabled = this.historyIndex + 1 >= this.history.length
     if (hasActiveCell) {
       const rect = this.activeTableCell!.getBoundingClientRect()
-      this.quickTableTools.style.left = `${Math.max(8, Math.min(this.surface.ownerDocument.defaultView!.innerWidth - 154, rect.left))}px`
-      this.quickTableTools.style.top = `${Math.max(8, rect.bottom + 42 < this.surface.ownerDocument.defaultView!.innerHeight ? rect.bottom + 4 : rect.top - 40)}px`
+      const view = this.surface.ownerDocument.defaultView!
+      const left = Math.max(8, Math.min(view.innerWidth - 154, rect.left))
+      const top = Math.max(8, rect.bottom + 42 < view.innerHeight ? rect.bottom + 4 : rect.top - 40)
+      // Obsidian's guidelines ask for CSS properties instead of inline styles; the stylesheet reads these.
+      const place = (x: number, y: number) => this.quickTableTools.setCssProps({ '--carve-quick-tools-left': `${x}px`, '--carve-quick-tools-top': `${y}px` })
+      place(left, top)
+      // A transformed ancestor makes `position: fixed` relative to it, not to the window; remove that offset.
+      const placed = this.quickTableTools.getBoundingClientRect()
+      if (placed.left !== left || placed.top !== top) place(2 * left - placed.left, 2 * top - placed.top)
     }
     const anchor = this.surface.ownerDocument.getSelection()?.anchorNode
     const element = isDomInstance(anchor, Element) ? anchor : anchor?.parentElement

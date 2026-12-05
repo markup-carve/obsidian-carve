@@ -56,7 +56,7 @@
 .carve-table-tools { display: none; order: 2; flex: 1 0 100%; align-items: center; gap: .15rem; padding-top: .35rem; border-top: 1px solid var(--background-modifier-border); }
 .carve-table-tools.is-active { display: flex; flex-wrap: wrap; }
 .carve-table-tools button { white-space: nowrap; }
-.carve-table-quick-tools { display: none; position: fixed; z-index: var(--layer-popover, 30); gap: .2rem; padding: .25rem; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary-alt); box-shadow: var(--shadow-s); }
+.carve-table-quick-tools { display: none; position: fixed; left: var(--carve-quick-tools-left, 8px); top: var(--carve-quick-tools-top, 8px); z-index: var(--layer-popover, 30); gap: .2rem; padding: .25rem; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary-alt); box-shadow: var(--shadow-s); }
 .carve-table-quick-tools.is-active { display: flex; }
 .carve-table-quick-tools button { min-width: 2rem; min-height: 2rem; padding: .25rem; border: 0; border-radius: var(--radius-s); color: var(--text-muted); background: transparent; }
 .carve-table-quick-tools button:hover, .carve-table-quick-tools button:focus-visible { color: var(--text-normal); background: var(--background-modifier-hover); }
