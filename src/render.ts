@@ -146,6 +146,10 @@ export function claimRenderedOrigins(root: ParentNode, origin: string): void {
     const href = anchor.getAttribute('href')
     if (href !== null && isFolderRelativeDestination(href)) anchor.setAttribute(ORIGIN_ATTRIBUTE, origin)
   }
+  for (const image of Array.from(root.querySelectorAll('img'))) {
+    const src = image.getAttribute('src')
+    if (src !== null && isFolderRelativeDestination(src)) image.setAttribute(ORIGIN_ATTRIBUTE, origin)
+  }
 }
 
 /**

@@ -9,7 +9,7 @@ import { CarveIndex } from './indexer'
 import { extractMetadata, headingsFromDocument, withCrvExtension, type CarveMetadata } from './metadata'
 import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, renderCarve, safeDecodeURIComponent } from './render'
 import { directiveSiteAt, includeNavigation } from './include-navigation'
-import { IncludeCache, renderCarveWithIncludes, type IncludeDiagnostic, type VaultGateway } from './includes'
+import { IncludeCache, renderCarveWithIncludes, resolveVaultPath, type IncludeDiagnostic, type VaultGateway } from './includes'
 import { carveClipboardPaste, carveClipboardPayload, writeCarveClipboard } from './clipboard'
 import { flattenDocument, flattenSummary, flattenedPath, type FlattenResult } from './flatten'
 import { bundleEntryPath, bundleManifest, bundlePath, bundleSummary, foldersFor, planBundle } from './bundle'
@@ -29,6 +29,20 @@ import { wikiCandidates, wikiContext, wikiInsertion } from './wiki-completion'
 import { isDomInstance, markRichClasses, parseTrustedHtml, renderedFragment } from './dom-html'
 import { textInputModal } from './text-input-modal'
 import { sourceLintDelay, sourceLintDiagnostics } from './source-lint'
+import { buildHtmlDocument, encodePathHref, freeHtmlPath, inlineExportImages, relativeHref, stripExportArtifacts } from './export-html'
+
+/**
+ * Exported math is MathML: browsers render it natively, while MathJax's CHTML
+ * output needs fonts that only load inside Obsidian.
+ */
+function exportMath(tex: string, display: boolean): HTMLElement {
+  const mathJax = (window as unknown as { MathJax?: { tex2mml?: (tex: string, options: { display: boolean }) => string } }).MathJax
+  if (!mathJax?.tex2mml) return renderMath(tex, display)
+  const parsed = new DOMParser().parseFromString(mathJax.tex2mml(tex, { display }), 'application/xml')
+  const math = parsed.documentElement
+  if (math.localName !== 'math' || parsed.getElementsByTagName('parsererror').length) return renderMath(tex, display)
+  return activeDocument.importNode(math, true)
+}
 
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'bmp', 'svg', 'webp', 'avif'])
 
@@ -693,6 +707,110 @@ export class CarveView extends TextFileView implements HoverParent {
     return renderCarveWithIncludes(source, { sourcePath: path, gateway: this.plugin.gateway, cache: this.plugin.includeCache })
   }
 
+  /** `forPrint` keeps oversized images as app resource URLs, since the print frame cannot resolve vault-relative paths. */
+  private async renderExport(forPrint = false): Promise<{ fragment: string; plain: string; kept: number; warnings: number }> {
+    const source = this.getViewData()
+    const exportPath = this.file?.path ?? ''
+    const expansion = await this.expand(source)
+    const article = createEl('article')
+    if (expansion) this.drawDiagnostics(article, expansion.diagnostics, expansion.suppressed)
+    article.append(renderedFragment(expansion ? expansion.html : renderCarve(source), sanitizeHTMLToDom))
+    if (!expansion) claimRenderedOrigins(article, this.file?.path ?? '')
+    decorateCallouts(article, setIcon)
+    await this.resolveEmbeds(article, this.file?.path ?? '', 0)
+    try { await decorateRich(article, { loadMathJax, renderMath: exportMath, finishRenderMath, loadMermaid }) } catch (error) { console.error('Carve: rich export', error) }
+    highlightCodeBlocks(article, await this.plugin.prism(), sanitizeHTMLToDom)
+    this.markUnresolved(article)
+    for (const link of Array.from(article.querySelectorAll<HTMLAnchorElement>('a[href]'))) {
+      const href = link.getAttribute('href') ?? ''
+      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(href)) continue
+      const origin = link.getAttribute(ORIGIN_ATTRIBUTE) ?? this.file?.path ?? ''
+      const hash = href.indexOf('#')
+      const fragment = hash < 0 ? '' : href.slice(hash)
+      const decoded = safeDecodeURIComponent(hash < 0 ? href : href.slice(0, hash))
+      const target = this.plugin.resolveWiki(decoded, origin) ?? this.app.metadataCache.getFirstLinkpathDest(decoded, origin)
+      const path = target?.path ?? resolveVaultPath(decoded, origin)
+      if (path) link.setAttribute('href', `${encodePathHref(relativeHref(exportPath, path))}${fragment}`)
+    }
+    const files = this.app.vault.getFiles().filter((file) => IMAGE_EXTENSIONS.has(file.extension.toLowerCase()))
+    const resources = new Map(files.map((file) => [this.app.vault.getResourcePath(file), file]))
+    const kept = await inlineExportImages(article, (src, image) => {
+      const origin = image.getAttribute(ORIGIN_ATTRIBUTE) ?? image.closest(`[${ORIGIN_ATTRIBUTE}]`)?.getAttribute(ORIGIN_ATTRIBUTE) ?? this.file?.path ?? ''
+      // A fragment or query names a part of the file, not the file.
+      const path = resolveVaultPath(safeDecodeURIComponent(src.replace(/[?#].*$/s, '')), origin)
+      const file = resources.get(src) ?? (path ? this.app.vault.getAbstractFileByPath(path) : null)
+      const targetPath = file instanceof TFile ? file.path : path
+      if (!targetPath) return null
+      const extension = targetPath.split('.').pop()?.toLowerCase() ?? ''
+      if (!IMAGE_EXTENSIONS.has(extension)) return null
+      const mime = extension === 'svg' ? 'image/svg+xml' : `image/${extension === 'jpg' ? 'jpeg' : extension}`
+      return { path: targetPath, mime, size: file instanceof TFile ? file.stat.size : undefined }
+    }, (path) => {
+      const file = this.app.vault.getAbstractFileByPath(path)
+      if (!(file instanceof TFile)) throw new Error('Image is missing')
+      return this.app.vault.readBinary(file)
+    }, (path) => {
+      const file = this.app.vault.getAbstractFileByPath(path)
+      return forPrint && file instanceof TFile ? this.app.vault.getResourcePath(file) : encodePathHref(relativeHref(exportPath, path))
+    })
+    stripExportArtifacts(article)
+    // innerText keeps block line breaks only while the element is laid out.
+    const host = activeDocument.body.createDiv({ cls: 'carve-export-measure' })
+    host.append(article)
+    const plain = article.innerText
+    host.remove()
+    return { fragment: article.innerHTML, plain, kept, warnings: expansion?.diagnostics.length ?? 0 }
+  }
+
+  async copyHtml(): Promise<void> {
+    try {
+      const result = await this.renderExport()
+      let rich = false
+      if (!Platform.isMobile && typeof ClipboardItem !== 'undefined') {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([result.fragment], { type: 'text/html' }), 'text/plain': new Blob([result.plain], { type: 'text/plain' }) })])
+          rich = true
+        } catch { /* Use plain text below. */ }
+      }
+      if (!rich) await navigator.clipboard.writeText(result.plain)
+      new Notice(`Carve: copied ${rich ? 'HTML and plain text' : 'plain text only; rich clipboard unavailable'}.${this.exportLimits(result)}`)
+    } catch { new Notice('Carve: could not copy the rendered note.') }
+  }
+
+  private exportLimits(result: { kept: number; warnings: number }): string {
+    return `${result.kept ? ` ${result.kept} image(s) kept as vault paths.` : ''}${result.warnings ? ` ${result.warnings} include warning(s).` : ''}`
+  }
+
+  async exportHtml(): Promise<void> {
+    const source = this.file?.path
+    if (!source) return
+    const path = freeHtmlPath(source, (candidate) => this.plugin.exists(candidate))
+    if (!path) { new Notice('Carve: no free HTML file name remains.'); return }
+    try {
+      const result = await this.renderExport()
+      await this.app.vault.create(path, buildHtmlDocument(this.file?.basename ?? 'Carve', result.fragment))
+      new Notice(`Carve: exported ${path}.${this.exportLimits(result)}`)
+    } catch { new Notice(`Carve: could not write ${path}.`) }
+  }
+
+  async printHtml(): Promise<void> {
+    try {
+      const result = await this.renderExport(true)
+      const frame = createEl('iframe', { cls: 'carve-print-frame' })
+      activeDocument.body.append(frame)
+      const cleanup = (): void => { window.clearTimeout(timeout); frame.remove() }
+      const timeout = window.setTimeout(cleanup, 60000)
+      frame.addEventListener('load', () => {
+        // The srcdoc load replaces the frame's window, so listen on the loaded one.
+        frame.contentWindow?.addEventListener('afterprint', cleanup, { once: true })
+        frame.contentWindow?.focus()
+        frame.contentWindow?.print()
+      }, { once: true })
+      frame.srcdoc = buildHtmlDocument(this.file?.basename ?? 'Carve', result.fragment)
+      if (result.kept || result.warnings) new Notice(`Carve: print opened.${this.exportLimits(result)}`)
+    } catch { new Notice('Carve: could not prepare the print view.') }
+  }
+
   /**
    * Expand every include and write the document back as one Carve file.
    *
@@ -1071,7 +1189,10 @@ export default class CarvePlugin extends Plugin {
       ['copy-flattened', 'Copy as a single document', (view: CarveView) => view.copyFlattened()],
       ['export-flattened', 'Export as a self-contained Carve file', (view: CarveView) => view.exportFlattened()],
       ['export-bundle', 'Export a bundle with every included file', (view: CarveView) => view.exportBundle()],
+      ['copy-html', 'Copy as HTML', (view: CarveView) => view.copyHtml()],
+      ['export-html', 'Export as HTML file', (view: CarveView) => view.exportHtml()],
     ] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view?.file) return false; if (!checking) void run(view); return true } })
+    if (!Platform.isMobile) this.addCommand({ id: 'print', name: 'Print or save as PDF', checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view?.file) return false; if (!checking) void view.printHtml(); return true } })
     this.scheduleStatus()
   }
   onunload(): void { if (this.statusTimer !== null) window.clearTimeout(this.statusTimer); this.index.stop(); this.includeCache.clear() }
