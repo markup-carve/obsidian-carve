@@ -11,7 +11,7 @@ updating.
 
 ## Features
 
-The plugin registers `.crv` as its own Obsidian view and provides four modes:
+The plugin registers `.crv` as its own Obsidian view and provides four modes: A note opens in Source mode by default; **Default view** in the plugin settings picks Reading, Live split or Visual instead. A tab restored from the last session keeps the mode it had.
 
 - **Reading** renders the document with `@markup-carve/carve` and highlights
   code blocks with Obsidian's bundled Prism, including `carve`/`crv` fences

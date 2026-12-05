@@ -29,6 +29,7 @@
 - Copy buttons on code blocks in the Reading view, Live split, embeds and hover previews.
 - On phones the Source and Visual toolbars are one scrollable row instead of several wrapped rows.
 - On mobile, a warning icon in the view header shows a note's parse issues, since Obsidian mobile has no status bar.
+- Carve notes open in Source mode, ready to type in like Markdown notes, instead of the Reading view. The new **Default view** setting picks another mode; a restored tab keeps its own.
 
 ### Fixes
 
