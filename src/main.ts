@@ -151,6 +151,7 @@ export class CarveView extends TextFileView implements HoverParent {
     if (this.editor) this.editor.dispatch({ effects: refreshWikiLinks.of() })
     if (this.mode === 'visual') return
     this.markUnresolved(this.contentEl)
+    this.resolveImages(this.contentEl, this.file?.path ?? '')
     const aside = this.contentEl.querySelector<HTMLElement>('.carve-inspector')
     if (aside && this.inspectorMetadata) { aside.empty(); this.drawInspector(aside, this.inspectorMetadata) }
   }
