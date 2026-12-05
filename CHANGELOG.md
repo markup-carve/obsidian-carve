@@ -2,9 +2,14 @@
 
 ## Unreleased
 
+## 0.2.1 (2026-12-06)
+
+Wiki links follow Carve 0.2, new notes can start from a template, and Visual mode, Source mode and review get a round of fixes.
+
 ### Breaking
 
 - Hotkeys bound to Carve commands need to be bound again because their command IDs changed.
+- Carve notes read and write Carve 0.2's `:wiki[Note]` link form instead of `[[Note]]`, and an embed on its own line becomes an include (`{{ Note.crv }}`). Old `[[Note]]` links still work; **Convert wiki links to :wiki** rewrites a note or the whole vault.
 
 ### Added
 
