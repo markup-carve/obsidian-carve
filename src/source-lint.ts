@@ -5,9 +5,12 @@ import { byteToUtf16 } from './engine.js'
 export function sourceLintDelay(length: number): number { return Math.min(3000, 250 + Math.floor(length / 1000)) }
 
 export function sourceLintDiagnostics(diagnostics: readonly Diagnostic[], source: string): LintDiagnostic[] {
+  const relevant = diagnostics.filter((entry) => entry.channel === 'parse' && !entry.code.startsWith('include-') && entry.range)
+  // The byte map covers the whole note, so a clean note never builds it.
+  if (!relevant.length) return []
   const toUtf16 = byteToUtf16(source)
-  return diagnostics.flatMap((entry): LintDiagnostic[] => {
-    if (entry.channel !== 'parse' || entry.code.startsWith('include-') || !entry.range) return []
+  return relevant.flatMap((entry): LintDiagnostic[] => {
+    if (!entry.range) return []
     let from = toUtf16(entry.range.startOffset)
     let to = Math.max(from, toUtf16(entry.range.endOffset))
     if (from === to && source.length) {

@@ -203,7 +203,7 @@ export class CarveView extends TextFileView implements HoverParent {
         const position = this.editor.posAtCoords({ x: event.clientX, y: event.clientY })
         if (position === null) return
         const messages: string[] = []
-        forEachDiagnostic(this.editor.state, (diagnostic, from, to) => { if (from <= position && position < to) messages.push(diagnostic.message) })
+        forEachDiagnostic(this.editor.state, (diagnostic, from, to) => { if (from <= position && position <= to) messages.push(diagnostic.message) })
         if (messages.length) new Notice(messages.join('\n'), 10000)
       })
     }
