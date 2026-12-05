@@ -1,14 +1,13 @@
 # Carve for Obsidian reference
 
-An Obsidian community plugin for reading and editing `.crv` files with the
+An Obsidian plugin for reading and editing `.crv` files with the
 [Carve](https://markup-carve.github.io/carve/) markup language.
 
 ## Install
 
-Download `main.js`, `manifest.json`, and `styles.css` from the
-[latest release](https://github.com/markup-carve/obsidian-carve/releases/latest)
-into `<vault>/.obsidian/plugins/carve/`, then enable **Carve** under Obsidian's
-Community plugins settings.
+Carve is not in the community plugin catalog yet. The
+[README](../README.md#install) describes the manual install, BRAT, mobile and
+updating.
 
 ## Features
 
