@@ -8,7 +8,7 @@ export interface RichRenderers {
 let mermaidSerial = 0
 
 export async function decorateRich(root: HTMLElement, renderers: RichRenderers, scope = '', current: () => boolean = () => true): Promise<void> {
-  const maths = Array.from(root.querySelectorAll<HTMLElement>(`${scope}.math`))
+  const maths = Array.from(root.querySelectorAll<HTMLElement>(`${scope}.math[role="math"]`))
   if (maths.length) {
     // Obsidian loads MathJax on demand; renderMath throws until it has.
     await renderers.loadMathJax()
@@ -48,7 +48,7 @@ const icons: Record<string, string> = {
 }
 
 export function decorateCallouts(root: HTMLElement, setIcon: (parent: HTMLElement, icon: string) => void): void {
-  for (const el of Array.from(root.querySelectorAll<HTMLElement>('.admonition'))) {
+  for (const el of Array.from(root.querySelectorAll<HTMLElement>('aside.admonition'))) {
     if (el.querySelector(':scope > .callout-title')) continue
     const type = Array.from(el.classList).find((name) => name !== 'admonition' && name !== 'callout') ?? 'note'
     el.classList.add('callout'); el.dataset.callout = type

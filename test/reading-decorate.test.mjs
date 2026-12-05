@@ -7,7 +7,7 @@ import { decorateRich, decorateCallouts, renderPropertyValue } from '../dist-tes
 function article(html) { const root = new Window().document.createElement('article'); root.innerHTML = html; return root }
 
 test('math and Mermaid render across the article before code highlighting', async () => {
-  const root = article('<span class="math inline">\\(x+1\\)</span><span class="math display">\\[y\\]</span><pre><code class="language-mermaid">graph TD; A to B</code></pre>')
+  const root = article('<span class="math inline" role="math">\\(x+1\\)</span><span class="math display" role="math">\\[y\\]</span><pre><code class="language-mermaid">graph TD; A to B</code></pre>')
   const calls = []
   await decorateRich(root, {
     loadMathJax: async () => { calls.push('load') },
@@ -21,7 +21,7 @@ test('math and Mermaid render across the article before code highlighting', asyn
 })
 
 test('Visual scoping, Mermaid errors, and stale renders', async () => {
-  const root = article('<span class="math">\\(outside\\)</span><carve-opaque><span class="math">\\(inside\\)</span><pre><code class="language-mermaid">bad</code></pre></carve-opaque>')
+  const root = article('<span class="math" role="math">\\(outside\\)</span><carve-opaque><span class="math" role="math">\\(inside\\)</span><pre><code class="language-mermaid">bad</code></pre></carve-opaque>')
   const calls = []
   const renderers = { loadMathJax: async () => {}, renderMath: (tex) => { calls.push(tex); return root.ownerDocument.createElement('span') }, finishRenderMath: async () => {}, loadMermaid: async () => ({ render: async () => { throw Error('bad diagram') } }) }
   await decorateRich(root, renderers, 'carve-opaque ')
@@ -56,4 +56,14 @@ test('property arrays use pills, tags gain hashes, and objects stay compact', ()
   assert.deepEqual([...root.querySelectorAll('.carve-property-pill')].map((el) => el.textContent), ['#carve', '#e2e', '1', 'true'])
   assert.equal(root.querySelectorAll('dd')[2].textContent, '{"a":1}')
   assert.equal(root.querySelectorAll('dd')[3].textContent, 'Example')
+})
+
+test('author classes named math or admonition are left alone', async () => {
+  const root = article(render('[Open file](note.crv){.math} and [inline]{.admonition} and $`x`'))
+  const calls = []
+  await decorateRich(root, { loadMathJax: async () => {}, renderMath: (tex) => { calls.push(tex); return root.ownerDocument.createElement('span') }, finishRenderMath: async () => {}, loadMermaid: async () => ({ render: async () => ({ svg: '' }) }) })
+  assert.deepEqual(calls, ['x'])
+  assert.ok(root.querySelector('a[href]'))
+  decorateCallouts(root, () => {})
+  assert.equal(root.querySelector('.callout-title'), null)
 })
