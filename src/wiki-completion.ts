@@ -66,7 +66,7 @@ export function wikiContext(source: string, head: number): WikiContext | null {
   return hash < 0 ? { from: open + delimiter, query: decode(inner), embed } : { from: open + delimiter + hash + 1, query: decode(inner.slice(hash + 1)), target: decode(inner.slice(0, hash)), embed }
 }
 
-export function wikiInsertion(source: string, from: number, to: number, value: string, heading = false, headingId?: string): { from: number; to: number; insert: string; cursor: number } {
+export function wikiInsertion(source: string, from: number, to: number, value: string, heading = false, headingId?: string, includePath?: string): { from: number; to: number; insert: string; cursor: number } {
   const escaped = escapeWikiTarget(value)
   const before = source.slice(0, from)
   const canonicalOpen = openCanonicalAt(before)
@@ -97,7 +97,7 @@ export function wikiInsertion(source: string, from: number, to: number, value: s
     const target = heading ? source.slice(legacyOpen + 2, from).split('#', 1)[0] : value
     const fragmentId = heading ? headingId : fragment.startsWith('#') ? undefined : ''
     if (fragmentId !== undefined) {
-      const include = `{{ ${includePathToken(withCrvExtension(target))}${fragmentId ? `#${fragmentId}` : ''} }}`
+      const include = `{{ ${includePathToken(includePath ?? withCrvExtension(target))}${fragmentId ? `#${fragmentId}` : ''} }}`
       return { from: start, to: replacedEnd, insert: include, cursor: start + include.length }
     }
   }

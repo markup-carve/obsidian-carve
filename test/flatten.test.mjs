@@ -83,7 +83,7 @@ test('a malformed wiki extension target is left alone while flattening', () => {
 test("a child's wikilink is respelled from the vault root, keeping its label", async () => {
   const gateway = vault({ 'book/sub/child.crv': 'Child links to [[Sibling]].\n', 'book/sub/Sibling.crv': 'A sibling.\n' })
   const result = await flattenDocument('Root links to [[Sibling]].\n\n{{ sub/child.crv }}\n', { sourcePath: 'book/root.crv', gateway })
-  assert.match(result.text, /Child links to :wiki\[book\/sub\/Sibling\|Sibling\]\./, 'the target names the file from the vault root, the label still reads Sibling')
+  assert.match(result.text, /Child links to :wiki\[\/book\/sub\/Sibling\|Sibling\]\./, 'the target names the file from the vault root, the label still reads Sibling')
   assert.match(result.text, /Root links to :wiki\[Sibling\]\./, "the root's own target is already relative to the file that keeps it")
   assert.equal(result.rebased, 1)
   assert.deepEqual(result.ambiguous, [])
@@ -95,9 +95,9 @@ test('the embed, fragment and alias spellings each keep their parts', async () =
     'book/sub/Sibling.crv': 'A sibling.\n',
   })
   const result = await flattenDocument('{{ sub/child.crv }}\n', { sourcePath: 'book/root.crv', gateway })
-  assert.match(result.text, /:wiki\[book\/sub\/Sibling\|Sibling\]\{embed\}/, 'an embed stays an embed')
-  assert.match(result.text, /:wiki\[book\/sub\/Sibling#part\|Sibling\]/, 'the fragment survives and the label is the bare target')
-  assert.match(result.text, /:wiki\[book\/sub\/Sibling\|Named\]/, "an alias the author wrote is not replaced")
+  assert.match(result.text, /:wiki\[\/book\/sub\/Sibling\|Sibling\]\{embed\}/, 'an embed stays an embed')
+  assert.match(result.text, /:wiki\[\/book\/sub\/Sibling#part\|Sibling\]/, 'the fragment survives and the label is the bare target')
+  assert.match(result.text, /:wiki\[\/book\/sub\/Sibling\|Named\]/, "an alias the author wrote is not replaced")
   assert.equal(result.rebased, 3)
 })
 
@@ -107,7 +107,7 @@ test('flattening normalizes parent segments in canonical and legacy child links'
     'book/Sibling.crv': 'A sibling.\n',
   })
   const result = await flattenDocument('{{ sub/child.crv }}\n', { sourcePath: 'book/root.crv', gateway })
-  assert.match(result.text, /:wiki\[book\/Sibling\|\.\.\/Sibling\]/)
+  assert.match(result.text, /:wiki\[\/book\/Sibling\|\.\.\/Sibling\]/)
   assert.equal(result.rebased, 2)
   assert.deepEqual(result.ambiguous, [])
 })
@@ -135,14 +135,14 @@ test('wiki syntax that is text rather than a link is not respelled', async () =>
     'book/sub/Sibling.crv': 'A sibling.\n',
   })
   const result = await flattenDocument('{{ sub/child.crv }}\n', { sourcePath: 'book/root.crv', gateway })
-  assert.match(result.text, /Live :wiki\[book\/sub\/Sibling\|Sibling\]/)
+  assert.match(result.text, /Live :wiki\[\/book\/sub\/Sibling\|Sibling\]/)
   assert.match(result.text, /`\[\[Sibling\]\]`/, 'a code span is a different node type, so it is skipped structurally')
   assert.match(result.text, /^\[\[Sibling\]\]$/m, 'a fenced line is not a link either')
   assert.equal(result.rebased, 1, 'exactly the one live link')
 })
 
 test('the flattened document still renders the way the unflattened one previews', async () => {
-  const gateway = vault({ 'book/sub/child.crv': 'Child links to [[Sibling]].\n', 'book/sub/Sibling.crv': 'A sibling.\n' })
+  const gateway = vault({ 'book/sub/child.crv': 'Child links to [[Sibling]].\n', 'book/sub/Sibling.crv': 'A sibling.\n', 'book/book/sub/Sibling.crv': 'A shadow beside the root.\n' })
   const source = 'Root.\n\n{{ sub/child.crv }}\n'
   const options = { sourcePath: 'book/root.crv', gateway }
   const flattened = await flattenDocument(source, options)
@@ -152,7 +152,7 @@ test('the flattened document still renders the way the unflattened one previews'
   // data-wikilink marker belongs to the canonical flattened source.
   const preview = await renderCarveWithIncludes(source, options)
   const comparable = (html) => html.replace(/ data-carve-origin="[^"]*"| data-wikilink="[^"]*"/g, '')
-  assert.match(renderCarveSource(flattened.text), /<a href="book\/sub\/Sibling" class="carve-wikilink" data-wikilink="book\/sub\/Sibling">Sibling<\/a>/,
+  assert.match(renderCarveSource(flattened.text), /<a href="\/book\/sub\/Sibling" class="carve-wikilink" data-wikilink="\/book\/sub\/Sibling">Sibling<\/a>/,
     'the rebased target resolves from the vault root and still reads as Sibling')
   assert.equal(comparable(renderCarveSource(flattened.text)), comparable(preview.html))
 })
