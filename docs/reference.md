@@ -372,6 +372,32 @@ flattened text and a paste inserts plain text. If the desktop clipboard refuses
 the Carve type, the copy falls back the same way and the notice says it copied
 plain text only.
 
+### Export as HTML and print
+
+These commands render the open note, including unsaved edits, in every view mode.
+They use the reading view's include setting, warnings, wikilinks, math,
+Mermaid diagrams, callouts, and code highlighting. Editor controls and plugin
+attributes are removed from the exported copy.
+
+- `Carve: Copy as HTML` puts the rendered fragment on the clipboard as
+  `text/html` and its text as `text/plain`. If rich clipboard access is
+  unavailable or refused, it copies plain text and says so in the notice.
+- `Carve: Export as HTML file` writes a standalone `name.html` beside the
+  note. Existing files are left alone; the next names are `name-2.html`,
+  `name-3.html`, and so on. The notice gives the written path.
+- `Carve: Print or save as PDF` opens the system print dialog, which offers
+  PDF saving. This command appears on desktop only.
+
+The standalone page embeds its light stylesheet and contains no scripts. Math
+is written as MathML, which browsers render without MathJax or its fonts. Local
+images up to 10 MB are embedded as data URIs. Larger or unreadable images keep
+vault-relative paths, and the notice counts them. Remote image URLs stay
+unchanged. Links to other notes and kept images are relative to the HTML file
+and keep their `#heading` fragments. Links point to the target's `.crv` file,
+not to an HTML page, because the target usually has no HTML export. URLs with a
+scheme, such as `obsidian://` or `mailto:`, stay as written. In the print view,
+an image kept as a path is loaded from the vault so it still prints.
+
 ## Security and scope
 
 Raw HTML is disabled when rendering vault documents. Standard Carve URL

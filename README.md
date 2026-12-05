@@ -115,11 +115,14 @@ The reading view expands contained `{{ path }}` includes by default, relative
 to the current note. Disable this under **Expand includes in the reading view**.
 Traversal outside the vault and include cycles are refused.
 
-Three commands prepare documents for use elsewhere:
+Six commands prepare documents for use elsewhere:
 
 - **Copy as a single document** copies flattened Carve.
 - **Export as a self-contained Carve file** writes one flattened document.
 - **Export a bundle with every included file** preserves include boundaries.
+- **Copy as HTML** copies rendered HTML and plain text.
+- **Export as HTML file** writes a standalone page beside the note.
+- **Print or save as PDF** opens the system print dialog on desktop.
 
 The [includes reference](docs/reference.md#includes) documents path rewriting,
 frontmatter handling, warnings, flattening, bundling, and copy/paste behavior.

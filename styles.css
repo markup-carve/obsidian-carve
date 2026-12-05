@@ -378,3 +378,5 @@
 .is-phone .workspace-leaf-content[data-type="carve-view"] .view-content { padding-bottom: max(0px, var(--view-bottom-spacing, 0px)); }
 /* With the hover tooltip filtered out on mobile, CodeMirror still mounts an empty box. */
 .is-mobile .carve-source-editor .cm-tooltip-lint:empty { display: none; }
+.carve-print-frame { position: fixed; width: 0; height: 0; border: 0; visibility: hidden; }
+.carve-export-measure { position: fixed; left: -10000px; top: 0; width: 46rem; }

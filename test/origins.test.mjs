@@ -30,6 +30,15 @@ test('a link in an embedded note is claimed by the embedded note', () => {
   assert.equal(root.querySelector('a').getAttribute(ORIGIN_ATTRIBUTE), 'sub/note.crv')
 })
 
+test('a relative image in an embedded note is claimed too, a remote one is not', () => {
+  const root = host('<p><img src="pic.png"><img src="https://example.com/a.png"><img src="data:image/png;base64,AA=="></p>')
+  claimRenderedOrigins(root, 'sub/note.crv')
+  const [local, remote, inline] = Array.from(root.querySelectorAll('img'))
+  assert.equal(local.getAttribute(ORIGIN_ATTRIBUTE), 'sub/note.crv')
+  assert.equal(remote.getAttribute(ORIGIN_ATTRIBUTE), null)
+  assert.equal(inline.getAttribute(ORIGIN_ATTRIBUTE), null)
+})
+
 test('an external link in an embedded note is left alone', () => {
   const root = host('<p><a href="https://example.com/a">n</a></p>')
   claimRenderedOrigins(root, 'sub/note.crv')
