@@ -380,3 +380,18 @@
 .is-mobile .carve-source-editor .cm-tooltip-lint:empty { display: none; }
 .carve-print-frame { position: fixed; width: 0; height: 0; border: 0; visibility: hidden; }
 .carve-export-measure { position: fixed; left: -10000px; top: 0; width: 46rem; }
+
+.carve-review { padding: var(--size-4-3); overflow-wrap: anywhere; }
+.carve-review-card { border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); padding: var(--size-4-3); margin-bottom: var(--size-4-3); background: var(--background-secondary); }
+.carve-review-card pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--size-4-2); background: var(--background-primary); }
+.carve-review-card small { display: block; color: var(--text-muted); }
+.carve-review-actions { display: flex; flex-wrap: wrap; gap: var(--size-4-1); margin-top: var(--size-4-2); }
+.carve-review-card textarea { width: 100%; margin-top: var(--size-4-2); }
+.carve-review-kind { font-size: var(--font-ui-smaller); font-weight: var(--font-semibold); text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); margin-bottom: var(--size-4-1); }
+.carve-review-card { cursor: pointer; }
+.carve-review-old { text-decoration: line-through; color: var(--text-error); }
+.carve-review-new { color: var(--text-success); }
+.carve-review-card pre.carve-review-anchor { background: var(--text-highlight-bg); }
+.carve-review-reply { font-size: var(--font-ui-small); border-left: 2px solid var(--background-modifier-border); padding-left: var(--size-4-2); margin-top: var(--size-4-1); }
+.carve-review-error { color: var(--text-error); font-size: var(--font-ui-small); margin: var(--size-4-1) 0 0; }
+.carve-review-error:empty { display: none; }

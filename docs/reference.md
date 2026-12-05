@@ -202,6 +202,14 @@ file is renamed**.
 - Admonitions, embedded notes, tables, and the inspector use Obsidian theme
   variables and remain responsive on narrow/mobile layouts.
 
+## Review changes
+
+Carve marks insertions with `{+text+}`, deletions with `{-text-}`, highlights with `{=text=}`, and editorial comments with `{#text#}`. A replacement is a deletion immediately followed by an insertion, such as `{-old-}{+new+}`. Each side can carry its own `{author=Ann datetime=2026-11-20T10:00Z}` block. The review author setting adds that metadata to new suggestions and replies.
+
+Use **Open review panel** to show changes and comments for the active note in the right sidebar. The panel shows source text, metadata, and replies. A reply is an editorial comment glued directly after the change or comment it answers, so it stays readable in any Carve tool. Select a card to jump to its source range. Accept or reject a change, resolve a comment, or reply in the card. Resolving a comment also unwraps its highlighted anchor. These edits use the editor undo history in Source and Live split. Reading view saves edits through the note view. Visual mode shows cards without edit controls; switch to Source or Live split to review. The panel follows the most recent note in the main area and empties when that is not a Carve note.
+
+Source and Live split offer **Accept change at cursor**, **Reject change at cursor**, **Next change**, **Previous change**, **Accept all changes**, **Reject all changes**, **Suggest deletion**, **Suggest replacement**, **Suggest insertion**, and **Add comment**. The all commands ask for confirmation with the change count and also resolve changes nested inside other changes. Suggestion commands select editable text inside the new mark. They refuse a selection that spans a blank line, contains the mark's own closer, such as `-}` for a deletion, or ends in a backslash, because escaping it would change the text once the mark is accepted or rejected.
+
 ## Includes
 
 The reading view expands `{{ path }}` include directives (PART 9 section 19),
