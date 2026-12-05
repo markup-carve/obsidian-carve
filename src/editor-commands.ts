@@ -538,6 +538,7 @@ export function listContinuationEdit(source: string, lineFrom: number, lineTo: n
           if (!item) {
             // Lazy continuation: Carve keeps any line in the item except a break, fence, table row or list marker; a fence stops the scan so its content is never renumbered.
             const line = split(text)
+            if (line.depth > level) continue
             if (line.depth === level && !/^[ \t]*(?:\*\*\*|:{3}|`{3}|~{3}|\||[-*][ \t]|[0-9]+[.)][ \t]|(?:[a-zA-Z]|[ivxlcdmIVXLCDM]+)[.)][ \t])/.test(line.body)) continue
             break
           }

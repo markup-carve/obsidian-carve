@@ -193,6 +193,7 @@ test('source Enter renumbers past lazy continuation text but stops where Carve e
   assert.equal(enter('1. One\n2. Two\ncontinued line\n3. Three', 6), '1. One\n2. |\n3. Two\ncontinued line\n4. Three')
   assert.equal(enter('1. One\n2. Two\n= Heading\n3. Later', 6), '1. One\n2. |\n3. Two\n= Heading\n4. Later')
   assert.equal(enter('1. One\n2. Two\n- dash\n3. Later', 6), '1. One\n2. |\n3. Two\n- dash\n3. Later')
+  assert.equal(enter('1. One\n2. Two\n> Quote\n3. Three', 6), '1. One\n2. |\n3. Two\n> Quote\n4. Three')
   assert.equal(enter('1. One\n2. Two\n```\n3. example\n```\n3. Later', 6), '1. One\n2. |\n3. Two\n```\n3. example\n```\n3. Later')
 })
 
