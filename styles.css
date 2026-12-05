@@ -20,8 +20,10 @@
 .carve-inspector dl { display: grid; grid-template-columns: auto 1fr; gap: .25rem .65rem; margin: 0; }
 .carve-inspector dt { color: var(--text-muted); }
 .carve-inspector dd { margin: 0; overflow-wrap: anywhere; }
+.carve-property-pills { display: flex; flex-wrap: wrap; gap: .25rem; }
+.carve-property-pill { padding: .1rem .45rem; border-radius: var(--radius-s); color: var(--tag-color, var(--text-accent)); background: var(--tag-background, var(--background-secondary)); font-size: var(--tag-size, var(--font-ui-small)); }
 .carve-outline, .carve-backlinks { list-style: none; margin: 0; padding: 0; }
-.carve-outline button, .carve-backlinks button { width: 100%; padding: .2rem .3rem; border: 0; color: var(--text-muted); background: transparent; text-align: left; cursor: pointer; }
+.carve-outline button, .carve-backlinks button { display: block; width: 100%; height: auto; padding: .2rem .3rem; border: 0; box-shadow: none; color: var(--text-muted); background: transparent; text-align: left; white-space: normal; cursor: pointer; }
 .carve-outline button:hover, .carve-backlinks button:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 .carve-outline-level-2 { padding-left: .7rem; }.carve-outline-level-3 { padding-left: 1.4rem; }.carve-outline-level-4 { padding-left: 2.1rem; }
 .carve-tags { display: flex; flex-wrap: wrap; gap: .3rem; }
@@ -38,7 +40,8 @@
 .carve-include-diagnostics .carve-include-containment,
 .carve-include-diagnostics .carve-include-cycle,
 .carve-include-diagnostics .carve-include-unresolved { color: var(--text-error); }
-.carve-document .admonition.callout { padding: 12px 12px 12px 24px; border: 0; border-radius: var(--callout-radius); background: rgba(var(--callout-color, var(--callout-default)), .1); }
+.carve-document .admonition.callout { border-radius: var(--callout-radius); }
+.carve-document .callout-title-inner .admonition-title { margin: 0; font: inherit; }
 .carve-visual-shell { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; background: var(--background-primary); }
 .carve-visual-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; padding: .45rem var(--file-margins); border-bottom: 1px solid var(--background-modifier-border); background: var(--background-secondary); }
 .carve-visual-toolbar button { min-width: 2rem; padding: .3rem .55rem; border: 1px solid transparent; border-radius: var(--button-radius); color: var(--text-muted); background: transparent; }

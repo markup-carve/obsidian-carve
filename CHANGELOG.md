@@ -2,9 +2,16 @@
 
 ## Unreleased
 
+### Added
+
+- Render math and Mermaid diagrams in Reading view and Live split preview.
+- Show Carve callouts with Obsidian titles, icons, and styling.
+- Show list properties as separate pills in the inspector, including `#tag` pills for tags.
+
 ### Fixes
 
 - Enter at the end of a list item in Source mode inserts the new item on that line. The edit started inside the next item's hidden markers: on a document with tasks the caret jumped into the next task, and a hidden marker spanning the new line made CodeMirror throw, after which typed text showed on screen but was neither kept nor saved. Live Preview also drops any hidden range an edit stretches across a line break.
+- Visual mode loads MathJax before it typesets math. It threw `MathJax is not defined` when no Markdown note had loaded MathJax in the session.
 
 ## 0.2.0 (2026-12-04)
 

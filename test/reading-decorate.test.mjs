@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Window } from 'happy-dom'
+import { render } from '@markup-carve/carve'
+import { decorateRich, decorateCallouts, renderPropertyValue } from '../dist-test/reading-decorate.js'
+
+function article(html) { const root = new Window().document.createElement('article'); root.innerHTML = html; return root }
+
+test('math and Mermaid render across the article before code highlighting', async () => {
+  const root = article('<span class="math inline">\\(x+1\\)</span><span class="math display">\\[y\\]</span><pre><code class="language-mermaid">graph TD; A to B</code></pre>')
+  const calls = []
+  await decorateRich(root, {
+    loadMathJax: async () => { calls.push('load') },
+    renderMath: (tex, display) => { calls.push([tex, display]); const el = root.ownerDocument.createElement('span'); el.textContent = tex; return el },
+    finishRenderMath: async () => { calls.push('finish') },
+    loadMermaid: async () => ({ render: async (id, source) => { calls.push(source); return { svg: '<svg></svg>' } } }),
+  })
+  assert.deepEqual(calls, ['load', ['x+1', false], ['y', true], 'finish', 'graph TD; A to B'])
+  assert.equal(root.querySelectorAll('svg').length, 1)
+  assert.equal(root.querySelector('code.language-mermaid'), null)
+})
+
+test('Visual scoping, Mermaid errors, and stale renders', async () => {
+  const root = article('<span class="math">\\(outside\\)</span><carve-opaque><span class="math">\\(inside\\)</span><pre><code class="language-mermaid">bad</code></pre></carve-opaque>')
+  const calls = []
+  const renderers = { loadMathJax: async () => {}, renderMath: (tex) => { calls.push(tex); return root.ownerDocument.createElement('span') }, finishRenderMath: async () => {}, loadMermaid: async () => ({ render: async () => { throw Error('bad diagram') } }) }
+  await decorateRich(root, renderers, 'carve-opaque ')
+  assert.deepEqual(calls, ['inside'])
+  assert.equal(root.querySelectorAll('.math').length, 1)
+  assert.match(root.querySelector('pre').title, /bad diagram/)
+  const stale = article('<pre><code class="language-mermaid">x</code></pre>')
+  await decorateRich(stale, renderers, '', () => false)
+  assert.ok(stale.querySelector('code.language-mermaid'))
+})
+
+test('engine callouts get Obsidian structure and preserve authored titles', () => {
+  const root = article(render('::: warning\nCareful\n:::\n\n::: tip\nTry this\n:::\n\n::: note "My title"\nBody\n:::'))
+  const icons = []
+  decorateCallouts(root, (el, name) => { icons.push(name); el.textContent = name })
+  assert.deepEqual(icons, ['alert-triangle', 'flame', 'pencil'])
+  const callouts = root.querySelectorAll('aside.callout')
+  assert.equal(callouts.length, 3)
+  assert.equal(callouts[0].dataset.callout, 'warning')
+  assert.equal(callouts[0].querySelector('.callout-title-inner').textContent, 'Warning')
+  assert.equal(callouts[0].querySelector('.callout-content').textContent.trim(), 'Careful')
+  assert.equal(callouts[2].querySelector('.callout-title-inner').textContent, 'My title')
+  assert.equal(callouts[2].getAttribute('aria-labelledby'), 'adm-1')
+  decorateCallouts(root, () => { throw Error('called twice') })
+})
+
+test('property arrays use pills, tags gain hashes, and objects stay compact', () => {
+  const root = article('<dl></dl>')
+  for (const [key, value] of [['tags', ['carve', '#e2e']], ['items', [1, true]], ['config', { a: 1 }], ['name', 'Example']]) {
+    const dd = root.ownerDocument.createElement('dd'); root.append(dd); renderPropertyValue(dd, key, value)
+  }
+  assert.deepEqual([...root.querySelectorAll('.carve-property-pill')].map((el) => el.textContent), ['#carve', '#e2e', '1', 'true'])
+  assert.equal(root.querySelectorAll('dd')[2].textContent, '{"a":1}')
+  assert.equal(root.querySelectorAll('dd')[3].textContent, 'Example')
+})

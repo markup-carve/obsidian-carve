@@ -37,6 +37,7 @@ export function highlightCodeBlocks(root: ParentNode, prism: Prism | null): void
   for (const code of Array.from(root.querySelectorAll<HTMLElement>('pre > code[class*="language-"]'))) {
     const pre = code.parentElement
     const language = /(?:^|\s)language-(\S+)/.exec(code.className)?.[1]?.toLowerCase() ?? ''
+    if (language === 'mermaid') continue
     const grammar = prism ? grammarOf(prism, language) : undefined
     const highlight = prism && grammar ? (text: string) => prism.highlight(text, grammar, language) : undefined
     if (pre && isDiffFence(pre)) applyLanguageDiff(code, highlight)
