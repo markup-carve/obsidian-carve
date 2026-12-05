@@ -896,7 +896,7 @@ export class CarveView extends TextFileView implements HoverParent {
 
   async onRename(file: TFile): Promise<void> {
     await super.onRename(file)
-    for (const title of Array.from(this.contentEl.querySelectorAll<HTMLElement>('.inline-title'))) if (activeDocument.activeElement !== title) title.setText(file.basename)
+    for (const title of Array.from(this.contentEl.querySelectorAll<HTMLElement>('.carve-preview > .inline-title'))) if (activeDocument.activeElement !== title) title.setText(file.basename)
   }
 
   private drawInspector(parent: HTMLElement, metadata: CarveMetadata): void {

@@ -368,4 +368,5 @@
 /* One scrollable row on phones: six wrapped rows took a third of the screen. */
 .is-phone .carve-source-toolbar, .is-phone .carve-visual-toolbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .is-phone .carve-source-toolbar button, .is-phone .carve-visual-toolbar button { flex: none; }
+.is-phone .carve-visual-toolbar .carve-table-tools.is-active { flex: none; flex-wrap: nowrap; }
 .carve-preview .inline-title { margin-bottom: 0.5em; }
