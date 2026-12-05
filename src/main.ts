@@ -693,6 +693,7 @@ export class CarveView extends TextFileView implements HoverParent {
     // every link - which is also what drops an origin the document wrote.
     if (!expansion) claimRenderedOrigins(article, this.file?.path ?? '')
     decorateCallouts(article, setIcon)
+    this.resolveImages(article, this.file?.path ?? '')
     await this.resolveEmbeds(article, this.file?.path ?? '', 0)
     if (serial !== this.renderSerial) return
     // A math or diagram failure keeps its source on screen and must not cost the inspector.
@@ -968,6 +969,7 @@ export class CarveView extends TextFileView implements HoverParent {
         // so its relative links belong to that file, not to the open note.
         claimRenderedOrigins(body, file.path)
         decorateCallouts(body, setIcon)
+        this.resolveImages(body, file.path)
         addCopyButtons(body, setIcon, (text) => navigator.clipboard.writeText(text))
         await this.resolveEmbeds(body, file.path, depth + 1)
       }
@@ -996,6 +998,20 @@ export class CarveView extends TextFileView implements HoverParent {
       const origin = anchor.getAttribute(ORIGIN_ATTRIBUTE)
       void this.app.workspace.openLinkText(withCrvExtension(safeDecodeURIComponent(href)), origin ?? this.file?.path ?? '', false)
     })
+  }
+
+  /** A relative image path names a vault file, not a path under the app's own URL. */
+  private resolveImages(root: HTMLElement, sourcePath: string): void {
+    for (const image of Array.from(root.querySelectorAll<HTMLImageElement>('img[src]'))) {
+      const src = image.getAttribute('src') ?? ''
+      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src)) continue
+      const origin = originAt(image) ?? sourcePath
+      const decoded = safeDecodeURIComponent(src.replace(/[?#].*$/s, ''))
+      const path = resolveVaultPath(decoded, origin)
+      const direct = path ? this.app.vault.getAbstractFileByPath(path) : null
+      const file = direct instanceof TFile ? direct : this.app.metadataCache.getFirstLinkpathDest(decoded, origin)
+      if (file) image.setAttribute('src', this.app.vault.getResourcePath(file))
+    }
   }
 
   private markUnresolved(root: HTMLElement): void {
@@ -1032,6 +1048,7 @@ export class CarveView extends TextFileView implements HoverParent {
     body.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source), sanitizeHTMLToDom))
     if (!expansion) claimRenderedOrigins(body, file.path)
     decorateCallouts(body, setIcon)
+    this.resolveImages(body, file.path)
     addCopyButtons(body, setIcon, (text) => navigator.clipboard.writeText(text))
     await this.resolveEmbeds(body, file.path, 0)
     try { await decorateRich(body, { loadMathJax, renderMath, finishRenderMath, loadMermaid }, '', () => this.hoverPending === popover) } catch (error) { console.error('Carve: rich content', error) }
