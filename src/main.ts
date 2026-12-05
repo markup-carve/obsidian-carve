@@ -1210,6 +1210,8 @@ export default class CarvePlugin extends Plugin {
     this.registerView(CARVE_VIEW_TYPE, (leaf) => new CarveView(leaf, this)); this.registerExtensions(['crv'], CARVE_VIEW_TYPE); await this.index.start()
     this.registerEvent(this.app.vault.on('modify', (file: TAbstractFile) => this.invalidate(file.path)))
     this.registerEvent(this.app.vault.on('create', (file: TAbstractFile) => { this.invalidate(file.path); this.refreshLinks() }))
+    // A click on an unresolved [[Note.crv]] in a Markdown note makes Obsidian create `Note.crv.md`; it becomes the Carve note the link named.
+    this.app.workspace.onLayoutReady(() => this.registerEvent(this.app.vault.on('create', (file: TAbstractFile) => { if (file instanceof TFile && /\.crv\.md$/i.test(file.path) && file.stat.size === 0) void this.claimCrvMd(file) })))
     this.registerEvent(this.app.vault.on('delete', (file: TAbstractFile) => { this.invalidate(file.path); this.refreshLinks() }))
     this.registerEvent(this.app.vault.on('rename', (file: TAbstractFile, oldPath: string) => { this.invalidate(oldPath); this.invalidate(file.path); this.refreshLinks(); if (file instanceof TFile && this.settings.updateLinksOnRename) { const newPath = file.path; this.renameQueue = this.renameQueue.then(() => this.updateRenamedLinks(oldPath, newPath)).catch((error: unknown) => console.error('Carve: updating links after a rename failed', error)) } }))
     this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => { if (file instanceof TFolder) menu.addItem((item) => item.setTitle('New Carve note').setIcon('file-plus').onClick(() => void this.createCarveNote(file))) }))
@@ -1373,6 +1375,22 @@ export default class CarvePlugin extends Plugin {
     }
     if (count) new Notice(`Updated links in ${count} Carve note${count === 1 ? '' : 's'}`)
   }
+
+  private async claimCrvMd(file: TFile): Promise<void> {
+    const target = file.path.slice(0, -'.md'.length)
+    // A link click opens the note it creates; an empty Note.crv.md that nobody opens (a sync, a script) is left alone.
+    const opened = await new Promise<boolean>((resolve) => {
+      const done = (value: boolean): void => { this.app.workspace.offref(ref); window.clearTimeout(timer); resolve(value) }
+      const ref = this.app.workspace.on('file-open', (shown) => { if (shown === file) done(true) })
+      const timer = window.setTimeout(() => done(false), 1000)
+    })
+    if (!opened || this.app.vault.getAbstractFileByPath(file.path) !== file || this.app.vault.getAbstractFileByPath(target)) return
+    const leaves = this.app.workspace.getLeavesOfType('markdown').filter((leaf) => leaf.view instanceof TextFileView && leaf.view.file === file)
+    try { await this.app.vault.rename(file, target) } catch (error) { console.error('Carve: could not rename', file.path, error); return }
+    for (const leaf of leaves) await leaf.setViewState({ type: CARVE_VIEW_TYPE, state: { file: target, mode: 'source' }, active: true })
+  }
+
+
 
   /** A file appeared, vanished or moved, so links to it may have changed state. */
   private refreshLinks(): void { for (const leaf of this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE)) if (leaf.view instanceof CarveView) leaf.view.refreshLinks() }
