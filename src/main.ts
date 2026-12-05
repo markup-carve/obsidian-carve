@@ -4,7 +4,7 @@ import { EditorView } from '@codemirror/view'
 import { autocompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import { forEachDiagnostic, linter, openLintPanel } from '@codemirror/lint'
 import { parseWithDiagnostics, type Diagnostic } from '@markup-carve/carve'
-import { FuzzySuggestModal, HoverPopover, Modal, Notice, Platform, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TFolder, TextFileView, WorkspaceLeaf, setIcon, sanitizeHTMLToDom, finishRenderMath, loadMathJax, loadMermaid, loadPrism, normalizePath, prepareFuzzySearch, renderMath, type App, type FuzzyMatch, type HoverParent, type SettingDefinitionItem } from 'obsidian'
+import { FuzzySuggestModal, HoverPopover, Modal, Notice, Platform, Plugin, PluginSettingTab, Setting, TAbstractFile, TFile, TFolder, TextFileView, ItemView, WorkspaceLeaf, setIcon, sanitizeHTMLToDom, finishRenderMath, loadMathJax, loadMermaid, loadPrism, normalizePath, prepareFuzzySearch, renderMath, type App, type FuzzyMatch, type HoverParent, type SettingDefinitionItem } from 'obsidian'
 import { CarveIndex } from './indexer'
 import { extractMetadata, headingsFromDocument, withCrvExtension, type CarveMetadata } from './metadata'
 import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, renderCarve, safeDecodeURIComponent } from './render'
@@ -43,21 +43,24 @@ function exportMath(tex: string, display: boolean): HTMLElement {
   if (math.localName !== 'math' || parsed.getElementsByTagName('parsererror').length) return renderMath(tex, display)
   return activeDocument.importNode(math, true)
 }
+import { changeAt, collectReviewItems, reviewEdit, reviewAllSource, replyEdit, suggest, type ReviewEdit, type ReviewItem } from './review'
 
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'bmp', 'svg', 'webp', 'avif'])
 
 export const CARVE_VIEW_TYPE = 'carve-view'
+export const CARVE_REVIEW_TYPE = 'carve-review'
 export type CarveViewMode = 'preview' | 'source' | 'split' | 'visual'
 
 export interface CarveSettings {
   updateLinksOnRename: boolean
+  reviewAuthorName: string
   includes: {
     /** Expand `{{ path }}` directives in the reading view (PART 9 section 19). */
     enabled: boolean
   }
 }
 
-export const DEFAULT_SETTINGS: CarveSettings = { updateLinksOnRename: true, includes: { enabled: true } }
+export const DEFAULT_SETTINGS: CarveSettings = { updateLinksOnRename: true, reviewAuthorName: '', includes: { enabled: true } }
 
 interface CarveSearchEntry { path: string; searchable: string }
 class CarveSearchModal extends FuzzySuggestModal<CarveSearchEntry> {
@@ -132,7 +135,7 @@ export class CarveView extends TextFileView implements HoverParent {
 
   async onClose(): Promise<void> { if (this.resolveTimer !== null) window.clearTimeout(this.resolveTimer); this.hoverPopover?.unload(); this.destroyEditor() }
   // The mode is part of getState(), so the layout is saved for it to survive a restart.
-  setMode(mode: CarveViewMode): void { if (mode !== this.mode) { this.mode = mode; this.app.workspace.requestSaveLayout(); void this.draw() } }
+  setMode(mode: CarveViewMode): void { if (mode !== this.mode) { this.mode = mode; this.app.workspace.requestSaveLayout(); void this.draw(); this.plugin.refreshReview() } }
   /**
    * Re-render without touching an open editor's selection or undo history.
    * In split mode only the preview pane is redrawn, because `draw()` destroys
@@ -167,8 +170,17 @@ export class CarveView extends TextFileView implements HoverParent {
     await super.setState(state, result)
   }
   focusSource(): void { this.editor?.focus() }
-  setViewData(data: string, clear: boolean): void { this.source = data; this.plugin.scheduleStatus(); if (clear) this.contentEl.empty(); void this.draw() }
+  setViewData(data: string, clear: boolean): void { this.source = data; this.plugin.scheduleStatus(); this.plugin.refreshReview(); if (clear) this.contentEl.empty(); void this.draw() }
   getViewData(): string { return this.editor?.state.doc.toString() ?? this.source }
+  getReviewMode(): CarveViewMode { return this.mode }
+  reviewSelection(): { from: number; to: number; head: number } | null { const range = this.editor?.state.selection.main; return range ? { from: range.from, to: range.to, head: range.head } : null }
+  selectReview(from: number, to: number): void { this.editor?.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true }); this.editor?.focus() }
+  applyReview(edits: ReviewEdit[], selection?: { anchor: number; head: number }): void {
+    if (!edits.length) return
+    if (this.editor) this.editor.dispatch({ changes: edits, ...(selection ? { selection } : {}) })
+    else { for (const edit of [...edits].sort((a, b) => b.from - a.from)) this.source = this.source.slice(0, edit.from) + edit.insert + this.source.slice(edit.to); void this.draw() }
+    this.requestSave(); this.plugin.refreshReview(true)
+  }
   /** Rewrites the open buffer, unsaved edits included, and saves it; false when nothing changed. */
   rewriteSource(edit: (source: string) => LinkEdit[]): boolean {
     const current = this.getViewData()
@@ -255,6 +267,7 @@ export class CarveView extends TextFileView implements HoverParent {
                 delay = nextDelay
                 window.setTimeout(() => { if (this.editor === update.view) update.view.dispatch({ effects: lintDelay.reconfigure(linter(lintSource, lintOptions(delay))) }) }, 0)
               }
+              this.plugin.refreshReview()
               if (this.saveTimer !== null) window.clearTimeout(this.saveTimer)
               this.saveTimer = window.setTimeout(() => { this.requestSave(); this.saveTimer = null }, 250)
             }
@@ -1112,6 +1125,7 @@ class CarveSettingTab extends PluginSettingTab {
         this.plugin.settings.updateLinksOnRename = value
         await this.plugin.saveSettings()
       }))
+    new Setting(this.containerEl).setName('Review author name').setDesc('Written as author on suggestions, comments, and replies. Leave empty to write no author or time.').addText((text) => text.setValue(this.plugin.settings.reviewAuthorName).onChange(async (value) => { this.plugin.settings.reviewAuthorName = value; await this.plugin.saveSettings() }))
     new Setting(this.containerEl)
       .setName('Expand includes in the reading view')
       .setDesc('Replace {{ path }} directives with the file they name, resolved inside this vault. Turn it off to show the directive as written.')
@@ -1126,7 +1140,7 @@ export default class CarvePlugin extends Plugin {
   // Renames are handled one at a time: a scan sees the links the previous one wrote.
   private renameQueue: Promise<void> = Promise.resolve()
   index = new CarveIndex(this.app)
-  settings: CarveSettings = { updateLinksOnRename: DEFAULT_SETTINGS.updateLinksOnRename, includes: { ...DEFAULT_SETTINGS.includes } }
+  settings: CarveSettings = { updateLinksOnRename: DEFAULT_SETTINGS.updateLinksOnRename, reviewAuthorName: '', includes: { ...DEFAULT_SETTINGS.includes } }
   includeCache = new IncludeCache()
   private prismLoad: Promise<Prism | null> | null = null
   private statusItem: HTMLElement | null = null
@@ -1172,14 +1186,16 @@ export default class CarvePlugin extends Plugin {
     this.statusItem = this.addStatusBarItem()
     this.statusItem.hide()
     this.statusItem.addEventListener('click', () => this.showIssues())
-    this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.scheduleStatus()))
+    this.registerEvent(this.app.workspace.on('active-leaf-change', () => { this.scheduleStatus(); this.refreshReview() }))
     this.addSettingTab(new CarveSettingTab(this.app, this))
+    this.registerView(CARVE_REVIEW_TYPE, (leaf) => new CarveReviewView(leaf, this))
     this.registerView(CARVE_VIEW_TYPE, (leaf) => new CarveView(leaf, this)); this.registerExtensions(['crv'], CARVE_VIEW_TYPE); await this.index.start()
     this.registerEvent(this.app.vault.on('modify', (file: TAbstractFile) => this.invalidate(file.path)))
     this.registerEvent(this.app.vault.on('create', (file: TAbstractFile) => { this.invalidate(file.path); this.refreshLinks() }))
     this.registerEvent(this.app.vault.on('delete', (file: TAbstractFile) => { this.invalidate(file.path); this.refreshLinks() }))
     this.registerEvent(this.app.vault.on('rename', (file: TAbstractFile, oldPath: string) => { this.invalidate(oldPath); this.invalidate(file.path); this.refreshLinks(); if (file instanceof TFile && this.settings.updateLinksOnRename) { const newPath = file.path; this.renameQueue = this.renameQueue.then(() => this.updateRenamedLinks(oldPath, newPath)).catch((error: unknown) => console.error('Carve: updating links after a rename failed', error)) } }))
     this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => { if (file instanceof TFolder) menu.addItem((item) => item.setTitle('New Carve note').setIcon('file-plus').onClick(() => void this.createCarveNote(file))) }))
+    this.registerReviewCommands()
     this.addCommand({ id: 'new-note', name: 'Create new note', callback: () => { const parent = this.app.fileManager.getNewFileParent(this.app.workspace.getActiveFile()?.path ?? ''); void this.createCarveNote(parent) } })
     for (const [id, name, mode] of [['reading-view', 'Open reading view', 'preview'], ['source-view', 'Open source view', 'source'], ['split-view', 'Open live split view', 'split'], ['visual-view', 'Open experimental visual editor', 'visual']] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view) return false; if (!checking) view.setMode(mode); return true } })
     this.addCommand({ id: 'show-parse-issues', name: 'Show parse issues', checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view || (view.getMode() !== 'source' && view.getMode() !== 'split')) return false; return checking || view.showParseIssues() } })
@@ -1225,9 +1241,45 @@ export default class CarvePlugin extends Plugin {
 
   async loadSettings(): Promise<void> {
     const stored = (await this.loadData()) as Partial<CarveSettings> | null
-    this.settings = { updateLinksOnRename: stored?.updateLinksOnRename ?? DEFAULT_SETTINGS.updateLinksOnRename, includes: { ...DEFAULT_SETTINGS.includes, ...(stored?.includes ?? {}) } }
+    this.settings = { updateLinksOnRename: stored?.updateLinksOnRename ?? DEFAULT_SETTINGS.updateLinksOnRename, reviewAuthorName: stored?.reviewAuthorName ?? '', includes: { ...DEFAULT_SETTINGS.includes, ...(stored?.includes ?? {}) } }
   }
 
+  private reviewTimer: number | null = null
+  /** `now` after a review edit: cards must not keep offsets from before the edit. */
+  refreshReview(now = false): void {
+    if (this.reviewTimer !== null) window.clearTimeout(this.reviewTimer)
+    const run = () => { this.reviewTimer = null; for (const leaf of this.app.workspace.getLeavesOfType(CARVE_REVIEW_TYPE)) if (leaf.view instanceof CarveReviewView) leaf.view.refresh() }
+    if (now) run(); else this.reviewTimer = window.setTimeout(run, 300)
+  }
+  private reviewView(): CarveView | null { return this.app.workspace.getActiveViewOfType(CarveView) }
+  async openReviewPanel(): Promise<void> {
+    let leaf: WorkspaceLeaf | null = this.app.workspace.getLeavesOfType(CARVE_REVIEW_TYPE)[0] ?? null
+    if (!leaf) { leaf = this.app.workspace.getRightLeaf(false); await leaf?.setViewState({ type: CARVE_REVIEW_TYPE, active: false }) }
+    if (leaf) await this.app.workspace.revealLeaf(leaf)
+    this.refreshReview()
+  }
+  private registerReviewCommands(): void {
+    this.addCommand({ id: 'open-review-panel', name: 'Open review panel', callback: () => void this.openReviewPanel() })
+    for (const [id, name, action] of [['accept-change', 'Accept change at cursor', 'accept'], ['reject-change', 'Reject change at cursor', 'reject']] as const) this.addCommand({ id, name, checkCallback: (checking) => {
+      const view = this.reviewView(), position = view?.reviewSelection(); if (!view?.file || !position) return false
+      const item = changeAt(collectReviewItems(view.getViewData()), position.head)
+      if (!item) return false; if (!checking) view.applyReview([reviewEdit(item, action)]); return true
+    } })
+    for (const [id, name, direction] of [['next-change', 'Next change', 1], ['previous-change', 'Previous change', -1]] as const) this.addCommand({ id, name, checkCallback: (checking) => {
+      const view = this.reviewView(), position = view?.reviewSelection(); if (!view?.file || !position) return false
+      const items = collectReviewItems(view.getViewData()).filter((item) => item.kind !== 'comment'); const target = direction > 0 ? items.find((item) => item.from >= position.to && item.from > position.from) : [...items].reverse().find((item) => item.to <= position.from && item.from < position.from)
+      if (!target) return false; if (!checking) view.selectReview(target.from, target.markTo); return true
+    } })
+    for (const [id, name, action] of [['accept-all-changes', 'Accept all changes', 'accept'], ['reject-all-changes', 'Reject all changes', 'reject']] as const) this.addCommand({ id, name, checkCallback: (checking) => {
+      const view = this.reviewView(); if (!view?.file || !view.reviewSelection()) return false
+      const items = collectReviewItems(view.getViewData()).filter((item) => item.kind !== 'comment'); if (!items.length) return false
+      if (!checking) new ReviewConfirmModal(this.app, `${name} (${items.length})?`, () => view.applyReview(reviewAllSource(view.getViewData(), action))).open(); return true
+    } })
+    for (const [kind, name] of [['delete', 'Suggest deletion'], ['replace', 'Suggest replacement'], ['insert', 'Suggest insertion'], ['comment', 'Add comment']] as const) this.addCommand({ id: `suggest-${kind}`, name, checkCallback: (checking) => {
+      const view = this.reviewView(), selection = view?.reviewSelection(); if (!view?.file || !selection || ((kind === 'delete' || kind === 'replace') && selection.from === selection.to)) return false
+      if (!checking) { const result = suggest(kind, view.getViewData(), selection.from, selection.to, this.settings.reviewAuthorName); if (result instanceof Error) { new Notice(result.message); return true } view.applyReview([result.edit], { anchor: result.anchor, head: result.head }); view.focusSource() } return true
+    } })
+  }
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings)
     this.includeCache.clear()
@@ -1330,3 +1382,66 @@ function linkCandidates(wanted: string, sourcePath: string): string[] {
 }
 
 function showIssueNotice(issues: readonly Diagnostic[]): void { if (issues.length) new Notice(issues.map((entry) => entry.message).join('\n'), 10000) }
+class ReviewConfirmModal extends Modal {
+  constructor(app: App, private message: string, private confirm: () => void) { super(app) }
+  onOpen(): void { this.contentEl.createEl('p', { text: this.message }); const button = this.contentEl.createEl('button', { text: 'Confirm', cls: 'mod-warning' }); button.addEventListener('click', () => { this.confirm(); this.close() }); const cancel = this.contentEl.createEl('button', { text: 'Cancel' }); cancel.addEventListener('click', () => this.close()) }
+}
+
+const REVIEW_LABELS: Record<ReviewItem['kind'], string> = { insert: 'Insertion', delete: 'Deletion', replace: 'Replacement', comment: 'Comment' }
+
+class CarveReviewView extends ItemView {
+  constructor(leaf: WorkspaceLeaf, private plugin: CarvePlugin) { super(leaf) }
+  getViewType(): string { return CARVE_REVIEW_TYPE }
+  getDisplayText(): string { return 'Carve review' }
+  getIcon(): string { return 'message-square' }
+  async onOpen(): Promise<void> { this.refresh() }
+  private rendered = ''
+  private bound: CarveView | null = null
+  refresh(): void {
+    // The most recent main-area leaf, so focusing the panel keeps its note and a Markdown file clears it.
+    const recent = this.app.workspace.getMostRecentLeaf()?.view
+    const view = recent instanceof CarveView && recent.file ? recent : null
+    // Focusing the panel changes the active leaf; redrawing then would drop an open reply.
+    const key = view?.file ? `${view.file.path}\n${view.getReviewMode()}\n${view.getViewData()}` : ''
+    if (key === this.rendered && view === this.bound && this.contentEl.hasChildNodes()) return
+    this.rendered = key; this.bound = view
+    const root = this.contentEl; root.empty(); root.addClass('carve-review')
+    if (!view?.file) { root.createEl('p', { text: 'Open a Carve note to review its changes.' }); return }
+    if (view.getReviewMode() === 'visual') root.createEl('p', { text: 'Switch to Source or Live split to review changes.' })
+    const items = collectReviewItems(view.getViewData())
+    if (!items.length) { root.createEl('p', { text: 'No changes or comments in this note.' }); return }
+    for (const item of items) this.card(root, view, item)
+  }
+  private card(root: HTMLElement, view: CarveView, item: ReviewItem): void {
+    const card = root.createDiv({ cls: ['carve-review-card', `is-${item.kind}`] })
+    card.createDiv({ cls: 'carve-review-kind', text: REVIEW_LABELS[item.kind] })
+    if (item.anchor !== undefined) card.createEl('pre', { cls: 'carve-review-anchor', text: item.anchor })
+    if (item.old !== undefined) card.createEl('pre', { cls: 'carve-review-old', text: item.old })
+    if (item.new !== undefined) card.createEl('pre', { cls: item.kind === 'comment' ? 'carve-review-note' : 'carve-review-new', text: item.new })
+    const who = (meta: { author?: string; datetime?: string }) => [meta.author, meta.datetime].filter(Boolean).join(' · ')
+    if (item.deleted) { card.createEl('small', { text: `Deleted: ${who(item.deleted)}` }); card.createEl('small', { text: `Inserted: ${who(item)}` }) }
+    else if (item.author || item.datetime) card.createEl('small', { text: who(item) })
+    for (const reply of item.replies) {
+      const line = card.createDiv({ cls: 'carve-review-reply' })
+      if (reply.author) line.createEl('strong', { text: `${reply.author}: ` })
+      line.appendText(reply.text)
+    }
+    card.addEventListener('click', () => { if (view.getReviewMode() === 'source' || view.getReviewMode() === 'split') view.selectReview(item.from, item.markTo) })
+    if (view.getReviewMode() === 'visual') return
+    const actions = card.createDiv({ cls: 'carve-review-actions' })
+    const button = (label: string, run: () => void, cls?: string): HTMLButtonElement => { const el = actions.createEl('button', { text: label, cls }); el.addEventListener('click', (event) => { event.stopPropagation(); run() }); return el }
+    if (item.kind === 'comment') button('Resolve', () => view.applyReview([reviewEdit(item, 'resolve')]), 'mod-cta')
+    else { button('Accept', () => view.applyReview([reviewEdit(item, 'accept')]), 'mod-cta'); button('Reject', () => view.applyReview([reviewEdit(item, 'reject')])) }
+    const reply = button('Reply', () => {
+      reply.disabled = true
+      const form = card.createDiv({ cls: 'carve-review-form' })
+      form.addEventListener('click', (event) => event.stopPropagation())
+      const box = form.createEl('textarea', { attr: { 'aria-label': 'Reply', rows: '3' } })
+      const error = form.createEl('p', { cls: 'carve-review-error' })
+      const row = form.createDiv({ cls: 'carve-review-actions' })
+      row.createEl('button', { text: 'Save', cls: 'mod-cta' }).addEventListener('click', () => { const edit = replyEdit(item, box.value.trim(), this.plugin.settings.reviewAuthorName); if (edit instanceof Error) error.setText(edit.message); else view.applyReview([edit]) })
+      row.createEl('button', { text: 'Cancel' }).addEventListener('click', () => { form.remove(); reply.disabled = false })
+      box.focus()
+    })
+  }
+}

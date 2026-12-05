@@ -109,6 +109,10 @@ Raw HTML stays disabled on the vault rendering path.
 Obsidian's Graph, core Backlinks pane, and global search do not index `.crv`
 metadata; the plugin supplies its own views.
 
+## Review changes
+
+Open the review panel from the command palette to inspect CriticMarkup changes and comments in a Carve note. Accept, reject, resolve, or reply to individual items in the sidebar. Source and Live split also provide suggestion and navigation commands. See [Review changes](docs/reference.md#review-changes).
+
 ## Includes and export
 
 The reading view expands contained `{{ path }}` includes by default, relative

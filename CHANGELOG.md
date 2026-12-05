@@ -11,6 +11,7 @@
 - Underline parse issues in Source and Live split; tap an underline on mobile to read its message.
 - Add **Show parse issues** to open the Source editor's lint panel.
 - Copy rendered notes as HTML, export standalone HTML files, and print or save as PDF on desktop.
+- Review CriticMarkup changes and comments in a sidebar panel, with accept, reject, resolve, reply, and suggestion commands.
 - Render math and Mermaid diagrams in Reading view and Live split preview.
 - Show Carve callouts with Obsidian titles, icons, and styling.
 - Show list properties as separate pills in the inspector, including `#tag` pills for tags.
