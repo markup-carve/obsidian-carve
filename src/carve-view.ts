@@ -680,7 +680,7 @@ export class CarveView extends TextFileView implements HoverParent {
     for (const link of Array.from(root.querySelectorAll<HTMLAnchorElement>('a.carve-wikilink'))) {
       const target = safeDecodeURIComponent(link.getAttribute('href') ?? '')
       link.addClass('internal-link')
-      link.toggleClass('is-unresolved', this.plugin.resolveWiki(target, link.getAttribute(ORIGIN_ATTRIBUTE) ?? this.file?.path ?? '') === null)
+      link.toggleClass('is-unresolved', !target.startsWith('#') && this.plugin.resolveWiki(target, link.getAttribute(ORIGIN_ATTRIBUTE) ?? this.file?.path ?? '') === null)
     }
   }
 

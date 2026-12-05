@@ -254,18 +254,19 @@ export async function expandForPreview(source: string, options: PreviewExpansion
       return { text, id: vaultPath }
     }
     const explicitExtensions = options.renderOptions?.extensions
-    const extensions = explicitExtensions !== undefined ? (explicitExtensions.length ? explicitExtensions : undefined)
-      : (needsWikiExtension ? WIKI_EXTENSIONS : undefined)
+    const extensions = needsWikiExtension
+      ? [...WIKI_EXTENSIONS, ...(explicitExtensions ?? []).filter((extension) => !WIKI_EXTENSIONS.some((wiki) => wiki.name === extension.name))]
+      : explicitExtensions?.length ? explicitExtensions : undefined
     const result = parseWithDiagnostics(rewritten, { ...parseOptions, ...(extensions ? { extensions } : {}), includes: { resolver, file: sourcePath } })
     // A cold or warm child can be the first file with canonical wiki syntax.
     // Reparse once with the extension; this pass does not consume an include round.
-    if (options.renderOptions?.extensions === undefined && foundCanonicalWiki && !needsWikiExtension) { needsWikiExtension = true; round--; continue }
+    if (foundCanonicalWiki && !needsWikiExtension) { needsWikiExtension = true; round--; continue }
     const dependencies = includeDependencies(result.document)
 
     if (pending.size === 0 || round >= maxRounds) {
       return {
         doc: result.document,
-        wikiExtensionActive: options.renderOptions?.extensions === undefined && needsWikiExtension,
+        wikiExtensionActive: needsWikiExtension,
         diagnostics: classifyDiagnostics(result.diagnostics.filter((entry) => entry.code.startsWith('include-')), sources),
         suppressed: result.suppressedDiagnostics,
         watchPaths: watchPathsOf(dependencies, attempted),
@@ -339,7 +340,14 @@ export async function renderCarveWithIncludes(source: string, options: PreviewEx
   const expansion = await expandForPreview(source, options)
   const renderOptions: PreviewRenderOptions = options.renderOptions ?? {}
   stampIncludeOrigins(expansion.doc)
-  const finalOptions = { ...(expansion.wikiExtensionActive ? RENDER_OPTIONS : { rawHtml: false }), ...renderOptions, rawHtml: false }
+  const finalOptions = {
+    ...(expansion.wikiExtensionActive ? RENDER_OPTIONS : { rawHtml: false }),
+    ...renderOptions,
+    ...(expansion.wikiExtensionActive ? {
+      renderers: { ...RENDER_OPTIONS.renderers, ...renderOptions.renderers },
+    } : {}),
+    rawHtml: false,
+  }
   const html = options.transforms?.length ? renderWithDocumentTransforms(expansion.doc, options.transforms, finalOptions).html : render(expansion.doc, finalOptions)
   return { ...expansion, html }
 }

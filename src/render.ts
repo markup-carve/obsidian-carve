@@ -1,4 +1,4 @@
-import { parse, render, type DocumentNode } from '@markup-carve/carve'
+import { parse, render, type DocumentNode, type InlineExtensionNode } from '@markup-carve/carve'
 import { wikilinks } from '@markup-carve/carve/extensions'
 import { byteToUtf16, mappedNodes, type MappedNode } from './engine.js'
 import { escapeWikiTarget } from './wiki-source.js'
@@ -84,7 +84,7 @@ function asWikiMatch(match: LegacyMatch): WikiMatch {
 /** Use the positioned extension node for decoded targets, including escaped `]`. */
 function canonicalWikiMatch(source: string, node: MappedNode): WikiMatch | null {
   if (node.type !== 'inline_extension') return null
-  const record = node.node as { name?: string; props?: { target?: string }; fallback?: Array<{ value?: string }>; source?: { body?: string }; attrs?: { keyValues?: [string, string][] } }
+  const record = node.node as Record<string, unknown> & InlineExtensionNode
   if (record.name !== 'carve.wiki' || typeof record.props?.target !== 'string') return null
   const start = node.start
   const targetStart = start + 6
@@ -100,12 +100,13 @@ function canonicalWikiMatch(source: string, node: MappedNode): WikiMatch | null 
   }
   const fullTarget = record.props.target
   const fragmentAt = fullTarget.indexOf('#')
+  const fallback = record.fallback?.[0]
   return {
     start, end: node.end, targetStart, targetEnd, legacy: false,
     embed: record.attrs?.keyValues?.some(([key]) => key === 'embed') ?? false,
     target: fragmentAt < 0 ? fullTarget : fullTarget.slice(0, fragmentAt),
     fragment: fragmentAt < 0 ? '' : fullTarget.slice(fragmentAt),
-    alias: record.source?.body?.includes('|') ? record.fallback?.[0]?.value ?? '' : '',
+    alias: record.source?.body.includes('|') && fallback?.type === 'text' ? fallback.value : '',
   }
 }
 
@@ -128,8 +129,10 @@ export function wikilinkMatches(source: string, document?: DocumentNode): WikiMa
     const match = canonicalWikiMatch(source, node)
     if (match) matches.push(match)
   }
-  matches.sort((a, b) => a.start - b.start)
-  return matches
+  const canonicalMatches = matches.filter((match) => !match.legacy)
+  const distinct = matches.filter((match) => !match.legacy || !canonicalMatches.some((node) => match.start < node.end && node.start < match.end))
+  distinct.sort((a, b) => a.start - b.start)
+  return distinct
 }
 
 // `encodeURIComponent` leaves `(` and `)` alone, and an unbalanced one ends a

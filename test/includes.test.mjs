@@ -347,6 +347,18 @@ test('a parse-stage extension reaches the parse the expansion runs', async () =>
   assert.notEqual(result.html, carveToHtml(source, { rawHtml: false }))
 })
 
+test('a caller extension and the standard wiki extension both render in one include', async () => {
+  const files = new Map([['child.crv', 'See :wiki[Guide].\n']])
+  const gateway = { mtime: (path) => files.has(path) ? 1 : null, read: async (path) => files.get(path) }
+  const tabs = ':::: tabs\n::: tab "One"\nA\n:::\n::::\n'
+  const source = `${tabs}\n{{ child.crv }}\n`
+  const result = await renderCarveWithIncludes(source, {
+    sourcePath: 'root.crv', gateway, renderOptions: { rawHtml: false, extensions: tabsExtensions },
+  })
+  assert.ok(result.html.includes(carveToHtml(tabs, { rawHtml: false, extensions: tabsExtensions }).trim()))
+  assert.match(result.html, /href="Guide" class="carve-wikilink"/)
+})
+
 test('the heading-id policy is the one the caller configured', async () => {
   // The resolve that assigns the ids runs HERE, before the seam's own, so a
   // policy left off this call is a policy the seam can no longer apply. The

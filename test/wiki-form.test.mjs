@@ -21,6 +21,16 @@ test('a canonical nested target leaves its alias outside the rename span', () =>
   assert.equal(source.slice(match.targetEnd), '|bar]]')
 })
 
+test('canonical nested brackets do not create an overlapping legacy link', () => {
+  const source = ':wiki[[draft]] and [[Old]]'
+  assert.deepEqual(wikilinkMatches(source).map(({ target, legacy }) => [target, legacy]), [['[draft]', false], ['Old', true]])
+  assert.equal(convertLegacyWiki(source).text, ':wiki[[draft]] and :wiki[Old]')
+  const wrapped = '[[:wiki[Note]]]'
+  assert.deepEqual(wikilinkMatches(wrapped).map(({ target, legacy }) => [target, legacy]), [['Note', false]])
+  assert.equal(convertLegacyWiki(wrapped).text, wrapped)
+  assert.match(renderCarve(wrapped), /^<p>\[\[<a href="Note"/)
+})
+
 test('a plugin-written note renders the same links in the Reading view and standard carve-js wiki extension', () => {
   const completed = wikiInsertion('See [[Gui', 6, 9, 'Guide')
   const note = `See ${completed.insert} and :wiki[Guide#Start|the guide].\n`
