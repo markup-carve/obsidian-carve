@@ -22,7 +22,8 @@ export async function decorateRich(root: HTMLElement, renderers: RichRenderers, 
     await renderers.finishRenderMath()
     if (!current()) return
   }
-  const diagrams = Array.from(root.querySelectorAll<HTMLElement>(`${scope}pre code.language-mermaid`))
+  // A fence may spell the language `Mermaid`; the class keeps that case.
+  const diagrams = Array.from(root.querySelectorAll<HTMLElement>(`${scope}pre code`)).filter((code) => Array.from(code.classList).some((name) => name.toLowerCase() === 'language-mermaid'))
   if (!diagrams.length) return
   const mermaid = await renderers.loadMermaid()
   if (!current()) return

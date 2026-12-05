@@ -291,9 +291,9 @@ export class CarveView extends TextFileView {
     const unlink = toolbar.createEl('button', { text: 'Unlink', attr: { type: 'button', title: 'Remove link' } })
     unlink.addEventListener('mousedown', (event) => { event.preventDefault(); if (unlinkVisualSelection(surface)) sync(); surface.focus() })
     const undo = toolbar.createEl('button', { text: 'Undo', attr: { type: 'button' } })
-    undo.addEventListener('mousedown', (event) => { event.preventDefault(); if (historyIndex > 0) { restoreVisualSnapshot(surface, history[--historyIndex]!); ensureTablePlaceholders(surface); sync(false) } surface.focus() })
+    undo.addEventListener('mousedown', (event) => { event.preventDefault(); if (historyIndex > 0) { restoreVisualSnapshot(surface, history[--historyIndex]!); void this.decorateVisualRich(surface); ensureTablePlaceholders(surface); sync(false) } surface.focus() })
     const redo = toolbar.createEl('button', { text: 'Redo', attr: { type: 'button' } })
-    redo.addEventListener('mousedown', (event) => { event.preventDefault(); if (historyIndex + 1 < history.length) { restoreVisualSnapshot(surface, history[++historyIndex]!); ensureTablePlaceholders(surface); sync(false) } surface.focus() })
+    redo.addEventListener('mousedown', (event) => { event.preventDefault(); if (historyIndex + 1 < history.length) { restoreVisualSnapshot(surface, history[++historyIndex]!); void this.decorateVisualRich(surface); ensureTablePlaceholders(surface); sync(false) } surface.focus() })
     let openOpaqueEditor: (target: EventTarget | null) => boolean = () => false
     const insertAdvanced = (label: string, kind: string, source: string): void => {
       const button = toolbar.createEl('button', { text: label, attr: { type: 'button', title: `Insert ${kind}`, 'aria-label': `Insert ${kind}` } })
@@ -470,8 +470,8 @@ export class CarveView extends TextFileView {
     surface.addEventListener('keydown', (event) => {
       if (event.ctrlKey || event.metaKey) {
         const key = event.key.toLowerCase()
-        if (key === 'z' && !event.shiftKey) { event.preventDefault(); if (historyIndex > 0) { restoreVisualSnapshot(surface, history[--historyIndex]!); ensureTablePlaceholders(surface); sync(false) }; return }
-        if (key === 'y' || (key === 'z' && event.shiftKey)) { event.preventDefault(); if (historyIndex + 1 < history.length) { restoreVisualSnapshot(surface, history[++historyIndex]!); ensureTablePlaceholders(surface); sync(false) }; return }
+        if (key === 'z' && !event.shiftKey) { event.preventDefault(); if (historyIndex > 0) { restoreVisualSnapshot(surface, history[--historyIndex]!); void this.decorateVisualRich(surface); ensureTablePlaceholders(surface); sync(false) }; return }
+        if (key === 'y' || (key === 'z' && event.shiftKey)) { event.preventDefault(); if (historyIndex + 1 < history.length) { restoreVisualSnapshot(surface, history[++historyIndex]!); void this.decorateVisualRich(surface); ensureTablePlaceholders(surface); sync(false) }; return }
         const tag = key === 'b' ? 'strong' : key === 'i' ? 'em' : null
         if (tag) { event.preventDefault(); if (inlineCommand(tag)) sync(); return }
         if (event.key === 'Enter') { event.preventDefault(); if (toggleVisualTaskAtSelection(surface)) sync(); return }

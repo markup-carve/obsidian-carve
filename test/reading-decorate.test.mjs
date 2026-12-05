@@ -67,3 +67,11 @@ test('author classes named math or admonition are left alone', async () => {
   decorateCallouts(root, () => {})
   assert.equal(root.querySelector('.callout-title'), null)
 })
+
+test('a Mermaid fence written with capitals still renders', async () => {
+  const root = article(render('``` Mermaid\ngraph TD; A-->B\n```'))
+  const sources = []
+  await decorateRich(root, { loadMathJax: async () => {}, renderMath: () => root.ownerDocument.createElement('span'), finishRenderMath: async () => {}, loadMermaid: async () => ({ render: async (id, source) => { sources.push(source.trim()); return { svg: '<svg></svg>' } } }) })
+  assert.deepEqual(sources, ['graph TD; A-->B'])
+  assert.equal(root.querySelectorAll('svg').length, 1)
+})
