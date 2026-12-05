@@ -75,6 +75,7 @@ class CarveConstructModal extends Modal {
 export class CarveView extends TextFileView implements HoverParent {
   hoverPopover: HoverPopover | null = null
   private issueAction: HTMLElement | null = null
+  private issues: Diagnostic[] = []
   private hoverPending: HoverPopover | null = null
   private mode: CarveViewMode = 'preview'
   private source = ''
@@ -105,7 +106,7 @@ export class CarveView extends TextFileView implements HoverParent {
     this.addAction('columns-2', 'Live split view', () => this.setMode('split'))
     this.addAction('paintbrush', 'Experimental visual editor', () => this.setMode('visual'))
     // Obsidian mobile hides the status bar, so the parse issue count moves into the view header there.
-    if (Platform.isMobile) { this.issueAction = this.addAction('alert-triangle', 'Carve issues', () => this.plugin.showIssues()); this.issueAction.hide() }
+    if (Platform.isMobile) { this.issueAction = this.addAction('alert-triangle', 'Carve issues', () => showIssueNotice(this.issues)); this.issueAction.hide() }
     // Index writes include this view's own debounced saves. Redrawing an active
     // editor here would destroy its selection and browser undo history.
     this.registerEvent(this.plugin.index.on('changed', () => { if (this.mode === 'preview') void this.draw() }))
@@ -135,7 +136,9 @@ export class CarveView extends TextFileView implements HoverParent {
     if (aside && this.inspectorMetadata) { aside.empty(); this.drawInspector(aside, this.inspectorMetadata) }
   }
   getMode(): CarveViewMode { return this.mode }
-  setIssueCount(count: number): void {
+  setIssues(issues: Diagnostic[]): void {
+    this.issues = issues
+    const count = issues.length
     if (!this.issueAction) return
     if (!count) { this.issueAction.hide(); return }
     this.issueAction.setAttribute('aria-label', `${count} Carve issue${count === 1 ? '' : 's'}`)
@@ -1052,10 +1055,10 @@ export default class CarvePlugin extends Plugin {
     if (source !== this.statusSource) { this.statusSource = source; this.statusIssues = view?.file ? view.parseIssues() : [] }
     if (this.statusIssues.length) { this.statusItem?.setText(`${this.statusIssues.length} Carve issue${this.statusIssues.length === 1 ? '' : 's'}`); this.statusItem?.show() }
     else this.statusItem?.hide()
-    view?.setIssueCount(this.statusIssues.length)
+    view?.setIssues(this.statusIssues)
   }
 
-  showIssues(): void { if (this.statusIssues.length) new Notice(this.statusIssues.map((entry) => entry.message).join('\n'), 10000) }
+  showIssues(): void { showIssueNotice(this.statusIssues) }
 
   async loadSettings(): Promise<void> {
     const stored = (await this.loadData()) as Partial<CarveSettings> | null
@@ -1162,3 +1165,5 @@ function linkCandidates(wanted: string, sourcePath: string): string[] {
   const parent = sourcePath.includes('/') ? sourcePath.slice(0, sourcePath.lastIndexOf('/')) : ''
   return [normalizePath(`${parent}/${wanted}`), normalizePath(wanted)]
 }
+
+function showIssueNotice(issues: readonly Diagnostic[]): void { if (issues.length) new Notice(issues.map((entry) => entry.message).join('\n'), 10000) }
