@@ -360,7 +360,7 @@ test('keeps comment markers inside HTML attributes literal', () => {
   const result = markdownToCarve('<span title="%%secret%%">text</span> %%visible%%')
   assert.match(result.source, /title="%%secret%%"/)
   assert.match(result.source, /\{% visible %\}/)
-  assert.deepEqual(result.losses, [])
+  assert.ok(result.losses.every((loss) => loss.startsWith('raw HTML shown as code')))
 })
 
 test('pairs comment markers around emphasis', () => {
@@ -387,7 +387,7 @@ test('leaves Obsidian markers in raw HTML and multiline code spans', () => {
     const result = markdownToCarve(source)
     assert.match(result.source, /%%literal%% \[\[x\]\]/)
     assert.doesNotMatch(result.source, /:wiki\[x\]|\{% literal %\}/)
-    assert.deepEqual(result.losses, [])
+    assert.ok(result.losses.every((loss) => loss.startsWith('raw HTML shown as code')))
   }
 })
 
@@ -497,4 +497,16 @@ test('a reference definition moves with the links that use it', () => {
   const source = markdownToCarve('[B][ref]\n\n[ref]: B.md\n', options).source
   assert.match(source, /\[ref\]: B\.crv/)
   assert.doesNotMatch(source, /B\.md/)
+})
+
+test('a nested quote line that repeats an outer line stays nested', () => {
+  const tree = parse(markdownToCarve('> [!note]\n> > Inner\n> > Repeat\n> Repeat\n').source)
+  const callout = tree.children[0]
+  const quote = callout.children.find((node) => node.type === 'block_quote')
+  assert.match(JSON.stringify(quote), /Inner[^]*Repeat/)
+  assert.ok(callout.children.some((node) => node.type === 'paragraph' && JSON.stringify(node).includes('Repeat')))
+})
+
+test('raw HTML is reported because the Carve preview shows it as code', () => {
+  assert.ok(markdownToCarve('<img src="photo.png">\n').losses.some((loss) => loss.includes('raw HTML')))
 })

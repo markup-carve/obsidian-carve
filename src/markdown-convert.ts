@@ -135,10 +135,21 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
           const paragraph = nested.type === 'block_quote' ? nested.children?.[0] : undefined
           if (paragraph?.type !== 'paragraph') continue
           const parts = paragraph.children ?? []
+          // Walk the callout's lines in order, so a repeated text matches the line it came from.
+          const depth = (line: string): number => /^\s*((?:> ?)*)/.exec(line)![1].replace(/ /g, '').length
+          const stripped = (line: string): string => line.replace(/^\s*(?:> ?)*/, '')
+          let cursor = 0
+          const lineOf = (value: string): number => {
+            const found = region.findIndex((line, at) => at >= cursor && stripped(line) === value)
+            if (found >= 0) cursor = found + 1
+            return found
+          }
+          if (parts[0]?.type === 'text') lineOf(parts[0].value ?? '')
           for (let split = 2; split < parts.length; split += 2) {
             if (parts[split - 1]?.type !== 'soft_break' || parts[split]?.type !== 'text') continue
             const value = parts[split].value ?? ''
-            if (!region.some((line) => /^\s*> ?(?!>)/.test(line) && line.replace(/^\s*> ?/, '') === value)) continue
+            const at = lineOf(value)
+            if (at < 0 || depth(region[at]) !== 1) continue
             nested.children![0] = { ...paragraph, children: parts.slice(0, split - 1) }
             body.splice(index + 1, 0, { type: 'paragraph', children: parts.slice(split) })
             break
@@ -333,6 +344,8 @@ export function markdownToCarve(source: string, options: Options = {}): Conversi
   const losses = imported.diagnostics.filter((entry) => entry.channel === 'render-loss' || entry.fidelity === 'degraded' || entry.fidelity === 'dropped').map((entry) => entry.message)
   const document = imported.document as unknown as TreeNode
   document.children = transformBlocks(document.children ?? [], options, losses, source)
+  const rawHtml = (nodes: TreeNode[]): TreeNode[] => nodes.flatMap((node) => [...(node.type === 'raw_block' || node.type === 'raw_inline' ? [node] : []), ...rawHtml(node.children ?? [])])
+  for (const node of rawHtml(document.children ?? [])) losses.push(`raw HTML shown as code: ${String(node.value ?? '').trim().slice(0, 40)}`)
   const written = write(document as unknown as Parameters<typeof write>[0])
   return { source: escapes.reduce((text, [token, escaped]) => text.replaceAll(token, escaped), written), losses }
 }
