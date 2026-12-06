@@ -1,0 +1,249 @@
+import { parse, write } from '@markup-carve/carve'
+import { importDocument } from '@markup-carve/carve/import'
+import { toMarkdown } from '@markup-carve/carve/export'
+import { includePathForWikiTarget } from './wiki-convert.js'
+import { withCrvExtension } from './metadata.js'
+
+export interface Conversion { source: string; losses: string[] }
+
+export function folderLossLines(items: { path: string; losses: string[] }[]): string[] {
+  return items.filter((item) => item.losses.length).flatMap((item) => [`${item.path}: ${item.losses.length} losses`, ...item.losses.slice(0, 5).map((loss) => `  ${loss}`), ...(item.losses.length > 5 ? [`  +${item.losses.length - 5} more`] : [])])
+}
+
+export async function currentConversionSource(filePath: string, activePath: string | undefined, buffer: (() => string) | undefined, read: () => Promise<string>): Promise<string> {
+  return activePath === filePath && buffer ? buffer() : read()
+}
+
+export async function replaceConvertedNote<T extends { path: string }>(file: T, target: string, content: string, rename: (file: T, path: string) => Promise<void>, modify: (file: T, content: string) => Promise<void>): Promise<void> {
+  const original = file.path
+  await rename(file, target)
+  try { await modify(file, content) }
+  catch (error) {
+    try { await rename(file, original) }
+    catch (rollbackError) { throw new AggregateError([error, rollbackError], `Conversion failed and ${original} could not be restored`) }
+    throw error
+  }
+}
+
+export async function readFolderConversionSources<T extends { path: string }>(files: T[], buffers: ReadonlyMap<string, () => string>, read: (file: T) => Promise<string>): Promise<{ sources: { file: T; source: string }[]; failed: T[] }> {
+  const sources: { file: T; source: string }[] = []
+  const failed: T[] = []
+  for (const file of files) {
+    try { sources.push({ file, source: buffers.get(file.path)?.() ?? await read(file) }) }
+    catch { failed.push(file) }
+  }
+  return { sources, failed }
+}
+
+export function availableNotePath(path: string, exists: (path: string) => boolean): string {
+  if (!exists(path)) return path
+  const dot = path.lastIndexOf('.')
+  const stem = path.slice(0, dot), extension = path.slice(dot)
+  let number = 1
+  while (exists(`${stem} ${number}${extension}`)) number++
+  return `${stem} ${number}${extension}`
+}
+
+type TreeNode = { type: string; value?: string; children?: TreeNode[]; [key: string]: unknown }
+type Options = { resolve?: (target: string) => 'carve' | 'markdown' | null; resolvePath?: (target: string) => string | null; sourcePath?: string; targetPath?: string }
+const supportedKinds = new Set(['note', 'tip', 'warning', 'danger', 'info', 'success', 'example', 'quote'])
+const textNode = (value: string): TreeNode => ({ type: 'text', value })
+const parsedBlock = (source: string): TreeNode => (parse(source) as unknown as TreeNode).children![0]
+const parsedInline = (source: string): TreeNode => parsedBlock(source).children![0]
+const encodePath = (path: string): string => path.split('/').map((part) => encodeURIComponent(part).replace(/[()!'*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`)).join('/')
+const safeDecode = (value: string): string => { try { return decodeURIComponent(value) } catch { return value } }
+
+function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], source: string): TreeNode[] {
+  const output: TreeNode[] = []
+  for (let position = 0; position < nodes.length; position++) {
+    const node = nodes[position]
+    if (node.type === 'paragraph' && node.children && (node.children[0]?.value ?? '').trim() !== '%%') {
+      let end = position
+      let parts = node.children.slice()
+      const markerCount = (items: TreeNode[]): number => items.reduce((count, item) => count + (item.type === 'text' ? (item.value?.match(/%%/g)?.length ?? 0) : 0), 0)
+      while (markerCount(parts) % 2 && nodes[end + 1]?.type === 'paragraph' && nodes[end + 1].children) {
+        parts = [...parts, textNode('\n\n'), ...nodes[++end].children!]
+      }
+      if (end > position && markerCount(parts) % 2 === 0) {
+        const converted = transformInline(parts, options, losses)
+        output.push({ type: 'paragraph', children: converted.map((part) => part.type === 'comment' && typeof part.value === 'string' ? { ...part, value: part.value.replace(/\s*\n\s*/g, ' ') } : part) })
+        position = end
+        continue
+      }
+    }
+    const lines = (item: TreeNode): string[] | null => item.type === 'paragraph' && item.children?.every((part) => part.type === 'text' || part.type === 'soft_break')
+      ? item.children.map((part) => part.type === 'soft_break' ? '\n' : part.value ?? '').join('').split('\n') : null
+    const first = lines(node)
+    if (first?.[0]?.trim() === '%%') {
+      let end = position
+      let content = first.slice(1)
+      while (content.at(-1)?.trim() !== '%%' && end + 1 < nodes.length) {
+        const next = lines(nodes[end + 1])
+        if (!next) break
+        content = [...content, '', ...next]
+        end++
+      }
+      if (content.at(-1)?.trim() === '%%') {
+        output.push(...content.slice(0, -1).map((line) => ({ type: 'comment', form: 'line', value: line })))
+        position = end
+        continue
+      }
+    }
+    if (node.type === 'block_quote' && node.children?.[0]?.type === 'paragraph') {
+      const first = node.children[0]
+      const marker = /^\[!([a-z]+)\]([-+])?(?:[ \t]+([^\n]*))?/i.exec(first.children?.[0]?.value ?? '')
+      if (marker) {
+        if (marker[2]) losses.push('callout fold state dropped')
+        const kind = marker[1].toLowerCase()
+        if (!supportedKinds.has(kind)) losses.push(`callout kind ${kind} converted to note`)
+        const remaining = (first.children ?? []).slice()
+        const tail = (remaining[0].value ?? '').slice(marker[0].length)
+        if (tail) remaining[0] = textNode(tail)
+        else remaining.shift()
+        const breakAt = remaining.findIndex((part) => part.type === 'soft_break')
+        const title = [...(marker[3]?.trim() ? [textNode(marker[3].trim())] : []), ...remaining.slice(0, breakAt < 0 ? remaining.length : breakAt)]
+        if (breakAt < 0) remaining.length = 0
+        else remaining.splice(0, breakAt + 1)
+        const body = remaining.length ? [{ type: 'paragraph', children: remaining }, ...node.children.slice(1)] : node.children.slice(1)
+        // GFM loses explicit quote depth on lazy continuations, so inspect source markers for that boundary.
+        for (let index = 0; index < body.length; index++) {
+          const nested = body[index]
+          const paragraph = nested.type === 'block_quote' ? nested.children?.[0] : undefined
+          if (paragraph?.type !== 'paragraph') continue
+          const parts = paragraph.children ?? []
+          for (let split = 2; split < parts.length; split += 2) {
+            if (parts[split - 1]?.type !== 'soft_break' || parts[split]?.type !== 'text') continue
+            const value = parts[split].value ?? ''
+            if (!source.split('\n').some((line) => /^\s*> ?(?!>)/.test(line) && line.replace(/^\s*> ?/, '') === value)) continue
+            nested.children![0] = { ...paragraph, children: parts.slice(0, split - 1) }
+            body.splice(index + 1, 0, { type: 'paragraph', children: parts.slice(split) })
+            break
+          }
+        }
+        output.push({ type: 'admonition', kind: supportedKinds.has(kind) ? kind : 'note', ...(title.length ? { title } : {}), children: transformBlocks(body, options, losses, source) })
+        continue
+      }
+    }
+    if (node.children && node.type !== 'code_block' && node.type !== 'raw_block' && node.type !== 'frontmatter') {
+      if (node.type === 'paragraph' || node.type === 'heading') {
+        const raw = node.children.map((part) => part.type === 'text' ? part.value ?? '' : part.type === 'soft_break' ? '\n' : '\u0000').join('')
+        if (node.type === 'paragraph' && /^%%\n[\s\S]+\n%%$/.test(raw)) {
+          output.push(...raw.slice(3, -3).split('\n').map((line) => ({ type: 'comment', form: 'line', value: line })))
+          continue
+        }
+        const children = transformInline(node.children, options, losses)
+        if (node.type === 'paragraph' && children.length === 1 && children[0].type === 'inline_extension' && (children[0].attrs as { keyValues?: string[][] } | undefined)?.keyValues?.some(([key]) => key === 'embed')) {
+          const target = children[0].children?.map((part) => part.type === 'tag' ? `#${String(part.name)}` : part.value ?? '').join('') ?? ''
+          const [path, section] = target.split('#', 2)
+          if (!section && !target.includes('|') && options.resolve?.(path) !== 'markdown') {
+            const resolved = options.resolvePath?.(path)
+            const include = resolved && options.sourcePath ? includePathForWikiTarget(path, options.sourcePath, resolved.replace(/\.md$/i, '.crv')) : withCrvExtension(path)
+            output.push({ type: 'include', path: include })
+            continue
+          }
+          if (section) losses.push('1 section embeds kept as link embeds')
+        }
+        // The writer spells a paragraph holding only an image as an image block, which it marks with this role.
+        output.push({ ...node, children, ...(node.type === 'paragraph' && children.length === 1 && children[0].type === 'image' ? { role: 'image' } : {}) })
+      } else output.push({ ...node, children: node.type === 'table_cell' ? transformInline(node.children, options, losses) : transformBlocks(node.children, options, losses, source) })
+    } else output.push(node)
+  }
+  return output
+}
+
+function transformInline(nodes: TreeNode[], options: Options, losses: string[]): TreeNode[] {
+  const out: TreeNode[] = []
+  for (const node of pairComments(nodes)) {
+    if (node.type === 'link' && options.sourcePath && typeof node.href === 'string') {
+      const href = node.href
+      const path = safeDecode(href.split('#')[0]).replace(/^\.\//, '')
+      if (/\.md$/i.test(path) && options.resolvePath?.(path) === options.sourcePath) {
+        const name = options.targetPath?.split('/').at(-1) ?? options.sourcePath.split('/').at(-1)!.replace(/\.md$/i, '.crv')
+        const hrefPath = href.split('#', 1)[0]
+        const prefix = hrefPath.slice(0, hrefPath.lastIndexOf('/') + 1)
+        out.push({ ...node, href: prefix + encodeURIComponent(name) + (href.includes('#') ? href.slice(href.indexOf('#')) : '') })
+        continue
+      }
+    }
+    if (node.type !== 'text') {
+      if (node.children && !['code_span', 'raw_inline', 'verbatim', 'math_inline', 'link', 'image', 'inline_extension'].includes(node.type)) out.push({ ...node, children: transformInline(node.children, options, losses) })
+      else out.push(node)
+      continue
+    }
+    const value = node.value ?? ''
+    const pattern = /(!?)\[\[([^\]\n]+)\]\]/g
+    let last = 0
+    for (const match of value.matchAll(pattern)) {
+      if (match.index > last) out.push(textNode(value.slice(last, match.index)))
+      const divider = match[2].indexOf('|')
+      const path = divider < 0 ? match[2] : match[2].slice(0, divider)
+      const alias = divider < 0 ? undefined : match[2].slice(divider + 1).replaceAll('\\|', '|')
+      const target = path.split('#', 1)[0]
+      if (match[1] && /\.[^./]+$/.test(target) && !/\.(?:crv|md)$/i.test(target)) {
+        const name = target.split('/').at(-1)!
+        const size = alias?.match(/^(\d+)(?:x(\d+))?$/)
+        const destination = encodePath(target) + path.slice(target.length)
+        const form = /\.(?:png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(target) ? `![${size ? name : alias ?? name}](${destination})${size ? `{width=${size[1]}${size[2] ? ` height=${size[2]}` : ''}}` : ''}` : `[${alias ?? name}](${destination})`
+        if (!form.startsWith('!')) losses.push(`embed of ${target} converted to a link`)
+        out.push(parsedInline(form))
+      } else {
+        let explicit = path
+        if (!path.startsWith('#')) {
+          const resolved = options.resolvePath?.(target)
+          if (options.sourcePath && resolved === options.sourcePath) {
+            const name = options.targetPath?.split('/').at(-1) ?? options.sourcePath.split('/').at(-1)!.replace(/\.md$/i, '.crv')
+            explicit = target.slice(0, target.lastIndexOf('/') + 1) + name + path.slice(target.length)
+          } else if (options.resolve?.(target) === 'markdown' && !/\.md$/i.test(target)) explicit = target + '.md' + path.slice(target.length)
+        }
+        const self = Boolean(options.sourcePath) && options.resolvePath?.(target) === options.sourcePath
+        if (match[1] && !self && options.resolve?.(target) === 'markdown') {
+          const linkPath = /\.md$/i.test(target) ? target : target + '.md'
+          const label = alias ?? linkPath.split('/').at(-1)!
+          losses.push(`embed of ${linkPath} converted to a link`)
+          out.push(parsedInline(`[${label}](${encodePath(linkPath)}${path.slice(target.length)})`))
+        } else out.push(parsedInline(`:wiki[${explicit}${alias === undefined ? '' : `|${alias.replaceAll('|', '\\|')}`} ]${match[1] ? '{embed}' : ''}`.replace(' ]', ']')))
+      }
+      last = match.index + match[0].length
+    }
+    if (last < value.length) out.push(textNode(value.slice(last)))
+    if (!last && !value.length) out.push(node)
+  }
+  return out
+}
+
+function pairComments(nodes: TreeNode[]): TreeNode[] {
+  const result: TreeNode[] = []
+  let open: TreeNode[] | null = null
+  for (const node of nodes) {
+    if (node.type !== 'text') { (open ?? result).push(node); continue }
+    const parts = (node.value ?? '').split('%%')
+    for (let i = 0; i < parts.length; i++) {
+      if (parts[i]) (open ?? result).push(textNode(parts[i]))
+      if (i < parts.length - 1) {
+        if (open) {
+          const value = open.map((part) => part.type === 'text' ? part.value : part.type === 'soft_break' ? '\n' : toMarkdown({ type: 'document', astVersion: '2.0', children: [{ type: 'paragraph', children: [part] }] } as Parameters<typeof toMarkdown>[0]).output.trim()).join('').trim()
+          result.push({ type: 'comment', form: 'braced', value })
+          open = null
+        } else open = []
+      }
+    }
+  }
+  if (open) result.push(textNode('%%'), ...open)
+  return result
+}
+
+export function markdownToCarve(source: string, options: Options = {}): Conversion {
+  // The importer drops the backslash of `\[[` and `\[!`, so escaped Obsidian markers travel as unique tokens.
+  const escapes: Array<[string, string]> = ['\\[[', '\\[!'].map((escaped, index) => {
+    let token = `CarveEscaped${index}x`
+    while (source.includes(token)) token += 'x'
+    return [token, escaped]
+  })
+  const protectedSource = escapes.reduce((text, [token, escaped]) => text.replaceAll(escaped, token), source)
+  const imported = importDocument(protectedSource, { from: 'gfm', math: true, highlight: true, fencedDivs: true })
+  const losses = imported.diagnostics.filter((entry) => entry.channel === 'render-loss' || entry.fidelity === 'degraded' || entry.fidelity === 'dropped').map((entry) => entry.message)
+  const document = imported.document as unknown as TreeNode
+  document.children = transformBlocks(document.children ?? [], options, losses, source)
+  const written = write(document as unknown as Parameters<typeof write>[0])
+  return { source: escapes.reduce((text, [token, escaped]) => text.replaceAll(token, escaped), written), losses }
+}

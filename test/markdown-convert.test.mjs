@@ -1,0 +1,418 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { markdownToCarve, availableNotePath, currentConversionSource, folderLossLines, replaceConvertedNote } from '../dist-test/markdown-convert.js'
+
+test('resolves cross-folder wiki includes from the source note', () => {
+  const result = markdownToCarve('![[B/Note.crv]]', { sourcePath: 'A/Source.md', resolvePath: () => 'B/Note.crv' })
+  assert.match(result.source, /\{\{ \/B\/Note\.crv \}\}/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('keeps indented code in lists and quotes literal', () => {
+  for (const source of ['- item\n\n      %%hidden%%\n      ![[photo.png]]\n', '> item\n>\n>     %%hidden%%\n>     ![[photo.png]]\n']) {
+    const result = markdownToCarve(source)
+    assert.match(result.source, /%%hidden%%/)
+    assert.match(result.source, /!\[\[photo\.png\]\]/)
+    assert.doesNotMatch(result.source, /\{% hidden %\}/)
+    assert.deepEqual(result.losses, [])
+  }
+})
+
+test('restores a note path when replacement content cannot be written', async () => {
+  const file = { path: 'A/Note.md', content: 'original' }
+  const names = []
+  await assert.rejects(replaceConvertedNote(file, 'A/Note.crv', 'converted', async (note, path) => { note.path = path; names.push(path) }, async () => { throw new Error('write failed') }), /write failed/)
+  assert.equal(file.path, 'A/Note.md')
+  assert.equal(file.content, 'original')
+  assert.deepEqual(names, ['A/Note.crv', 'A/Note.md'])
+})
+
+test('lists the first five losses for each folder note', () => {
+  assert.deepEqual(folderLossLines([{ path: 'A.md', losses: ['one', 'two', 'three', 'four', 'five', 'six'] }, { path: 'B.md', losses: ['other'] }]), ['A.md: 6 losses', '  one', '  two', '  three', '  four', '  five', '  +1 more', 'B.md: 1 losses', '  other'])
+})
+
+test('imports Obsidian Markdown constructs and leaves code alone', () => {
+  const source = '---\ntitle: Note\n---\n\n# Heading\n\n[[Note]] [[Note|Label]] ![[Note]]\n\n> [!note] Title\n> Body\n\n==bright== $x$\n\n%%inline%%\n\n%%\nblock\n%%\n\n`[[Code]]`\n\n```\n[[Fence]]\n```\n'
+  const result = markdownToCarve(source)
+  assert.match(result.source, /^---\ntitle: Note\n---/)
+  assert.match(result.source, /:wiki\[Note\] :wiki\[Note\|Label\] :wiki\[Note\]\{embed\}/)
+  assert.match(result.source, /::: note \"Title\"\nBody\n:::/)
+  assert.match(result.source, /\{=bright=\} \$`x`/)
+  assert.match(result.source, /\{% inline %\}/)
+  assert.match(result.source, /^%% block$/m)
+  assert.match(result.source, /`\[\[Code\]\]`/)
+  assert.match(result.source, /```\n\[\[Fence\]\]\n```/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('converts comments inside a sentence and leaves them in code', () => {
+  const result = markdownToCarve('a %%x%% b `%%kept%%`\n')
+  assert.match(result.source, /^a \{% x %\} b `%%kept%%`/)
+})
+
+test('preserves comments and embeds inside multiline code spans', () => {
+  const source = '`first\n%%hidden%%\n![[photo.png]]\nlast` outside %%visible%% ![[shown.png]]\n'
+  const result = markdownToCarve(source)
+  assert.match(result.source, /`first %%hidden%% !\[\[photo\.png\]\] last`/)
+  assert.match(result.source, /\{% visible %\}/)
+  assert.match(result.source, /!\[shown\.png\]\(shown\.png\)/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('leaves block comment markers inside fences alone', () => {
+  const result = markdownToCarve('```\n%%\ninside\n%%\n```\n\n%%\noutside\n%%\n')
+  assert.match(result.source, /```\n%%\ninside\n%%\n```/)
+  assert.match(result.source, /^%% outside$/m)
+})
+
+test('preserves a comment spanning paragraph breaks', () => {
+  const result = markdownToCarve('%%\nsecret\n\nmore\n%%')
+  assert.match(result.source, /^%% secret$/m)
+  assert.match(result.source, /^%% more$/m)
+  assert.doesNotMatch(result.source, /^(?:secret|more)$/m)
+  assert.deepEqual(result.losses, [])
+})
+
+test('preserves an inline comment spanning paragraph breaks', () => {
+  const result = markdownToCarve('Before %%secret\n\nmore%% after')
+  assert.doesNotMatch(result.source, /%%secret|more%%/)
+  assert.match(result.source, /\{% secret more %\}/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('retains the full wiki alias after an escaped pipe', () => {
+  const result = markdownToCarve('[[Note|A\\|B]]')
+  assert.match(result.source, /:wiki\[Note\|A\|B\]/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('converts wiki links and image embeds inside table cells', () => {
+  const result = markdownToCarve('| Link | Image |\n| --- | --- |\n| [[Note]] | ![[photo.png]] |')
+  assert.match(result.source, /:wiki\[Note\]/)
+  assert.match(result.source, /!\[photo.png\]\(photo.png\)/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('reports a dropped or degraded import construct', () => {
+  const result = markdownToCarve('[bad](javascript:alert(1))')
+  assert.ok(result.losses.length > 0)
+})
+
+test('chooses a free note name', () => {
+  const existing = new Set(['Folder/Note.crv', 'Folder/Note 1.crv'])
+  assert.equal(availableNotePath('Folder/Note.crv', (path) => existing.has(path)), 'Folder/Note 2.crv')
+  assert.equal(availableNotePath('Folder/New.md', (path) => existing.has(path)), 'Folder/New.md')
+})
+
+test('keeps a labeled standalone embed as a wiki embed', () => {
+  const result = markdownToCarve('![[Note|Alias]]\n')
+  assert.match(result.source, /:wiki\[Note\|Alias\]\{embed\}/)
+  assert.doesNotMatch(result.source, /\{\{/)
+})
+
+test('keeps malformed percent escapes in Markdown links', () => {
+  const result = markdownToCarve('[link](foo%ZZ.md)', { sourcePath: 'Note.md', resolvePath: () => null })
+  assert.match(result.source, /foo%ZZ.md/)
+})
+
+test('imports formatted callout titles without moving them into the body', () => {
+  const result = markdownToCarve('> [!note] **Important**\n> Body')
+  assert.match(result.source, /::: note "\*Important\*"\nBody\n:::/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('imports image embeds as images and other file embeds as links', () => {
+  const result = markdownToCarve('![[photo a.png]] ![[diagram.svg|Chart]] ![[file.pdf]]')
+  assert.match(result.source, /!\[photo a.png\]\(photo%20a.png\)/)
+  assert.match(result.source, /!\[Chart\]\(diagram.svg\)/)
+  assert.match(result.source, /\[file.pdf\]\(file.pdf\)/)
+  assert.deepEqual(result.losses, ['embed of file.pdf converted to a link'])
+})
+
+test('encodes parentheses in generated image destinations', () => {
+  const result = markdownToCarve('![[image).png]] ![[image(1.png]]')
+  assert.match(result.source, /image%29.png/)
+  assert.match(result.source, /image%281.png/)
+})
+
+test('imports image sizes as rendered Carve attributes', async () => {
+  const { parse, render } = await import('@markup-carve/carve')
+  const result = markdownToCarve('![[photo.png|640]] ![[photo.png|640x480]] ![[photo.png|Portrait]]')
+  assert.match(result.source, /!\[photo.png\]\(photo.png\)\{width=640\}/)
+  assert.match(result.source, /!\[photo.png\]\(photo.png\)\{width=640 height=480\}/)
+  assert.match(result.source, /!\[Portrait\]\(photo.png\)/)
+  const html = render(parse(result.source))
+  assert.match(html, /width="640"/)
+  assert.match(html, /height="480"/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('keeps links to Markdown notes explicit when resolved', () => {
+  const result = markdownToCarve('[[Other#H|Label]] [[Converted]]', { resolve: (target) => target === 'Other' ? 'markdown' : 'carve' })
+  assert.match(result.source, /:wiki\[Other.md#H\|Label\] :wiki\[Converted\]/)
+})
+
+test('converts embeds of Markdown notes to ordinary links', () => {
+  const result = markdownToCarve('![[Other]]\nInline ![[Sub/Other.md|Read this]]', { resolve: () => 'markdown' })
+  assert.match(result.source, /\[Other.md\]\(Other.md\)/)
+  assert.match(result.source, /\[Read this\]\(Sub\/Other.md\)/)
+  assert.doesNotMatch(result.source, /\{embed\}/)
+  assert.deepEqual(result.losses, ['embed of Other.md converted to a link', 'embed of Sub/Other.md converted to a link'])
+})
+
+test('keeps section fragments on links replacing Markdown embeds', () => {
+  const result = markdownToCarve('![[Other#Section|Read]]', { resolve: () => 'markdown' })
+  assert.match(result.source, /\[Read\]\(Other.md#Section\)/)
+  assert.deepEqual(result.losses, ['embed of Other.md converted to a link'])
+})
+
+test('reports standalone section embeds that cannot become includes', () => {
+  const result = markdownToCarve('![[Other#Heading]]\n')
+  assert.match(result.source, /:wiki\[Other#Heading\]\{embed\}/)
+  assert.deepEqual(result.losses, ['1 section embeds kept as link embeds'])
+})
+
+test('protects code spans opened after an even run of backslashes', () => {
+  const result = markdownToCarve('\\\\`%%hidden%% ![[photo.png]]` %%visible%%')
+  assert.match(result.source, /`%%hidden%% !\[\[photo\.png\]\]`/)
+  assert.match(result.source, /\{% visible %\}/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('reports lost callout fold state', () => {
+  const result = markdownToCarve('> [!note]- Title\n> Body\n\n> [!tip]+ More\n> Text')
+  assert.match(result.source, /::: note "Title"\nBody\n:::/)
+  assert.match(result.source, /::: tip "More"\nText\n:::/)
+  assert.deepEqual(result.losses, ['callout fold state dropped', 'callout fold state dropped'])
+})
+
+test('imports bare quote markers as blank callout lines', () => {
+  const result = markdownToCarve('> [!note]\n> first\n>\n> second')
+  assert.match(result.source, /::: note\nfirst\n\nsecond\n:::/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('keeps nested quotes and lazy continuation inside callouts', () => {
+  const result = markdownToCarve('> [!note]\n> Outer\n> > Nested\n> After\nlazy continuation')
+  assert.match(result.source, /::: note\nOuter\n\n> Nested\n\nAfter\nlazy continuation\n:::/)
+})
+
+test('reports unsupported callout kinds and uses a recognized admonition', () => {
+  for (const kind of ['question', 'todo', 'bug']) {
+    const result = markdownToCarve(`> [!${kind}]\n> Body`)
+    assert.match(result.source, /::: note\nBody\n:::/)
+    assert.deepEqual(result.losses, [`callout kind ${kind} converted to note`])
+  }
+})
+
+test('keeps embed text inside raw HTML tags literal', () => {
+  const result = markdownToCarve('<span title="![[photo.png]]">text</span>')
+  assert.doesNotMatch(result.source, /!\[photo\.png\]\(photo\.png\)/)
+  assert.match(result.source, /!\[\[photo\.png\]\]/)
+})
+
+test('uses the active editor buffer for the matching note', async () => {
+  let reads = 0
+  const read = async () => { reads++; return 'saved' }
+  assert.equal(await currentConversionSource('Note.md', 'Note.md', () => 'unsaved', read), 'unsaved')
+  assert.equal(reads, 0)
+  assert.equal(await currentConversionSource('Note.md', 'Other.md', () => 'other buffer', read), 'saved')
+  assert.equal(reads, 1)
+})
+
+test('keeps indented Markdown code out of preprocessing', () => {
+  const result = markdownToCarve('Before\n\n    > [!note] Title\n    %%hidden%%\n    ![[image.png]]\n\nAfter')
+  assert.match(result.source, /```\n> \[!note\] Title\n%%hidden%%\n!\[\[image.png\]\]\n```/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('does not close a fence with trailing text', () => {
+  const result = markdownToCarve('```\n``` not a close\n> [!note] Hidden\n%%hidden%%\n![[image.png]]\n```\n')
+  assert.match(result.source, /``` not a close\n> \[!note\] Hidden\n%%hidden%%\n!\[\[image.png\]\]/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('folder source reads use an unsaved active buffer', async () => {
+  const { readFolderConversionSources } = await import('../dist-test/markdown-convert.js')
+  const files = [{ path: 'A.md' }, { path: 'B.md' }]
+  const result = await readFolderConversionSources(files, new Map([['A.md', () => 'unsaved A'], ['B.md', () => 'unsaved B']]), async (file) => `saved ${file.path}`)
+  assert.deepEqual(result.sources.map(({ source }) => source), ['unsaved A', 'unsaved B'])
+})
+
+test('folder conversion set excludes notes that failed to read', async () => {
+  const { readFolderConversionSources } = await import('../dist-test/markdown-convert.js')
+  const files = [{ path: 'A.md' }, { path: 'B.md' }]
+  const { sources, failed } = await readFolderConversionSources(files, new Map(), async (file) => {
+    if (file.path === 'B.md') throw new Error('unreadable')
+    return '[[B]]'
+  })
+  const converting = new Set(sources.map(({ file }) => file.path))
+  const result = markdownToCarve(sources[0].source, { resolve: () => converting.has('B.md') ? 'carve' : 'markdown' })
+  assert.match(result.source, /:wiki\[B.md\]/)
+  assert.deepEqual(failed, [files[1]])
+})
+
+test('keeps comments and embeds literal inside quoted fences', () => {
+  for (const prefix of ['> ', '> > ']) {
+    const source = `${prefix}\`\`\`\n${prefix}%%hidden%%\n${prefix}![[image.png]]\n${prefix}\`\`\`\n`
+    const result = markdownToCarve(source)
+    assert.match(result.source, /%%hidden%%/)
+    assert.match(result.source, /!\[\[image\.png\]\]/)
+    assert.doesNotMatch(result.source, /\{% hidden %\}/)
+    assert.deepEqual(result.losses, [])
+  }
+})
+
+test('keeps comments and embeds literal inside list item fences', () => {
+  for (const marker of ['- ', '1. ']) {
+    const indent = ' '.repeat(marker.length)
+    const result = markdownToCarve(`${marker}item\n${indent}\`\`\`\n${indent}%%hidden%%\n${indent}![[photo.png]]\n${indent}\`\`\`\n`)
+    assert.match(result.source, /%%hidden%%/)
+    assert.match(result.source, /!\[\[photo\.png\]\]/)
+    assert.doesNotMatch(result.source, /\{% hidden %\}/)
+  }
+})
+
+test('renders a callout inside a list item', async () => {
+  const { parse, render } = await import('@markup-carve/carve')
+  const result = markdownToCarve('- item\n  > [!note] Title\n  > Body\n')
+  assert.match(result.source, /  ::: note "Title"\n  Body\n  :::/)
+  const html = render(parse(result.source))
+  assert.match(html, /<li>[\s\S]*class="[^\"]*admonition[^\"]*"[\s\S]*Body[\s\S]*<\/li>/)
+})
+
+test('converts multiline comments without crossing code', () => {
+  const result = markdownToCarve('a %% secret\ncontinues %% b\n\n```\n%% code\n```\noutside %% done %%')
+  assert.match(result.source, /a \{% secret\ncontinues %\} b/)
+  assert.match(result.source, /```\n%% code\n```/)
+  assert.match(result.source, /outside \{% done %\}/)
+})
+
+test('preserves YAML and TOML front matter through preprocessing', () => {
+  for (const delimiter of ['---', '+++']) {
+    const source = `${delimiter}\ntitle: "%%foo%%"\ncover: "![[photo.png]]"\n${delimiter}\n\nBody %%comment%%`
+    const result = markdownToCarve(source)
+    assert.match(result.source, /title: "%%foo%%"\ncover: "!\[\[photo.png\]\]"/)
+    assert.match(result.source, /Body \{% comment %\}/)
+  }
+})
+
+test('retargets explicit self-links when the source note is replaced', () => {
+  const result = markdownToCarve('[[Note.md]]', { sourcePath: 'Folder/Note.md', resolvePath: () => 'Folder/Note.md' })
+  assert.match(result.source, /:wiki\[Note.crv\]/)
+})
+
+test('retargets ordinary Markdown self-links when replacing a note', () => {
+  const result = markdownToCarve('[self](Note.md) [section](./Note.md#part) `\u005bcode](Note.md)`', { sourcePath: 'Folder/Note.md', resolvePath: () => 'Folder/Note.md' })
+  assert.match(result.source, /\[self\]\(Note.crv\) \[section\]\(\.\/Note.crv#part\)/)
+  assert.match(result.source, /`\[code\]\(Note.md\)`/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('retargets self-links when fragments contain slashes', () => {
+  const result = markdownToCarve('[self](Note.md#A/B) [nested](./Note.md#A/B)', { sourcePath: 'Folder/Note.md', resolvePath: () => 'Folder/Note.md' })
+  assert.match(result.source, /\[self\]\(Note.crv#A\/B\) \[nested\]\(\.\/Note.crv#A\/B\)/)
+})
+
+test('closes an unclosed quoted fence at the quote boundary', () => {
+  const result = markdownToCarve('> [!note]\n> ```\n> code\nOutside paragraph\n')
+  assert.match(result.source, /::: note\n```\ncode\n```\n:::\n\nOutside paragraph/)
+})
+
+test('retargets explicit self-links to the selected copy path', () => {
+  const path = availableNotePath('Folder/Note.crv', (candidate) => candidate === 'Folder/Note.crv')
+  const result = markdownToCarve('[[Note.md]] [self](Note.md)', { sourcePath: 'Folder/Note.md', targetPath: path, resolvePath: () => 'Folder/Note.md' })
+  assert.equal(path, 'Folder/Note 1.crv')
+  assert.match(result.source, /:wiki\[Note 1.crv\] \[self\]\(Note%201.crv\)/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('imports callouts nested inside blockquotes', async () => {
+  const { parse, render } = await import('@markup-carve/carve')
+  const result = markdownToCarve('> > [!note] Inner\n> > Body\n')
+  assert.match(result.source, /> ::: note "Inner"\n> Body\n> :::/)
+  assert.match(render(parse(result.source)), /class="[^"]*admonition[^"]*"/)
+})
+
+test('requires a quote marker for a callout', () => {
+  const result = markdownToCarve('[!note]\nordinary text')
+  assert.doesNotMatch(result.source, /::: note/)
+  assert.match(result.source, /\[!note\]/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('converts a callout nested inside another callout', async () => {
+  const { parse, render } = await import('@markup-carve/carve')
+  const result = markdownToCarve('> [!note]\n> > [!tip]\n> > B')
+  assert.match(result.source, /::: note[\s\S]*::: tip\nB\n:::[\s\S]*:::/)
+  assert.equal((render(parse(result.source)).match(/class="[^"]*admonition[^"]*"/g) ?? []).length, 2)
+  assert.deepEqual(result.losses, [])
+})
+
+test('retargets extensionless and explicit self-links to the selected copy', () => {
+  const result = markdownToCarve('[[Note]] [[Note.md]]', { sourcePath: 'Folder/Note.md', targetPath: 'Folder/Note 1.crv', resolve: () => 'markdown', resolvePath: () => 'Folder/Note.md' })
+  assert.match(result.source, /:wiki\[Note 1\.crv\] :wiki\[Note 1\.crv\]/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('keeps comment markers inside HTML attributes literal', () => {
+  const result = markdownToCarve('<span title="%%secret%%">text</span> %%visible%%')
+  assert.match(result.source, /title="%%secret%%"/)
+  assert.match(result.source, /\{% visible %\}/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('pairs comment markers around emphasis', () => {
+  const result = markdownToCarve('a %% *x* %% b')
+  assert.match(result.source, /a \{% \*x\* %\} b/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('keeps wiki syntax inside a comment literal', () => {
+  const result = markdownToCarve('before %% [[X]] %% after')
+  assert.match(result.source, /\{% \[\[X\]\] %\}/)
+  assert.doesNotMatch(result.source, /:wiki\[X\]/)
+})
+
+test('imports nested callouts inside a list', async () => {
+  const { parse, render } = await import('@markup-carve/carve')
+  const result = markdownToCarve('- item\n  > [!note]\n  > > [!tip]\n  > > Body')
+  assert.equal((render(parse(result.source)).match(/class="[^"]*admonition[^"]*"/g) ?? []).length, 2)
+  assert.deepEqual(result.losses, [])
+})
+
+test('leaves Obsidian markers in raw HTML and multiline code spans', () => {
+  for (const source of ['<div>\n%%literal%% [[x]]\n</div>', '`start\n%%literal%% [[x]]\nend`']) {
+    const result = markdownToCarve(source)
+    assert.match(result.source, /%%literal%% \[\[x\]\]/)
+    assert.doesNotMatch(result.source, /:wiki\[x\]|\{% literal %\}/)
+    assert.deepEqual(result.losses, [])
+  }
+})
+
+test('leaves front matter values untouched', () => {
+  const result = markdownToCarve('---\ntitle: "%%x%% [[x]]"\n---\n\nBody')
+  assert.match(result.source, /^---\ntitle: "%%x%% \[\[x\]\]"\n---/)
+  assert.deepEqual(result.losses, [])
+})
+
+test('a standalone image embed converts to an image block', () => {
+  assert.equal(markdownToCarve('![[photo.png]]\n').source, '![photo.png](photo.png)\n')
+  assert.equal(markdownToCarve('![[photo.png|640]]\n').source, '![photo.png](photo.png){width=640}\n')
+})
+
+test('a file embed keeps its fragment when it becomes a link', () => {
+  assert.equal(markdownToCarve('![[file.pdf#page=2]]\n').source, '[file.pdf](file.pdf#page=2)\n')
+})
+
+test('a self-embed in a Carve copy points at the copy', () => {
+  const options = { sourcePath: 'Note.md', resolve: () => 'markdown', resolvePath: () => 'Note.md' }
+  assert.equal(markdownToCarve('![[Note]]\n', options).source.includes(':wiki[Note.crv]{embed}'), true)
+})
+
+test('escaped Obsidian markers stay literal', () => {
+  const result = markdownToCarve('a \\[[Note]] b\n\n> \\[!note] T\n> x\n\n```\n\\[[code]]\n```\n')
+  assert.match(result.source, /a \\\[\[Note\]\] b/)
+  assert.doesNotMatch(result.source, /:wiki\[|^:::/m)
+  assert.match(result.source, /\\\[\[code\]\]/)
+})
