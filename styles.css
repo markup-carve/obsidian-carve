@@ -421,3 +421,8 @@
 .carve-view.carve-readable .carve-editor .cm-content { max-width: var(--file-line-width); }
 .carve-view.carve-readable.carve-mode-source .carve-editor .cm-content { margin-inline: auto; }
 .carve-view:not(.carve-readable) .carve-reading-layout { max-width: none; }
+
+/* Obsidian's core counter reads raw Carve source; the plugin's own count replaces it while a Carve note is active. */
+body.carve-counting .status-bar-item.plugin-word-count {
+  display: none;
+}

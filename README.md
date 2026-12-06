@@ -119,6 +119,12 @@ Run **Carve: Create new note** to create a `.crv` note in Obsidian's new-note fo
   Obsidian mobile has no status bar, so on phones and tablets a warning icon
   in the view header shows instead when the note has parse issues; tap it for
   the messages. Tap an underline to read the issue at that spot.
+- The status bar counts the words and characters a reader sees in the active
+  Carve note, or in the Source selection when there is one. Comments, code
+  blocks, math, frontmatter, link targets and markup stay out of the count, and
+  so does text that includes pull in from other notes.
+  Obsidian's own word count reads raw source, so it is hidden while a Carve
+  note is active.
 - A Carve index supports heading and tag search. Quick switcher lists `.crv`
   files by filename; it does not search their headings.
 - Source and visual views use Obsidian theme variables and responsive layouts.
