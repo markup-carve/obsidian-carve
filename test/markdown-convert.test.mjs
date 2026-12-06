@@ -482,3 +482,12 @@ test('a lazy line check reads only the lines of its own callout', () => {
   assert.ok(inner)
   assert.match(JSON.stringify(inner), /After/)
 })
+
+test('escaped comment markers and bracketed embed labels stay visible', () => {
+  const visible = markdownToCarve('Start \\%%not a comment%% end\n').source
+  assert.match(visible, /not a comment/)
+  assert.ok(!parse(visible).children[0].children.some((node) => node.type === 'comment'))
+  const image = parse(markdownToCarve('![[img.png|A\\[B]]\n').source).children[0].children[0]
+  assert.equal(image.type, 'image')
+  assert.equal(image.alt, 'A[B')
+})

@@ -255,7 +255,8 @@ function transformInline(nodes: TreeNode[], options: Options, losses: string[]):
         const folder = options.sourcePath?.slice(0, options.sourcePath.lastIndexOf('/') + 1) ?? ''
         const located = resolved ? resolved.startsWith(folder) ? resolved.slice(folder.length) : `/${resolved}` : target
         const destination = encodePath(located) + path.slice(target.length)
-        const form = /\.(?:png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(target) ? `![${size ? name : alias ?? name}](${destination})${size ? `{width=${size[1]}${size[2] ? ` height=${size[2]}` : ''}}` : ''}` : `[${alias ?? name}](${destination})`
+        const label = (size ? name : alias ?? name).replace(/[\\[\]]/g, '\\$&')
+        const form = /\.(?:png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(target) ? `![${label}](${destination})${size ? `{width=${size[1]}${size[2] ? ` height=${size[2]}` : ''}}` : ''}` : `[${label}](${destination})`
         if (!form.startsWith('!')) losses.push(`embed of ${target} converted to a link`)
         out.push(parsedInline(form))
       } else {
@@ -307,7 +308,7 @@ function pairComments(nodes: TreeNode[]): TreeNode[] {
 
 export function markdownToCarve(source: string, options: Options = {}): Conversion {
   // The importer drops the backslash of `\[[` and `\[!`, so escaped Obsidian markers travel as unique tokens.
-  const escapes: Array<[string, string]> = ['\\[[', '\\[!', '\\]', '\\|', '\\!', '\\#'].map((escaped, index) => {
+  const escapes: Array<[string, string]> = ['\\[[', '\\[!', '\\]', '\\|', '\\!', '\\#', '\\%'].map((escaped, index) => {
     let token = `CarveEscaped${index}x`
     while (source.includes(token)) token += 'x'
     // A trailing space keeps the token apart from a wiki link right after it, which the writer would refuse.
