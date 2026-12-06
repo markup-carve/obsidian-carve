@@ -41,6 +41,11 @@ The plugin registers `.crv` as its own Obsidian view and provides four modes: A 
   Wikilink completion starts after legacy `[[` or canonical `:wiki[` and offers
   vault files. Accepting a legacy completion writes `:wiki[...]`. After a
   target and `#`, it offers headings from Carve or Markdown targets.
+  Paste an image, or drop an image file on desktop, to save it using Obsidian's
+  attachment settings and insert a Carve image at the caret or drop position.
+  The fold gutter collapses heading sections, code blocks, colon containers,
+  and list items with children. The command palette offers **Fold all**,
+  **Unfold all**, **Fold all headings**, and **Toggle fold** without preset hotkeys.
 - **Live split** keeps the CodeMirror source and rendered document side by side
   and refreshes the preview as you type. Its source pane deliberately remains a
   conventional highlighted editor because the adjacent pane supplies the

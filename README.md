@@ -63,7 +63,12 @@ The plugin registers `.crv` as its own view and provides four modes: A note open
 
 Source and Live split convert pasted rich HTML to Carve by default. The
 **Convert pasted HTML** setting turns this off, and Ctrl/Cmd+Shift+V pastes
-plain text. Visual mode directly edits prose, headings, emphasis, links,
+plain text. Pasting an image or dropping an image file into either source editor
+saves it in Obsidian's attachment folder and inserts a Carve image. Source and
+Live split also show fold markers for headings, code blocks, containers, and
+parent list items. Use **Fold all**, **Unfold all**, **Fold all headings**, or
+**Toggle fold** from the command palette; assign hotkeys in Obsidian if wanted.
+Visual mode directly edits prose, headings, emphasis, links,
 lists, quotes, tables, and code blocks. It inserts math, diagrams, callouts, and footnotes,
 then edits them through protected nodes that retain their source bytes.
 
