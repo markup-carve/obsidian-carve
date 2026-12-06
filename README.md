@@ -5,10 +5,18 @@ An Obsidian plugin for reading and editing `.crv` files with the
 
 ## Install
 
-Carve is not in Obsidian's community plugin catalog yet, so Settings,
-Community plugins, Browse does not find it. Install it by hand or with BRAT.
+1. In Obsidian, open Settings, Community plugins. If the page shows
+   **Turn on community plugins**, click it.
+2. Click **Browse**, search for **Carve**, and click **Install**.
+3. Click **Enable**, or switch on **Carve** under Installed plugins.
+
+This works the same on desktop and mobile. Obsidian checks Carve for updates
+like any other community plugin; **Check for updates** on the Community
+plugins page offers a new release as soon as it is out.
 
 ### By hand
+
+To install a specific release, or without the catalog:
 
 1. Download `main.js`, `manifest.json`, and `styles.css` from the
    [latest release](https://github.com/markup-carve/obsidian-carve/releases/latest).
@@ -16,30 +24,16 @@ Community plugins, Browse does not find it. Install it by hand or with BRAT.
    in it. `.obsidian` is a hidden folder: show hidden files in your file
    manager (Ctrl+H on most Linux file managers, Cmd+Shift+. in the macOS
    Finder).
-3. In Obsidian, open Settings, Community plugins. If the page shows
-   **Turn on community plugins**, click it; Obsidian lists no plugins from
-   the folder while it is in restricted mode.
-4. Click the reload button next to **Installed plugins**, or restart Obsidian,
-   then switch on **Carve**.
+3. In Obsidian, open Settings, Community plugins, turn on community plugins if
+   asked, click the reload button next to **Installed plugins**, and switch on
+   **Carve**.
 
-To update, replace the three files with the ones from the newer release and
-reload the plugin (switch it off and on, or restart Obsidian). Obsidian checks
-only catalog plugins for updates, so it does not announce a new Carve release.
+### Mobile
 
-### With BRAT
-
-The [BRAT](https://github.com/TfTHacker/obsidian42-brat) plugin installs a
-plugin from its GitHub releases and keeps it updated. Install BRAT from the
-catalog, add the beta plugin `markup-carve/obsidian-carve` in its settings,
-then switch on **Carve** under Community plugins.
-
-### On mobile
-
-The plugin works on mobile and uses no Node or Electron APIs. The easiest way
-onto a phone is to install it on a desktop and let the vault sync carry the
-plugin folder over (Obsidian Sync with community plugins included in its
-settings, or a sync tool that copies `.obsidian`). If Carve does not show up
-on the phone, turn on community plugins there and switch it on.
+The plugin works on mobile and uses no Node or Electron APIs. Install it from
+**Browse** on the phone, or let your vault sync carry the plugin folder over
+from a desktop (Obsidian Sync with community plugins included in its settings,
+or a sync tool that copies `.obsidian`).
 
 ## Permissions
 

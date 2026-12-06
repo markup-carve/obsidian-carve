@@ -5,9 +5,8 @@ An Obsidian plugin for reading and editing `.crv` files with the
 
 ## Install
 
-Carve is not in the community plugin catalog yet. The
-[README](../README.md#install) describes the manual install, BRAT, mobile and
-updating.
+Install Carve from Settings, Community plugins, Browse. The
+[README](../README.md#install) also describes the manual install and mobile.
 
 ## Features
 
