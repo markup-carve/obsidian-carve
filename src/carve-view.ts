@@ -23,7 +23,7 @@ import { applyLinkEdits, type LinkEdit } from './rename-links'
 import { wikiCandidates, wikiContext, wikiInsertion } from './wiki-completion'
 import { isDomInstance, renderedFragment } from './dom-html'
 import { sourceLintDelay, sourceLintDiagnostics } from './source-lint'
-import { formatCarve } from './format'
+import { formatCarve, lineChanges } from './format'
 import { buildHtmlDocument, encodePathHref, freeHtmlPath, inlineExportImages, relativeHref, stripExportArtifacts } from './export-html'
 
 import { type ReviewEdit } from './review'
@@ -140,22 +140,8 @@ export class CarveView extends TextFileView implements HoverParent {
     const result = formatCarve(current, { extensions: previewExtensions(this.plugin.settings.extensions).extensions })
     if (!result.ok) { new Notice(result.messages.join('\n')); return }
     if (result.text === current) { new Notice('Already formatted'); return }
-    let from = 0
-    while (from < current.length && from < result.text.length && current[from] === result.text[from]) from++
-    let suffix = 0
-    while (suffix < current.length - from && suffix < result.text.length - from && current[current.length - 1 - suffix] === result.text[result.text.length - 1 - suffix]) suffix++
-    const to = current.length - suffix
-    const insert = result.text.slice(from, result.text.length - suffix)
-    const mapPosition = (position: number): number => {
-      if (position <= from) return position
-      if (position >= to) return position + insert.length - (to - from)
-      const before = current.slice(from, position).split('\n')
-      const lines = insert.split('\n')
-      const line = Math.min(before.length - 1, lines.length - 1)
-      return from + lines.slice(0, line).reduce((length, part) => length + part.length + 1, 0) + Math.min(before[before.length - 1].length, lines[line].length)
-    }
-    const selection = this.editor.state.selection.main
-    this.editor.dispatch({ changes: { from, to, insert }, selection: { anchor: mapPosition(selection.anchor), head: mapPosition(selection.head) } })
+    // One change per changed block: CodeMirror maps every cursor and selection through them, so untouched text keeps its carets.
+    this.editor.dispatch({ changes: lineChanges(current, result.text) })
     this.requestSave()
   }
   getReviewMode(): CarveViewMode { return this.mode }

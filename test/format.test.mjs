@@ -52,3 +52,15 @@ test('already canonical documents stay unchanged', () => {
   assert.equal(write(parse(source, options), options), source)
   assert.deepEqual(formatCarve(source, options), { ok: true, text: source })
 })
+
+test('line changes rebuild the target and leave unchanged lines alone', async () => {
+  const { lineChanges } = await import('../dist-test/format.js')
+  const apply = (text, changes) => { let out = ''; let at = 0; for (const c of changes) { out += text.slice(at, c.from) + c.insert; at = c.to } return out + text.slice(at) }
+  for (const [before, after] of [['# A\nbody\n\n# B\n', '= A\n\nbody\n\n= B\n'], ['x\n', 'x\n'], ['a\nb\nc', 'a\nc'], ['', 'new\n'], ['old\n', ''], ['a\nb\n', 'a\nB\nb\nc\n']]) {
+    const changes = lineChanges(before, after)
+    assert.equal(apply(before, changes), after, JSON.stringify([before, after]))
+  }
+  const changes = lineChanges('# A\nbody\n\n# B\n', '= A\n\nbody\n\n= B\n')
+  const body = '# A\n'.length
+  assert.ok(changes.every((c) => c.to <= body || c.from >= body + 'body\n'.length), 'the unchanged line stays out of every change')
+})
