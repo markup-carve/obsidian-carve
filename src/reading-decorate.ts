@@ -7,6 +7,22 @@ export interface RichRenderers {
 }
 
 let mermaidSerial = 0
+const decoratedSwitchers = new WeakSet<HTMLElement>()
+
+/** Connect the standard CSS switchers to panels after Obsidian sanitizes their HTML. */
+export function decorateSwitchers(root: HTMLElement): void {
+  for (const group of Array.from(root.querySelectorAll<HTMLElement>('.tabs, .code-group'))) {
+    if (decoratedSwitchers.has(group)) continue
+    const inputs = Array.from(group.querySelectorAll<HTMLInputElement>(':scope > input[type="radio"]'))
+    const panels = Array.from(group.querySelectorAll<HTMLElement>(':scope > .tab-panel, :scope > .code-group-panel'))
+    if (inputs.length !== panels.length) continue
+    const select = (): void => { for (const [index, panel] of panels.entries()) panel.hidden = !inputs[index]?.checked }
+    for (const input of inputs) input.addEventListener('change', select)
+    decoratedSwitchers.add(group)
+    select()
+  }
+  for (const spoiler of Array.from(root.querySelectorAll<HTMLElement>('span.spoiler'))) spoiler.tabIndex = 0
+}
 
 export async function decorateRich(root: HTMLElement, renderers: RichRenderers, scope = '', current: () => boolean = () => true): Promise<void> {
   const maths = Array.from(root.querySelectorAll<HTMLElement>(`${scope}.math[role="math"]`))
@@ -28,18 +44,20 @@ export async function decorateRich(root: HTMLElement, renderers: RichRenderers, 
     }
   }
   // A fence may spell the language `Mermaid`; the class keeps that case.
-  const diagrams = Array.from(root.querySelectorAll<HTMLElement>(`${scope}pre code`)).filter((code) => Array.from(code.classList).some((name) => name.toLowerCase() === 'language-mermaid'))
+  const diagrams = Array.from(root.querySelectorAll<HTMLElement>(`${scope}pre.mermaid, ${scope}pre code`))
+    .filter((element) => element.classList.contains('mermaid') || Array.from(element.classList).some((name) => name.toLowerCase() === 'language-mermaid'))
   if (!diagrams.length) return
   const mermaid = await renderers.loadMermaid()
   if (!current()) return
   for (const code of diagrams) {
+    const container = code.matches('pre') ? code : code.parentElement
     try {
       const rendered = await mermaid.render(`carve-mermaid-${++mermaidSerial}`, code.textContent ?? '')
       if (!current()) return
-      const host = root.ownerDocument.createElement('div'); host.className = 'carve-mermaid'; host.replaceChildren(parseTrustedHtml(rendered.svg, root.ownerDocument)); code.parentElement?.replaceWith(host)
+      const host = root.ownerDocument.createElement('div'); host.className = 'carve-mermaid'; host.replaceChildren(parseTrustedHtml(rendered.svg, root.ownerDocument)); container?.replaceWith(host)
     } catch (error) {
       if (!current()) return
-      code.parentElement?.classList.add('carve-visual-render-error'); code.parentElement?.setAttribute('title', String(error))
+      container?.classList.add('carve-visual-render-error'); container?.setAttribute('title', String(error))
     }
   }
 }

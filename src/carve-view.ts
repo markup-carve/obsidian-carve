@@ -6,7 +6,7 @@ import { forEachDiagnostic, linter, openLintPanel } from '@codemirror/lint'
 import { type Diagnostic } from '@markup-carve/carve'
 import { HoverPopover, Notice, Platform, TFile, TextFileView, WorkspaceLeaf, setIcon, sanitizeHTMLToDom, finishRenderMath, loadMathJax, loadMermaid, normalizePath, prepareFuzzySearch, renderMath, type HoverParent } from 'obsidian'
 import { extractMetadata, headingsFromDocument, withCrvExtension, type CarveMetadata } from './metadata'
-import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, renderCarve, safeDecodeURIComponent } from './render'
+import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, previewExtensions, renderCarve, safeDecodeURIComponent } from './render'
 import { directiveSiteAt, includeNavigation } from './include-navigation'
 import { renderCarveWithIncludes, resolveVaultPath, type IncludeDiagnostic } from './includes'
 import { carveClipboardPaste, carveClipboardPayload, writeCarveClipboard } from './clipboard'
@@ -17,7 +17,7 @@ import { createCarveLivePreview, refreshWikiLinks } from './live-preview'
 import { highlightCodeBlocks } from './highlight'
 import { carveEditorCommands, createLink, editTable, insertHorizontalRule, insertSimpleTable, setHeading, setLinePrefix, toggleCode, toggleEmphasis, toggleHighlight, toggleStrike, toggleStrong, wrapCallout, wrapCodeBlock } from './editor-commands'
 import { previewHoldUpdate } from './preview-hold'
-import { addCopyButtons, decorateRich, decorateCallouts } from './reading-decorate'
+import { addCopyButtons, decorateRich, decorateCallouts, decorateSwitchers } from './reading-decorate'
 import { applyLinkEdits, type LinkEdit } from './rename-links'
 import { wikiCandidates, wikiContext, wikiInsertion } from './wiki-completion'
 import { isDomInstance, renderedFragment } from './dom-html'
@@ -344,6 +344,7 @@ export class CarveView extends TextFileView implements HoverParent {
   private createVisualEditor(): void { mountVisualEditor(this) }
 
   async decorateVisualRich(root: HTMLElement): Promise<void> {
+    decorateSwitchers(root)
     await decorateRich(root, { loadMathJax, renderMath, finishRenderMath, loadMermaid }, 'carve-opaque ')
   }
 
@@ -364,12 +365,13 @@ export class CarveView extends TextFileView implements HoverParent {
     const layout = preview.createDiv({ cls: 'carve-reading-layout' })
     if (expansion) this.drawDiagnostics(layout, expansion.diagnostics, expansion.suppressed)
     const article = layout.createEl('article', { cls: 'carve-document' })
-    article.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source), sanitizeHTMLToDom))
+    article.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.settings.extensions), sanitizeHTMLToDom))
     // The expanded path stamped origins from the tree, where the engine says
     // each node came from. The plain path has no tree, so the open file claims
     // every link - which is also what drops an origin the document wrote.
     if (!expansion) claimRenderedOrigins(article, this.file?.path ?? '')
     decorateCallouts(article, setIcon)
+    decorateSwitchers(article)
     this.resolveImages(article, this.file?.path ?? '')
     await this.resolveEmbeds(article, this.file?.path ?? '', 0)
     if (serial !== this.renderSerial) return
@@ -395,7 +397,9 @@ export class CarveView extends TextFileView implements HoverParent {
    */
   private async expand(source: string, path = this.file?.path): Promise<(Awaited<ReturnType<typeof renderCarveWithIncludes>>) | null> {
     if (!this.plugin.settings.includes.enabled || !path || !source.includes('{{')) return null
-    return renderCarveWithIncludes(source, { sourcePath: path, gateway: this.plugin.gateway, cache: this.plugin.includeCache })
+    const bundle = previewExtensions(this.plugin.settings.extensions)
+    return renderCarveWithIncludes(source, { sourcePath: path, gateway: this.plugin.gateway, cache: this.plugin.includeCache,
+      renderOptions: { extensions: bundle.extensions, renderers: bundle.renderers }, transforms: bundle.transforms })
   }
 
   /** `forPrint` keeps oversized images as app resource URLs, since the print frame cannot resolve vault-relative paths. */
@@ -405,9 +409,10 @@ export class CarveView extends TextFileView implements HoverParent {
     const expansion = await this.expand(source)
     const article = createEl('article')
     if (expansion) this.drawDiagnostics(article, expansion.diagnostics, expansion.suppressed)
-    article.append(renderedFragment(expansion ? expansion.html : renderCarve(source), sanitizeHTMLToDom))
+    article.append(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.settings.extensions), sanitizeHTMLToDom))
     if (!expansion) claimRenderedOrigins(article, this.file?.path ?? '')
     decorateCallouts(article, setIcon)
+    decorateSwitchers(article)
     await this.resolveEmbeds(article, this.file?.path ?? '', 0)
     try { await decorateRich(article, { loadMathJax, renderMath: exportMath, finishRenderMath, loadMermaid }) } catch (error) { console.error('Carve: rich export', error) }
     highlightCodeBlocks(article, await this.plugin.prism(), sanitizeHTMLToDom)
@@ -630,11 +635,12 @@ export class CarveView extends TextFileView implements HoverParent {
         title.dataset.carveTarget = target ?? ''
         title.setAttribute(ORIGIN_ATTRIBUTE, origin)
         const body = box.createDiv({ cls: 'carve-embed-body' })
-        body.replaceChildren(renderedFragment(renderCarve(await this.app.vault.cachedRead(file)), sanitizeHTMLToDom))
+        body.replaceChildren(renderedFragment(renderCarve(await this.app.vault.cachedRead(file), this.plugin.settings.extensions), sanitizeHTMLToDom))
         // The body is another file's content displayed inside this document,
         // so its relative links belong to that file, not to the open note.
         claimRenderedOrigins(body, file.path)
         decorateCallouts(body, setIcon)
+        decorateSwitchers(body)
         this.resolveImages(body, file.path)
         addCopyButtons(body, setIcon, (text) => navigator.clipboard.writeText(text))
         await this.resolveEmbeds(body, file.path, depth + 1)
@@ -711,9 +717,10 @@ export class CarveView extends TextFileView implements HoverParent {
     const source = await this.app.vault.cachedRead(file)
     const expansion = await this.expand(source, file.path)
     if (this.hoverPending !== popover) return
-    body.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source), sanitizeHTMLToDom))
+    body.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.settings.extensions), sanitizeHTMLToDom))
     if (!expansion) claimRenderedOrigins(body, file.path)
     decorateCallouts(body, setIcon)
+    decorateSwitchers(body)
     this.resolveImages(body, file.path)
     addCopyButtons(body, setIcon, (text) => navigator.clipboard.writeText(text))
     await this.resolveEmbeds(body, file.path, 0)

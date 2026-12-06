@@ -9,6 +9,7 @@ import { withCarveGrammar, type Prism } from './highlight'
 import { wikilinkMatches } from './render'
 import { applyLinkEdits, renamedLinkEdits, type LinkEdit } from './rename-links'
 import { sourceLintDelay } from './source-lint'
+import { DEFAULT_EXTENSIONS, type ExtensionSettings } from './standard-extensions'
 
 import { changeAt, collectReviewItems, reviewEdit, reviewAllSource, replyEdit, suggest, type ReviewItem } from './review'
 import { CarveSearchModal, linkCandidates, showIssueNotice } from './view-helpers'
@@ -33,16 +34,17 @@ export interface CarveSettings {
     /** Expand `{{ path }}` directives in the reading view (PART 9 section 19). */
     enabled: boolean
   }
+  extensions: ExtensionSettings
 }
 
-export const DEFAULT_SETTINGS: CarveSettings = { defaultMode: 'source', updateLinksOnRename: true, reviewAuthorName: '', templatePath: '', newNoteFolder: '', includes: { enabled: true } }
+export const DEFAULT_SETTINGS: CarveSettings = { defaultMode: 'source', updateLinksOnRename: true, reviewAuthorName: '', templatePath: '', newNoteFolder: '', includes: { enabled: true }, extensions: DEFAULT_EXTENSIONS }
 
 
 export default class CarvePlugin extends Plugin {
   // Renames are handled one at a time: a scan sees the links the previous one wrote.
   private renameQueue: Promise<void> = Promise.resolve()
   index = new CarveIndex(this.app)
-  settings: CarveSettings = { defaultMode: DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: DEFAULT_SETTINGS.updateLinksOnRename, reviewAuthorName: '', templatePath: '', newNoteFolder: '', includes: { ...DEFAULT_SETTINGS.includes } }
+  settings: CarveSettings = { defaultMode: DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: DEFAULT_SETTINGS.updateLinksOnRename, reviewAuthorName: '', templatePath: '', newNoteFolder: '', includes: { ...DEFAULT_SETTINGS.includes }, extensions: { ...DEFAULT_EXTENSIONS } }
   includeCache = new IncludeCache()
   private prismLoad: Promise<Prism | null> | null = null
   private statusItem: HTMLElement | null = null
@@ -147,7 +149,7 @@ export default class CarvePlugin extends Plugin {
 
   async loadSettings(): Promise<void> {
     const stored = (await this.loadData()) as Partial<CarveSettings> | null
-    this.settings = { defaultMode: isViewMode(stored?.defaultMode) ? stored.defaultMode : DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: stored?.updateLinksOnRename ?? DEFAULT_SETTINGS.updateLinksOnRename, reviewAuthorName: stored?.reviewAuthorName ?? '', templatePath: stored?.templatePath ?? '', newNoteFolder: stored?.newNoteFolder ?? '', includes: { ...DEFAULT_SETTINGS.includes, ...(stored?.includes ?? {}) } }
+    this.settings = { defaultMode: isViewMode(stored?.defaultMode) ? stored.defaultMode : DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: stored?.updateLinksOnRename ?? DEFAULT_SETTINGS.updateLinksOnRename, reviewAuthorName: stored?.reviewAuthorName ?? '', templatePath: stored?.templatePath ?? '', newNoteFolder: stored?.newNoteFolder ?? '', includes: { ...DEFAULT_SETTINGS.includes, ...(stored?.includes ?? {}) }, extensions: { ...DEFAULT_EXTENSIONS, ...(stored?.extensions ?? {}) } }
   }
 
   private reviewTimer: number | null = null

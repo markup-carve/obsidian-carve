@@ -1,6 +1,7 @@
-import { parse, render, type DocumentNode, type InlineExtensionNode } from '@markup-carve/carve'
-import { wikilinks } from '@markup-carve/carve/extensions'
+import { parse, render, renderWithDocumentTransforms, type DocumentNode, type InlineExtensionNode } from '@markup-carve/carve'
+import { wikilinks, withExtensions } from '@markup-carve/carve/extensions'
 import { byteToUtf16, mappedNodes, type MappedNode } from './engine.js'
+import { DEFAULT_EXTENSIONS, standardExtensions, type ExtensionSettings } from './standard-extensions.js'
 import { escapeWikiTarget } from './wiki-source.js'
 
 /** Raw HTML is deliberately disabled for vault content by default. */
@@ -9,10 +10,23 @@ const encodePath = (path: string): string => path.split('/').map(encodeSegment).
 const wiki = wikilinks({ urlGenerator: encodePath, cssClass: 'carve-wikilink' })
 export const WIKI_EXTENSIONS = wiki.extensions
 export const RENDER_OPTIONS = { rawHtml: false, ...wiki } as const
-const LEGACY_RENDER_OPTIONS = { rawHtml: false } as const
+export function previewExtensions(settings: ExtensionSettings = DEFAULT_EXTENSIONS) {
+  return withExtensions(wiki, standardExtensions(settings))
+}
 
-export function renderCarve(source: string): string {
-  return render(rewriteLegacyForRendering(source), source.includes(':wiki[') ? RENDER_OPTIONS : LEGACY_RENDER_OPTIONS)
+export function renderCarve(source: string, settings?: ExtensionSettings): string {
+  if (settings === undefined) return render(rewriteLegacyForRendering(source), source.includes(':wiki[') ? RENDER_OPTIONS : { rawHtml: false })
+  const bundle = previewExtensions(settings)
+  const rewritten = rewriteLegacyForRendering(source)
+  const options = {
+    rawHtml: false, extensions: bundle.extensions, renderers: bundle.renderers,
+  } as const
+  // These two transforms only read their named constructs. Skip the extra
+  // document pass in an ordinary note; other transforms always run.
+  const transforms = bundle.transforms ?? []
+  const hasWork = /term|glossary|cite|references|bibliography/i.test(rewritten)
+  if (!hasWork && transforms.every((entry) => entry.name === 'glossary' || entry.name === 'citations')) return render(rewritten, options)
+  return renderWithDocumentTransforms(rewritten, transforms, options).html
 }
 
 const LEGACY_WIKI = /(!?)\[\[([^\]|#]+)(#[^\]|]+)?(?:\|([^\]]+))?\]\]/g

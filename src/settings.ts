@@ -1,8 +1,19 @@
 import { PluginSettingTab, Setting, type App, type SettingDefinitionItem } from 'obsidian'
 import type CarvePlugin from './main.js'
 import type { CarveViewMode } from './carve-view.js'
+import { smartQuoteLocales } from '@markup-carve/carve/extensions'
+import type { ExtensionSettings } from './standard-extensions.js'
 
 const VIEW_MODE_LABELS: Record<CarveViewMode, string> = { source: 'Source (editing)', preview: 'Reading', split: 'Live split', visual: 'Visual (experimental)' }
+type ToggleExtensionKey = Exclude<keyof ExtensionSettings, 'quoteLocale'>
+const EXTENSION_GROUPS: ReadonlyArray<{ key: ToggleExtensionKey; name: string; desc: string }> = [
+  { key: 'disclosures', name: 'Details and spoilers', desc: 'Render disclosure blocks and hidden inline text.' },
+  { key: 'tabsAndCodeGroups', name: 'Tabs and code groups', desc: 'Render CSS-only switchers for tabbed content.' },
+  { key: 'navigation', name: 'Table of contents', desc: 'Generate navigation from headings.' },
+  { key: 'glossaryAndCitations', name: 'Glossary and citations', desc: 'Link terms and citations to their definitions.' },
+  { key: 'listTables', name: 'List tables', desc: 'Render tables authored as nested lists.' },
+  { key: 'headingNumbers', name: 'Heading numbers', desc: 'Number sections and update heading cross-references.' },
+]
 
 export function isViewMode(value: unknown): value is CarveViewMode { return value === 'preview' || value === 'source' || value === 'split' || value === 'visual' }
 
@@ -13,20 +24,30 @@ export class CarveSettingTab extends PluginSettingTab {
       { name: 'Default view', desc: 'The view a Carve note opens in. A tab that was open before keeps its own view.', control: { type: 'dropdown', key: 'defaultMode', options: VIEW_MODE_LABELS } },
       { name: 'Update Carve links when a file is renamed', control: { type: 'toggle', key: 'updateLinksOnRename' } },
       { name: 'Expand includes in the reading view', desc: 'Replace {{ path }} directives with the file they name, resolved inside this vault. Turn it off to show the directive as written.', control: { type: 'toggle', key: 'includes.enabled' } },
+      ...EXTENSION_GROUPS.map(({ key, name, desc }) => ({ name, desc, control: { type: 'toggle' as const, key: `extensions.${key}` } })),
+      { name: 'Quote locale', desc: 'Glyphs used for smart quotation marks.', control: { type: 'dropdown', key: 'extensions.quoteLocale', options: Object.fromEntries(smartQuoteLocales().map((locale) => [locale, locale])) } },
     ]
   }
   getControlValue(key: string): unknown {
     if (key === 'defaultMode') return this.plugin.settings.defaultMode
     if (key === 'updateLinksOnRename') return this.plugin.settings.updateLinksOnRename
     if (key === 'includes.enabled') return this.plugin.settings.includes.enabled
+    if (key === 'extensions.quoteLocale') return this.plugin.settings.extensions.quoteLocale
+    const group = EXTENSION_GROUPS.find((entry) => `extensions.${entry.key}` === key)
+    if (group) return this.plugin.settings.extensions[group.key]
     return undefined
   }
   async setControlValue(key: string, value: unknown): Promise<void> {
     if (key === 'defaultMode') { if (isViewMode(value)) { this.plugin.settings.defaultMode = value; await this.plugin.saveSettings() } return }
+    if (key === 'extensions.quoteLocale') { if (typeof value === 'string' && smartQuoteLocales().includes(value)) { this.plugin.settings.extensions.quoteLocale = value; await this.plugin.saveSettings() } return }
     if (typeof value !== 'boolean') return
     if (key === 'updateLinksOnRename') this.plugin.settings.updateLinksOnRename = value
     else if (key === 'includes.enabled') this.plugin.settings.includes.enabled = value
-    else return
+    else {
+      const group = EXTENSION_GROUPS.find((entry) => `extensions.${entry.key}` === key)
+      if (!group) return
+      this.plugin.settings.extensions[group.key] = value
+    }
     await this.plugin.saveSettings()
   }
   display(): void {
@@ -67,5 +88,18 @@ export class CarveSettingTab extends PluginSettingTab {
         this.plugin.settings.includes.enabled = value
         await this.plugin.saveSettings()
       }))
+    for (const { key, name, desc } of EXTENSION_GROUPS) {
+      new Setting(this.containerEl).setName(name).setDesc(desc)
+        .addToggle((toggle) => toggle.setValue(Boolean(this.plugin.settings.extensions[key])).onChange(async (value) => {
+          this.plugin.settings.extensions[key] = value
+          await this.plugin.saveSettings()
+        }))
+    }
+    new Setting(this.containerEl).setName('Quote locale').setDesc('Glyphs used for smart quotation marks.')
+      .addDropdown((dropdown) => dropdown.addOptions(Object.fromEntries(smartQuoteLocales().map((locale) => [locale, locale])))
+        .setValue(this.plugin.settings.extensions.quoteLocale).onChange(async (value) => {
+          this.plugin.settings.extensions.quoteLocale = value
+          await this.plugin.saveSettings()
+        }))
   }
 }
