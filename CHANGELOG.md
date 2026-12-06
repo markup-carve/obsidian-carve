@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Source and Live split follow Obsidian's Spellcheck, Vim key bindings and Readable line length settings; Readable line length also applies to the Reading view. (#155)
+
 ### Fixes
 
 - When a folder conversion fails partway, the notes it already created go where Obsidian's "Deleted files" setting says, instead of always to the system trash. (#208)

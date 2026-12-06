@@ -27,6 +27,8 @@ import { imageSourceForPath, pastedImageExtension, pastedImageName } from './sou
 import { pasteRanges, startPasteRange, stopPasteRange } from './source-paste-range'
 import { runSourceFold, sourceFolding } from './source-fold'
 import { sourceEditorSetup } from './source-setup'
+import { editorConfig } from './editor-config'
+import { vim } from '@replit/codemirror-vim'
 import { buildHtmlDocument, encodePathHref, freeHtmlPath, inlineExportImages, relativeHref, stripExportArtifacts } from './export-html'
 import { exportMarkdown as convertMarkdown, type MarkdownResult } from './markdown-export'
 
@@ -354,11 +356,13 @@ export class CarveView extends TextFileView implements HoverParent {
         if (messages.length) new Notice(messages.join('\n'), 10000)
       })
     }
+    const config = editorConfig(this.app.vault)
     this.editor = new EditorView({
       parent: host,
       state: EditorState.create({
         doc: this.source,
-        extensions: [sourceEditorSetup, sourceFolding, pasteRanges, lintDelay.of(linter(lintSource, lintOptions(delay))), autocompletion({ override: [(context) => this.wikiCompletions(context)] }), carveHighlighting(() => this.plugin.prism() as Promise<TokenizingPrism | null>), ...(livePreview ? [] : [createCarveLivePreview((destination) => {
+        // Vim goes first so its keymap sees keys before the default bindings.
+        extensions: [...(config.vimMode ? [vim()] : []), sourceEditorSetup, sourceFolding, pasteRanges, lintDelay.of(linter(lintSource, lintOptions(delay))), autocompletion({ override: [(context) => this.wikiCompletions(context)] }), carveHighlighting(() => this.plugin.prism() as Promise<TokenizingPrism | null>), ...(livePreview ? [] : [createCarveLivePreview((destination) => {
           if (/^https?:\/\//i.test(destination)) return destination
           const decoded = safeDecodeURIComponent(destination.replace(/[?#].*$/s, ''))
           const path = resolveVaultPath(decoded, this.file?.path ?? '')
@@ -419,7 +423,7 @@ export class CarveView extends TextFileView implements HoverParent {
               return true
             },
           }),
-          EditorView.contentAttributes.of({ 'aria-label': 'Carve source' }),
+          EditorView.contentAttributes.of({ 'aria-label': 'Carve source', spellcheck: String(config.spellcheck) }),
           EditorView.updateListener.of((update) => {
             if (update.selectionSet) this.schedulePositionSave()
             if (update.docChanged) {
@@ -538,6 +542,7 @@ export class CarveView extends TextFileView implements HoverParent {
     this.splitPreview = null
     this.contentEl.empty()
     this.contentEl.className = `view-content carve-view carve-mode-${this.mode}`
+    this.contentEl.toggleClass('carve-readable', editorConfig(this.app.vault).readableLineLength)
     if (this.mode === 'source') { this.createEditor(this.contentEl.createDiv({ cls: 'carve-editor' })); this.restorePosition(); this.restoreHeading(); return }
     if (this.mode === 'visual') { this.createVisualEditor(); return }
     if (this.mode === 'split') {

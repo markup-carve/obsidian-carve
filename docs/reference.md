@@ -64,6 +64,13 @@ numbered lists and renumbers following items at the same indent.
 Use the book, pencil, and columns icons in the view header, or the matching
 `Carve: Open … view` commands.
 
+Source and Live split follow three of Obsidian's editor settings: **Spellcheck**,
+**Vim key bindings** and **Readable line length**. Readable line length also
+sets the width of the Reading view. A change applies the next time the note
+redraws, for example after switching modes or reopening it. Obsidian's mobile
+editing toolbar acts on Markdown editors only; in a Carve note, use the Source
+toolbar at the top of the note.
+
 Visual mode tests WYSIWYG behavior in detail: headings, paragraphs, emphasis,
 links, quotes, lists, paste, selection, and undo work directly in the rendered
 surface. Typing `### `, a list marker, or `> ` at the start of a paragraph

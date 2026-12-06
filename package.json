@@ -28,6 +28,7 @@
     "@markup-carve/carve": "0.2.0",
     "@markup-carve/carve-grammars": "0.2.1",
     "@markup-carve/carve-lsp": "0.2.0",
+    "@replit/codemirror-vim": "6.4.0",
     "codemirror": "^6.0.2",
     "smol-toml": "1.9.1",
     "yaml": "^2.9.0"
