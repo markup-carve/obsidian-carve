@@ -27,8 +27,10 @@ export function sourceFoldRanges(source: string): SourceFoldRange[] {
     const kind = node.type === 'code_block' || node.type === 'div' || node.type === 'admonition' ? 'block'
       : node.type === 'list_item' && nodes.some((child) => child.path.startsWith(`${node.path}/children/`) && child.type === 'list') ? 'list' : null
     if (!kind) continue
-    const from = lineEnd(source, node.start)
-    if (node.end > from) ranges.push({ kind, line: source.slice(0, node.start).split('\n').length, from, to: node.end })
+    const lastAttribute = kind === 'block' ? node.tokens.filter((token) => token.block).at(-1) : undefined
+    const markerStart = lastAttribute ? source.indexOf('\n', lastAttribute.end) + 1 : node.start
+    const from = lineEnd(source, markerStart)
+    if (node.end > from) ranges.push({ kind, line: source.slice(0, markerStart).split('\n').length, from, to: node.end })
   }
   return ranges
 }

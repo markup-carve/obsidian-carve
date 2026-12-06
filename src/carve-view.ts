@@ -23,7 +23,8 @@ import { wikiCandidates, wikiContext, wikiInsertion } from './wiki-completion'
 import { isDomInstance, renderedFragment } from './dom-html'
 import { sourceLintDelay, sourceLintDiagnostics } from './source-lint'
 import { formatCarve, lineChanges } from './format'
-import { imageSourceForPath, pastedImageName } from './source-images'
+import { imageSourceForPath, pastedImageExtension, pastedImageName } from './source-images'
+import { pasteRanges, startPasteRange, stopPasteRange } from './source-paste-range'
 import { runSourceFold, sourceFolding } from './source-fold'
 import { sourceEditorSetup } from './source-setup'
 import { buildHtmlDocument, encodePathHref, freeHtmlPath, inlineExportImages, relativeHref, stripExportArtifacts } from './export-html'
@@ -86,6 +87,7 @@ export class CarveView extends TextFileView implements HoverParent {
   private mode: CarveViewMode = 'preview'
   source = ''
   private editor: EditorView | null = null
+  private pasteSerial = 0
   private renderSerial = 0
   saveTimer: number | null = null
   private resolveTimer: number | null = null
@@ -332,7 +334,7 @@ export class CarveView extends TextFileView implements HoverParent {
       parent: host,
       state: EditorState.create({
         doc: this.source,
-        extensions: [sourceEditorSetup, sourceFolding, lintDelay.of(linter(lintSource, lintOptions(delay))), autocompletion({ override: [(context) => this.wikiCompletions(context)] }), carveHighlighting(() => this.plugin.prism() as Promise<TokenizingPrism | null>), ...(livePreview ? [] : [createCarveLivePreview((destination) => {
+        extensions: [sourceEditorSetup, sourceFolding, pasteRanges, lintDelay.of(linter(lintSource, lintOptions(delay))), autocompletion({ override: [(context) => this.wikiCompletions(context)] }), carveHighlighting(() => this.plugin.prism() as Promise<TokenizingPrism | null>), ...(livePreview ? [] : [createCarveLivePreview((destination) => {
           if (/^https?:\/\//i.test(destination)) return destination
           const decoded = safeDecodeURIComponent(destination.replace(/[?#].*$/s, ''))
           const path = resolveVaultPath(decoded, this.file?.path ?? '')
@@ -348,7 +350,7 @@ export class CarveView extends TextFileView implements HoverParent {
                 ?? Array.from(data?.items ?? []).find((item) => item.type.startsWith('image/'))?.getAsFile()
               if (!file) return false
               event.preventDefault()
-              void this.insertImageFile(view, file, view.state.selection.main.from, pastedImageName(new Date()), view.state.selection.main.to)
+              void this.insertImageFile(view, file, view.state.selection.main.from, pastedImageName(new Date(), pastedImageExtension(file)), view.state.selection.main.to)
               return true
             },
           }),
@@ -458,16 +460,20 @@ export class CarveView extends TextFileView implements HoverParent {
 
   private async insertImageFile(view: EditorView, file: File, at: number, name: string, end = at): Promise<void> {
     if (!this.file) return
+    const id = ++this.pasteSerial
+    view.dispatch({ effects: startPasteRange.of({ id, from: at, to: end }) })
     try {
       const sourcePath = this.file.path
       const path = await this.app.fileManager.getAvailablePathForAttachment(name, sourcePath)
       await this.app.vault.createBinary(path, await file.arrayBuffer())
       if (this.editor !== view || this.file?.path !== sourcePath) return
+      const range = view.state.field(pasteRanges).get(id)
+      if (!range) return
       const insert = imageSourceForPath(path)
-      const position = Math.min(at, view.state.doc.length)
-      view.dispatch({ changes: { from: position, to: Math.max(position, Math.min(end, view.state.doc.length)), insert }, selection: { anchor: position + insert.length } })
+      view.dispatch({ changes: { from: range.from, to: range.to, insert }, selection: { anchor: range.from + insert.length } })
       view.focus()
     } catch (error) { new Notice(`Carve: could not save image: ${error instanceof Error ? error.message : String(error)}`) }
+    finally { if (this.editor === view) view.dispatch({ effects: stopPasteRange.of(id) }) }
   }
 
   private wikiCompletions(context: CompletionContext): CompletionResult | null {
