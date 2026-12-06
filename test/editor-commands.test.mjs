@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parse } from '@markup-carve/carve'
-import { fencedBlockEdit, headingEdit, inlineFormatEdit, linePrefixEdit, linkFormatEdit, listContinuationEdit, listIndentEdit, simpleTableEdit, taskToggleEdit } from '../dist-test/editor-commands.js'
+import { fencedBlockEdit, headingEdit, horizontalRuleEdit, inlineFormatEdit, linePrefixEdit, linePrefixEdits, linkFormatEdit, listContinuationEdit, listIndentEdit, simpleTableEdit, taskToggleEdit } from '../dist-test/editor-commands.js'
 
 function apply(source, changes) {
   for (const change of [...changes].reverse()) source = source.slice(0, change.from) + change.insert + source.slice(change.to)
@@ -28,9 +28,29 @@ test('link formatting writes the wiki extension form', () => {
 })
 
 test('heading edits replace only an existing marker or insert a new one', () => {
-  assert.equal(apply('### Human\nnext', headingEdit('### Human\nnext', 0, 9, 2).changes), '## Human\nnext')
-  assert.equal(apply('Human\nnext', headingEdit('Human\nnext', 0, 5, 3).changes), '### Human\nnext')
-  assert.equal(apply('### Human\nnext', headingEdit('### Human\nnext', 0, 9, 0).changes), 'Human\nnext')
+  assert.equal(apply('=== Human\nnext', headingEdit('=== Human\nnext', 0, 9, 2).changes), '== Human\nnext')
+  assert.equal(apply('Human\nnext', headingEdit('Human\nnext', 0, 5, 3).changes), '=== Human\nnext')
+  assert.equal(apply('=== Human\nnext', headingEdit('=== Human\nnext', 0, 9, 0).changes), 'Human\nnext')
+  assert.equal(apply('### Human\nnext', headingEdit('### Human\nnext', 0, 9, 1).changes), '= Human\nnext')
+})
+
+test('toolbar edits write Carve 0.2 syntax', () => {
+  const sample = 'one word two'
+  const wrapped = (open, close) => apply(sample, inlineFormatEdit(sample, 4, 8, open, close).changes)
+  for (const [open, close, type] of [['*', '*', 'strong'], ['/', '/', 'emphasis'], ['{~', '~}', 'strike'], ['{=', '=}', 'highlight']]) {
+    assert.equal(parse(wrapped(open, close)).children[0].children[1].type, type)
+  }
+  for (const level of [1, 2, 3, 4, 5, 6]) assert.equal(parse(apply('Title', headingEdit('Title', 0, 5, level).changes)).children[0].type, 'heading')
+})
+
+test('a horizontal rule keeps the line and gets blank lines around it', () => {
+  for (const [source, at, expected] of [['text', 4, 'text\n\n***\n'], ['text\n\n', 5, 'text\n\n***\n'], ['', 0, '***\n']]) {
+    const edit = horizontalRuleEdit(source, at)
+    const out = apply(source, edit.changes)
+    assert.equal(out, expected)
+    assert.ok(parse(out).children.some((node) => node.type === 'thematic_break'))
+    assert.equal(edit.head, out.indexOf('***') + 3)
+  }
 })
 
 test('table row commands insert before and after the active row', () => {
@@ -64,13 +84,23 @@ test('line prefixes toggle without changing line content', () => {
   assert.equal(apply('- human', linePrefixEdit('- human', 0, 7, 'bullet').changes), 'human')
   assert.equal(apply('- human', linePrefixEdit('- human', 0, 7, 'task').changes), '- [ ] human')
   assert.equal(apply('human', linePrefixEdit('human', 0, 5, 'quote').changes), '> human')
-  assert.equal(apply('human', linePrefixEdit('human', 0, 5, 'ordered').changes), '1. human')
+  assert.equal(apply('human', linePrefixEdit('human', 0, 5, 'ordered').changes), '. human')
   assert.equal(apply('1. human', linePrefixEdit('1. human', 0, 8, 'ordered').changes), 'human')
   assert.equal(apply('a.  human', linePrefixEdit('a.  human', 0, 9, 'ordered').changes), 'human')
   assert.equal(apply('ii) human', linePrefixEdit('ii) human', 0, 9, 'ordered').changes), 'human')
   // One space after a letter or roman dot marker is paragraph text (markup-carve/carve#4828).
-  assert.equal(apply('a. human', linePrefixEdit('a. human', 0, 8, 'ordered').changes), '1. a. human')
-  assert.equal(apply('ii. human', linePrefixEdit('ii. human', 0, 9, 'ordered').changes), '1. ii. human')
+  assert.equal(apply('a. human', linePrefixEdit('a. human', 0, 8, 'ordered').changes), '. a. human')
+  assert.equal(apply('ii. human', linePrefixEdit('ii. human', 0, 9, 'ordered').changes), '. ii. human')
+})
+
+test('line prefixes toggle every line of a multi-line selection', () => {
+  const source = 'one\ntwo\n\nthree\nafter'
+  const quoted = apply(source, linePrefixEdits(source, 0, 15, 'quote').changes)
+  assert.equal(quoted, '> one\n> two\n>\n> three\nafter')
+  assert.equal(apply(quoted, linePrefixEdits(quoted, 0, quoted.indexOf('after'), 'quote').changes), source)
+  assert.equal(apply(source, linePrefixEdits(source, 0, 15, 'ordered').changes), '. one\n. two\n\n. three\nafter')
+  assert.equal(apply('- a\nb', linePrefixEdits('- a\nb', 0, 5, 'bullet').changes), '- a\n- b')
+  assert.equal(apply('- a\n- b', linePrefixEdits('- a\n- b', 0, 7, 'bullet').changes), 'a\nb')
 })
 
 test('code fences wrap only the selected source', () => {
