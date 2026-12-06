@@ -109,13 +109,18 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
       // Blocks inside the comment stay hidden as their Carve source, one line comment per line.
       // A closing marker right after a quote or list is absorbed into it, so that block closes the comment too.
       const closes = (line: string | undefined): boolean => line?.trim() === '%%' || /^\s*(?:(?:> ?)+|[-*+] |\d+[.)] |\. )?\\?%%\s*$/.test(line ?? '')
-      while (!closes(content.at(-1)) && end + 1 < nodes.length) {
+      // The closing marker can sit inside a paragraph, with text after it that stays visible.
+      let closeAt = content.findIndex(closes)
+      while (closeAt < 0 && end + 1 < nodes.length) {
         const next = lines(nodes[end + 1]) ?? writtenLines(nodes[end + 1])
         content = [...content, '', ...next]
         end++
+        closeAt = content.findIndex(closes)
       }
-      if (closes(content.at(-1))) {
-        output.push(...content.slice(0, -1).map((line) => ({ type: 'comment', form: 'line', value: line })))
+      if (closeAt >= 0) {
+        output.push(...content.slice(0, closeAt).map((line) => ({ type: 'comment', form: 'line', value: line })))
+        const rest = content.slice(closeAt + 1)
+        if (rest.some((line) => line.trim())) output.push({ type: 'paragraph', children: transformInline(rest.flatMap((line, index) => index ? [{ type: 'soft_break' }, textNode(line)] : [textNode(line)]), options, losses) })
         position = end
         continue
       }
@@ -240,7 +245,8 @@ function retargetHref(href: string, options: Options): string | null {
     const name = options.targetPath?.split('/').at(-1) ?? options.sourcePath.split('/').at(-1)!.replace(/\.md$/i, '.crv')
     return hrefPath.slice(0, hrefPath.lastIndexOf('/') + 1) + encodeURIComponent(name) + href.slice(hrefPath.length)
   }
-  return options.resolve?.(path) === 'carve' ? hrefPath.replace(/\.md$/i, '.crv') + href.slice(hrefPath.length) : null
+  // The extension may be percent-encoded, as in `Other%2Emd`.
+  return options.resolve?.(path) === 'carve' ? hrefPath.replace(/(?:\.|%2E)md$/i, '.crv') + href.slice(hrefPath.length) : null
 }
 
 function transformInline(nodes: TreeNode[], options: Options, losses: string[]): TreeNode[] {
@@ -377,6 +383,9 @@ export function markdownToCarve(source: string, options: Options = {}): Conversi
   const losses = imported.diagnostics.filter((entry) => entry.channel === 'render-loss' || entry.fidelity === 'degraded' || entry.fidelity === 'dropped').map((entry) => entry.message)
   const document = imported.document as unknown as TreeNode
   document.children = transformBlocks(document.children ?? [], options, losses, source)
+  // Carve has no block ids in Obsidian's `^id` form, so a block reference loses its target.
+  const prose = (nodes: TreeNode[]): string[] => nodes.flatMap((node) => node.type === 'text' ? [node.value ?? ''] : node.type === 'soft_break' ? ['\n'] : ['code_block', 'code_span', 'code', 'raw_block', 'raw_inline'].includes(node.type) ? [] : [...prose(node.children ?? []), '\n'])
+  for (const id of new Set([...prose(document.children ?? []).join('').matchAll(/(?:^|\s)\^([A-Za-z0-9-]+)\s*$/gm)].map((match) => match[1]))) losses.push(`block id ^${id} has no Carve equivalent; links to it open the note`)
   const rawHtml = (nodes: TreeNode[]): TreeNode[] => nodes.flatMap((node) => [...(node.type === 'raw_block' || node.type === 'raw_inline' ? [node] : []), ...rawHtml(node.children ?? [])])
   for (const node of rawHtml(document.children ?? [])) losses.push(`raw HTML shown as code: ${String(node.value ?? '').trim().slice(0, 40)}`)
   const written = write(document as unknown as Parameters<typeof write>[0])

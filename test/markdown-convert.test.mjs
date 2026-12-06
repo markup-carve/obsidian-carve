@@ -579,3 +579,20 @@ test('a fence line with text after it does not close a code block', () => {
   const quote = callout.children.find((node) => node.type === 'block_quote')
   assert.doesNotMatch(JSON.stringify(quote), /outer/)
 })
+
+test('a block comment closed mid-paragraph keeps the text after it visible', () => {
+  const nodes = parse(markdownToCarve('%%\n# Hidden\n%%\nAfter\n').source).children
+  assert.ok(!nodes.some((node) => node.type === 'heading'))
+  assert.ok(nodes.some((node) => node.type === 'paragraph' && JSON.stringify(node).includes('After')))
+})
+
+test('block ids are reported and percent-encoded .md links are retargeted', () => {
+  assert.ok(markdownToCarve('Paragraph ^my-block\n').losses.some((loss) => loss.includes('^my-block')))
+  const options = { sourcePath: 'A.md', resolve: (target) => target === 'Other.md' ? 'carve' : 'markdown', resolvePath: (target) => target }
+  assert.match(markdownToCarve('[other](Other%2Emd)\n', options).source, /\(Other\.crv\)/)
+})
+
+test('a caret id inside code is not reported as a block id', () => {
+  const fence = '```'
+  assert.deepEqual(markdownToCarve([fence, 'x ^not-a-block', fence, ''].join('\n')).losses, [])
+})
