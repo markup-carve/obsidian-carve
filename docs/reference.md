@@ -10,7 +10,7 @@ Install Carve from Settings, Community plugins, Browse. The
 
 ## Features
 
-Use **Convert Markdown note to Carve** on an open Markdown file to create a `.crv` copy beside it and open the copy. **Replace Markdown note with Carve** asks for confirmation, renames the file through Obsidian, and updates its content. Copies take the next free numbered name when needed. The folder menu offers **Convert Markdown notes to Carve** with a preview of losses; it converts Markdown files directly in that folder, without visiting subfolders, and skips files whose `.crv` target exists. Conversion notices report content that the importer could not preserve.
+Use **Carve: Convert Markdown note** on an open Markdown file to create a `.crv` copy beside it and open the copy. **Carve: Convert and replace Markdown note** asks for confirmation, renames the file through Obsidian, and updates its content. Copies take the next free numbered name when needed. The folder menu offers **Convert Markdown notes to Carve** with a preview of losses; it converts Markdown files directly in that folder, without visiting subfolders, and skips files whose `.crv` target exists. Conversion notices report content that the importer could not preserve.
 
 The plugin registers `.crv` as its own Obsidian view and provides four modes: A note opens in Source mode by default; **Default view** in the plugin settings picks Reading, Live split or Visual instead. A tab restored from the last session keeps the mode it had.
 
