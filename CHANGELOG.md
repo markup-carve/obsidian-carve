@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- In a narrow pane, such as beside an open sidebar or in a split, the inspector moves below the note instead of overlapping it. The layout switched only by window width.
+
 ## 0.2.2 (2026-12-06)
 
 Carve notes can be formatted and exported as Obsidian Markdown, and the plugin now needs Obsidian 1.7.2.
