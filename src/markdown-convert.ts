@@ -188,7 +188,10 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
         if (node.type === 'paragraph' && children.length === 1 && children[0].type === 'inline_extension' && (children[0].attrs as { keyValues?: string[][] } | undefined)?.keyValues?.some(([key]) => key === 'embed')) {
           const target = children[0].children?.map((part) => part.type === 'tag' ? `#${String(part.name)}` : part.value ?? '').join('') ?? ''
           const [path, section] = target.split('#', 2)
-          if (!section && !target.includes('|') && options.resolve?.(path) !== 'markdown') {
+          // An unresolved `.md` embed stays a wiki embed: an include would read a future Markdown file as Carve.
+          const missingMarkdown = /\.md$/i.test(path) && !options.resolvePath?.(path)
+          if (missingMarkdown) losses.push(`embed of ${path} not found; kept as a wiki embed`)
+          if (!section && !missingMarkdown && !target.includes('|') && options.resolve?.(path) !== 'markdown') {
             const resolved = options.resolvePath?.(path)
             const include = resolved && options.sourcePath ? includePathForWikiTarget(path, options.sourcePath, resolved.replace(/\.md$/i, '.crv')) : withCrvExtension(path)
             output.push({ type: 'include', path: include })

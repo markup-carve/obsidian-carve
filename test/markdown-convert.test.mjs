@@ -596,3 +596,9 @@ test('a caret id inside code is not reported as a block id', () => {
   const fence = '```'
   assert.deepEqual(markdownToCarve([fence, 'x ^not-a-block', fence, ''].join('\n')).losses, [])
 })
+
+test('an unresolved Markdown embed stays a wiki embed and is reported', () => {
+  const result = markdownToCarve('![[Missing.md]]\n', { sourcePath: 'A.md', resolve: () => null, resolvePath: () => null })
+  assert.doesNotMatch(result.source, /\{\{/)
+  assert.ok(result.losses.some((loss) => loss.includes('Missing.md')))
+})
