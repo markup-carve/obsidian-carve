@@ -2,6 +2,7 @@ import { encodeTree, importDocument, parse } from '@markup-carve/carve'
 import { byteToUtf16, mappedNodes } from './engine.js'
 import { frontmatterOf, withCrvExtension } from './metadata.js'
 import { renderCarve } from './render.js'
+import type { ExtensionSettings } from './standard-extensions.js'
 import { parseTrustedHtml } from './dom-html.js'
 import { escapeWikiTarget, includePathToken } from './wiki-source.js'
 
@@ -93,8 +94,8 @@ export async function editOpaqueWithPrompts(item: OpaqueConstruct, requestText: 
   return requestText('Exact Carve source', item.source)
 }
 
-export function renderOpaqueConstruct(item: OpaqueConstruct): string {
-  const rendered = renderCarve(item.source).trim()
+export function renderOpaqueConstruct(item: OpaqueConstruct, extensions?: ExtensionSettings): string {
+  const rendered = renderCarve(item.source, extensions).trim()
   if (!rendered || !rendered.replace(/<[^>]*>/g, '').trim()) return `<code>${escapeHtml(item.label)}</code>`
   if (!opaqueBlock(item)) {
     const paragraph = /^<p>([\s\S]*)<\/p>$/.exec(rendered)
@@ -251,7 +252,7 @@ function visualHtmlToCarve(html: string): HtmlConversion {
   return found ? { ...converted, value: converted.value.split(token).join('') } : converted
 }
 
-export function sourceToVisualDocument(source: string): VisualDocument {
+export function sourceToVisualDocument(source: string, extensions?: ExtensionSettings): VisualDocument {
   const { frontmatter, body } = splitFrontmatter(source)
   const protectedBody = protectAdvanced(body)
   // The engine renders task boxes disabled; a disabled box never fires `change`.
@@ -259,7 +260,7 @@ export function sourceToVisualDocument(source: string): VisualDocument {
   // so the caret would touch the box and the text jump right once typed.
   let html = renderWithPendingTasks(protectedBody.source).replace(/(<input type="checkbox"[^>]*?) disabled(?=[\s>])/g, '$1').replace(/(<li\b[^>]*>\s*<input type="checkbox"[^>]*>)[ \t]+/g, '$1')
   for (const [index, item] of protectedBody.opaque.entries()) {
-    const island = `<carve-opaque class="carve-visual-opaque ${opaqueBlock(item) ? 'is-block' : 'is-inline'}" data-carve-opaque="${index}" contenteditable="false" role="button" tabindex="0" aria-label="Edit ${escapeHtml(item.kind.replace(/_/g, ' '))} construct" title="Double-click for live source editing; Enter for structured fields">${renderOpaqueConstruct(item)}</carve-opaque>`
+    const island = `<carve-opaque class="carve-visual-opaque ${opaqueBlock(item) ? 'is-block' : 'is-inline'}" data-carve-opaque="${index}" contenteditable="false" role="button" tabindex="0" aria-label="Edit ${escapeHtml(item.kind.replace(/_/g, ' '))} construct" title="Double-click for live source editing; Enter for structured fields">${renderOpaqueConstruct(item, extensions)}</carve-opaque>`
     // Inside the engine's <p>, a block island's <pre>, <aside> or <table> makes the HTML parser close the paragraph and spill the content, which a save writes back as a second copy.
     if (opaqueBlock(item)) html = html.split(`<p>${item.token}</p>`).join(island.replace('<carve-opaque ', '<carve-opaque data-carve-paragraph="" '))
     html = html.split(item.token).join(island)

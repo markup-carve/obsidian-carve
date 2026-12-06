@@ -19,6 +19,18 @@ The plugin registers `.crv` as its own Obsidian view and provides four modes: A 
   typesets math, renders Mermaid diagrams and Obsidian callouts, and shows list
   properties as pills in the inspector. The Live split preview renders the same
   content.
+- **Standard extensions** work in Reading and Live split, including details,
+  inline and block spoilers, tabs, code groups, a generated table of contents,
+  glossary terms, citations, and list tables. Math fences use Obsidian's
+  MathJax and Mermaid fences use its bundled Mermaid renderer. The same
+  registration applies inside included notes and Visual mode's protected
+  previews. Details and spoilers, tabs and code groups, navigation, glossary
+  and citations, and list tables each have a toggle in plugin settings.
+  Heading numbers are available there but off by default. **Quote locale**
+  selects the locale glyphs for smart quotation marks; `en` is the default.
+  Graphviz, chart, and Vega Lite fences remain visible as code because the
+  plugin does not ship a local renderer for them or load one from a network.
+  HTML exports show every tab and code group panel as a labeled section.
 - **Source** uses a full CodeMirror 6 editor with Carve highlighting, line
   numbers, search, history, selections, standard editing keys, and semantic
   Live Preview. Highlighting uses the same carve-grammars Prism grammar as the
