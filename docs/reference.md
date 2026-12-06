@@ -20,8 +20,8 @@ The plugin registers `.crv` as its own Obsidian view and provides four modes: A 
   properties as pills in the inspector. The Live split preview renders the same
   content.
 - **Standard extensions** work in Reading and Live split, including details,
-  inline and block spoilers, tabs, code groups, a generated table of contents,
-  glossary terms, citations, and list tables. Math fences use Obsidian's
+  inline and block spoilers, tabs, code groups, a table of contents where a
+  `::: toc` block asks for one, glossary terms, citations, and list tables. Math fences use Obsidian's
   MathJax and Mermaid fences use its bundled Mermaid renderer. The same
   registration applies inside included notes and Visual mode's protected
   previews. Details and spoilers, tabs and code groups, navigation, glossary

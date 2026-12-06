@@ -9,7 +9,7 @@ type ToggleExtensionKey = Exclude<keyof ExtensionSettings, 'quoteLocale'>
 const EXTENSION_GROUPS: ReadonlyArray<{ key: ToggleExtensionKey; name: string; desc: string }> = [
   { key: 'disclosures', name: 'Details and spoilers', desc: 'Render disclosure blocks and hidden inline text.' },
   { key: 'tabsAndCodeGroups', name: 'Tabs and code groups', desc: 'Render interactive switchers for tabbed content.' },
-  { key: 'navigation', name: 'Table of contents', desc: 'Generate navigation from headings.' },
+  { key: 'navigation', name: 'Table of contents', desc: 'Fill a ::: toc block with links to the note\'s headings.' },
   { key: 'glossaryAndCitations', name: 'Glossary and citations', desc: 'Link terms and citations to their definitions.' },
   { key: 'listTables', name: 'List tables', desc: 'Render tables authored as nested lists.' },
   { key: 'headingNumbers', name: 'Heading numbers', desc: 'Number sections and update heading cross-references.' },
