@@ -416,3 +416,8 @@
 :is(.carve-document, .carve-visual-opaque, .carve-hover-preview) :is(.tab-panel, .code-group-panel)[hidden] { display: none; }
 :is(.carve-document, .carve-visual-opaque, .carve-hover-preview) span.spoiler { background: var(--text-muted); color: transparent; border-radius: var(--radius-s); cursor: help; }
 :is(.carve-document, .carve-visual-opaque, .carve-hover-preview) span.spoiler:hover, :is(.carve-document, .carve-visual-opaque, .carve-hover-preview) span.spoiler:focus { background: transparent; color: inherit; }
+
+/* Obsidian's "Readable line length" setting, which it applies to Markdown editors only. */
+.carve-view.carve-readable .carve-editor .cm-content { max-width: var(--file-line-width); }
+.carve-view.carve-readable.carve-mode-source .carve-editor .cm-content { margin-inline: auto; }
+.carve-view:not(.carve-readable) .carve-reading-layout { max-width: none; }
