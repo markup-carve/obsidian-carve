@@ -287,6 +287,7 @@ export default class CarvePlugin extends Plugin {
       const path = replace ? target : availableNotePath(target, (candidate) => this.exists(candidate))
       const result = markdownToCarve(source, { sourcePath: file.path, targetPath: path, resolvePath: (target) => this.app.metadataCache.getFirstLinkpathDest(target, file.path)?.path ?? null, resolve: (target) => {
         const found = this.app.metadataCache.getFirstLinkpathDest(target, file.path)
+        if (!found) return null
         return found?.extension === 'md' && (!replace || found.path !== file.path) ? 'markdown' : 'carve'
       } })
       if (replace) {
@@ -317,6 +318,7 @@ export default class CarvePlugin extends Plugin {
       const path = normalizePath(file.path.replace(/\.md$/i, '.crv'))
       const result = markdownToCarve(source, { sourcePath: file.path, resolvePath: (target) => this.app.metadataCache.getFirstLinkpathDest(target, file.path)?.path ?? null, resolve: (target) => {
         const found = this.app.metadataCache.getFirstLinkpathDest(target, file.path)
+        if (!found) return null
         return found?.extension === 'md' && (!converting.has(found.path) || this.exists(normalizePath(found.path.replace(/\.md$/i, '.crv')))) ? 'markdown' : 'carve'
       } })
       ready.push({ file, result, path })

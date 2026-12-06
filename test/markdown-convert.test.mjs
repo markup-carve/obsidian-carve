@@ -467,3 +467,18 @@ test('hyphenated custom callout types convert and report the fallback kind', () 
   assert.match(result.source, /^::: note "Title"/)
   assert.ok(result.losses.some((loss) => loss.includes('custom-type')))
 })
+
+test('escaped embed and tag markers stay literal', () => {
+  const result = markdownToCarve('\\![[photo.png]] and \\#tag\n')
+  assert.doesNotMatch(result.source, /!\[photo|^#tag/)
+  assert.ok(!parse(result.source).children[0].children.some((node) => node.type === 'tag' || node.type === 'image'))
+})
+
+test('a lazy line check reads only the lines of its own callout', () => {
+  const source = '> After\n\n> [!note] Outer\n> > [!tip] Inner\n> > first\n> > After\n'
+  const tree = parse(markdownToCarve(source).source)
+  const outer = tree.children.find((node) => node.type === 'admonition')
+  const inner = outer.children.find((node) => node.type === 'admonition')
+  assert.ok(inner)
+  assert.match(JSON.stringify(inner), /After/)
+})

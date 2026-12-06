@@ -45,7 +45,7 @@ export function availableNotePath(path: string, exists: (path: string) => boolea
 }
 
 type TreeNode = { type: string; value?: string; children?: TreeNode[]; [key: string]: unknown }
-type Options = { resolve?: (target: string) => 'carve' | 'markdown' | null; resolvePath?: (target: string) => string | null; sourcePath?: string; targetPath?: string }
+type Options = { resolve?: (target: string) => 'carve' | 'markdown' | null; resolvePath?: (target: string) => string | null; sourcePath?: string; targetPath?: string; calloutRegions?: string[][] }
 const supportedKinds = new Set(['note', 'tip', 'warning', 'danger', 'info', 'success', 'example', 'quote'])
 const textNode = (value: string): TreeNode => ({ type: 'text', value })
 const parsedBlock = (source: string): TreeNode => (parse(source) as unknown as TreeNode).children![0]
@@ -129,6 +129,7 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
         else remaining.splice(0, breakAt + 1)
         const body = remaining.length ? [{ type: 'paragraph', children: remaining }, ...node.children.slice(1)] : node.children.slice(1)
         // GFM loses explicit quote depth on lazy continuations, so inspect source markers for that boundary.
+        const region = options.calloutRegions?.shift() ?? source.split('\n')
         for (let index = 0; index < body.length; index++) {
           const nested = body[index]
           const paragraph = nested.type === 'block_quote' ? nested.children?.[0] : undefined
@@ -137,7 +138,7 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
           for (let split = 2; split < parts.length; split += 2) {
             if (parts[split - 1]?.type !== 'soft_break' || parts[split]?.type !== 'text') continue
             const value = parts[split].value ?? ''
-            if (!source.split('\n').some((line) => /^\s*> ?(?!>)/.test(line) && line.replace(/^\s*> ?/, '') === value)) continue
+            if (!region.some((line) => /^\s*> ?(?!>)/.test(line) && line.replace(/^\s*> ?/, '') === value)) continue
             nested.children![0] = { ...paragraph, children: parts.slice(0, split - 1) }
             body.splice(index + 1, 0, { type: 'paragraph', children: parts.slice(split) })
             break
@@ -306,12 +307,22 @@ function pairComments(nodes: TreeNode[]): TreeNode[] {
 
 export function markdownToCarve(source: string, options: Options = {}): Conversion {
   // The importer drops the backslash of `\[[` and `\[!`, so escaped Obsidian markers travel as unique tokens.
-  const escapes: Array<[string, string]> = ['\\[[', '\\[!', '\\]', '\\|'].map((escaped, index) => {
+  const escapes: Array<[string, string]> = ['\\[[', '\\[!', '\\]', '\\|', '\\!', '\\#'].map((escaped, index) => {
     let token = `CarveEscaped${index}x`
     while (source.includes(token)) token += 'x'
-    return [token, escaped]
+    // A trailing space keeps the token apart from a wiki link right after it, which the writer would refuse.
+    return [`${token} `, escaped]
   })
   const protectedSource = escapes.reduce((text, [token, escaped]) => text.replaceAll(escaped, token), source)
+  // Callouts are transformed in source order, so each takes the quote lines from its own marker on.
+  const sourceLines = source.split('\n')
+  const calloutRegions = sourceLines.flatMap((line, index) => {
+    if (!/^\s*(?:> ?)+\[![a-z]/i.test(line)) return []
+    let end = index + 1
+    while (end < sourceLines.length && /^\s*>/.test(sourceLines[end])) end++
+    return [sourceLines.slice(index, end)]
+  })
+  options = { ...options, calloutRegions }
   const imported = importDocument(protectedSource, { from: 'gfm', math: true, highlight: true, fencedDivs: true })
   const losses = imported.diagnostics.filter((entry) => entry.channel === 'render-loss' || entry.fidelity === 'degraded' || entry.fidelity === 'dropped').map((entry) => entry.message)
   const document = imported.document as unknown as TreeNode
