@@ -86,6 +86,12 @@ around formatted text stays an ordinary Carve link so its formatting survives.
 | Math and Mermaid | Rendered in the visual surface by Obsidian while their Carve source remains byte-exact |
 | Raw HTML | Remains disabled on the vault rendering path |
 
+The Source toolbar has strong, emphasis, strikethrough, superscript, subscript,
+highlight, code, comment, link, embed, image, footnote, paragraph, six heading
+levels, table editing, lists, quote, code fence, callout, include, and rule buttons.
+Its file buttons open a fuzzy picker. The same actions are available as Carve
+commands for hotkeys.
+
 The visual toolbar goes beyond default Markdown prose controls with underline,
 strikethrough, highlight, superscript, subscript, all six heading levels,
 inline and block code, link removal, horizontal rules, and formatting reset.

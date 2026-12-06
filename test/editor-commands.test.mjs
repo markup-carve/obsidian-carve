@@ -1,12 +1,57 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parse } from '@markup-carve/carve'
-import { fencedBlockEdit, headingEdit, horizontalRuleEdit, inlineFormatEdit, linePrefixEdit, linePrefixEdits, linkFormatEdit, listContinuationEdit, listIndentEdit, simpleTableEdit, taskToggleEdit } from '../dist-test/editor-commands.js'
+import { commentEdit, embedEdit, fencedBlockEdit, footnoteEdit, headingEdit, horizontalRuleEdit, imageEdit, includeEdit, inlineFormatEdit, linePrefixEdit, linePrefixEdits, linkFormatEdit, listContinuationEdit, listIndentEdit, simpleTableEdit, taskToggleEdit } from '../dist-test/editor-commands.js'
 
 function apply(source, changes) {
   for (const change of [...changes].reverse()) source = source.slice(0, change.from) + change.insert + source.slice(change.to)
   return source
 }
+
+test('new inline edits parse as Carve 0.2 nodes', () => {
+  for (const [open, close, type] of [['{^', '^}', 'superscript'], ['{,', ',}', 'subscript']]) {
+    const result = apply('text', inlineFormatEdit('text', 0, 4, open, close).changes)
+    assert.equal(parse(result).children[0].children[0].type, type)
+    assert.equal(apply(result, inlineFormatEdit(result, open.length, open.length + 4, open, close).changes), 'text')
+  }
+  const comment = apply('text', commentEdit('text', 0, 4).changes)
+  assert.equal(parse(comment).children[0].children[0].type, 'comment')
+  assert.equal(apply(comment, commentEdit(comment, 3, 7).changes), 'text')
+  const empty = commentEdit('', 0, 0)
+  assert.equal(apply('', empty.changes), '{%  %}')
+  assert.equal(empty.head, 3)
+  assert.equal(parse(apply('', empty.changes)).children[0].children[0].type, 'comment')
+})
+
+test('footnotes take the lowest free label and append one definition line', () => {
+  for (const [source, number] of [['a', 1], ['a[^1]\n\n[^1]: one', 2], ['a[^1] [^3]\n\n[^1]: one\n[^3]: three', 2]]) {
+    const edit = footnoteEdit(source, 1)
+    const result = apply(source, edit.changes)
+    assert.match(result, new RegExp(`\\[\\^${number}\\]: \\n$`))
+    assert.equal(edit.head, result.length - 1)
+    const nodes = parse(`${result.slice(0, -1)}n`).children
+    assert.ok(nodes.some((node) => node.type === 'footnote' && node.key === String(number)))
+    assert.ok(nodes.some((node) => node.type === 'paragraph' && node.children.some((child) => child.type === 'footnote_ref' && child.key === String(number))))
+  }
+})
+
+test('a footnote at the end of an empty or unterminated note keeps the reference before its definition', () => {
+  assert.equal(apply('', footnoteEdit('', 0).changes), '[^1]\n\n[^1]: \n')
+  assert.equal(apply('Text', footnoteEdit('Text', 4).changes), 'Text[^1]\n\n[^1]: \n')
+})
+
+test('picked files write parseable image, include and embed syntax', () => {
+  for (const [target, path] of [['Folder/img #1.png', 'img%20%231.png'], ['Other/img.png', '/Other/img.png']]) {
+    const result = apply('alt', imageEdit('alt', 0, 3, 'Folder/note.crv', target).changes)
+    assert.match(result, new RegExp(path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+    assert.equal(parse(result).children[0].children[0].type, 'image')
+  }
+  for (const target of ['Folder/part.crv', 'Other/part.crv']) {
+    const result = apply('hello', includeEdit('hello', 5, 'Folder/note.crv', target).changes)
+    assert.equal(parse(result).children.at(-1).type, 'include')
+  }
+  assert.equal(parse(apply('', embedEdit('', 0, 0, 'Note').changes)).children[0].children[0].type, 'inline_extension')
+})
 
 test('inline formatting wraps only the selection and preserves its logical selection', () => {
   const edit = inlineFormatEdit('human text', 0, 5, '*')

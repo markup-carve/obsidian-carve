@@ -22,6 +22,13 @@ function classesAt(source, needle, nth = 0) {
 const has = (source, needle, token, nth = 0) => assert.match(classesAt(source, needle, nth), new RegExp(`carve-tok-${token}(?: |$)`), `${JSON.stringify(needle)} in ${JSON.stringify(source)} is not ${token}`)
 const lacks = (source, needle, token, nth = 0) => assert.doesNotMatch(classesAt(source, needle, nth), new RegExp(`carve-tok-${token}(?: |$)`), `${JSON.stringify(needle)} in ${JSON.stringify(source)} is ${token}`)
 
+test('Source tokens cover marks, list markers and braced edits', () => {
+  for (const [source, token] of [['{=mark=}', 'highlight'], ['{~strike~}', 'forced-strike'], ['{^sup^}', 'superscript'], ['{,sub,}', 'subscript'], ['{+ins+}', 'inserted'], ['{-del-}', 'deleted'], ['{% comment %}', 'comment']]) has(source, source, token)
+  has('. item', '. ', 'list')
+  has('  . nested', '  . ', 'list')
+  has('1. item', '1. ', 'list')
+})
+
 test('a first-line --- opens front matter; a later *** is a thematic break', () => {
   // Only stars make a thematic break in 0.2 (C2-B-159); a later `---` is text.
   const source = '---\ntitle: x\n---\n\nIntro\n\n***\n\nafter the break\n'

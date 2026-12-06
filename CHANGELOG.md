@@ -8,10 +8,13 @@
 - Carve notes restore their cursor and scroll positions when reopened or reached through history. (#167)
 - Paste or drop images into Source and Live split as Obsidian attachments with Carve image links. (#134)
 - Fold heading sections, code blocks, containers, and nested lists in Source and Live split. (#136)
+- The Source toolbar adds superscript, subscript, comments, footnotes, image and note pickers, and includes, with matching commands. Source highlighting colors marks and auto-numbered list markers. (#204)
 
 ### Fixes
 
 - In a narrow pane, such as beside an open sidebar or in a split, the inspector moves below the note instead of overlapping it. The layout switched only by window width.
+- The Source toolbar writes Carve 0.2 syntax: `= Heading`, `{~strike~}`, `{=highlight=}`, `. ` numbered items and a `|=` header row in new tables. It wrote Markdown's `#`, `~`, `=`, `1. ` and a `|---|` row, which Carve renders as text or as a row of dashes. The heading, list and quote buttons keep the caret where it was, the list and quote buttons toggle every line of a selection, and the horizontal rule goes below the current line instead of replacing it. Visual mode also turns a typed `= ` into a heading and `*** ` into a rule. (#203)
+- A table of contents appears only where a note has a `::: toc` block. Since 0.2.1 every rendered note got one at the top, repeating the outline beside it. (#202)
 
 ## 0.2.2 (2026-12-06)
 
@@ -42,7 +45,6 @@ Wiki links follow Carve 0.2, new notes can start from a template, and Visual mod
 
 ### Fixes
 
-- The Source toolbar writes Carve 0.2 syntax: `= Heading`, `{~strike~}`, `{=highlight=}`, `. ` numbered items and a `|=` header row in new tables. It wrote Markdown's `#`, `~`, `=`, `1. ` and a `|---|` row, which Carve renders as text or as a row of dashes. The heading, list and quote buttons keep the caret where it was, the list and quote buttons toggle every line of a selection, and the horizontal rule goes below the current line instead of replacing it. Visual mode also turns a typed `= ` into a heading and `*** ` into a rule. (#203)
 - Visual mode shows the quick table tools under the selected cell. They appeared offset by the sidebar width and the view header. Their position is now set through CSS properties instead of inline styles, as Obsidian's plugin guidelines ask. (#186)
 - Review panel: quote an author name with a pipe, write multi-line replies on one line, and refuse a reply that Carve would read as attributes. (#182)
 - Enter at the end of a list item in Source mode inserts the new item on that line. The edit started inside the next item's hidden markers: on a document with tasks the caret jumped into the next task, and a hidden marker spanning the new line made CodeMirror throw, after which typed text showed on screen but was neither kept nor saved. Live Preview also drops any hidden range an edit stretches across a line break. (#128)

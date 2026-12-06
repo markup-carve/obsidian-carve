@@ -13,6 +13,7 @@ import { DEFAULT_EXTENSIONS, type ExtensionSettings } from './standard-extension
 
 import { changeAt, collectReviewItems, reviewEdit, reviewAllSource, replyEdit, suggest, type ReviewItem } from './review'
 import { CarveSearchModal, linkCandidates, showIssueNotice } from './view-helpers'
+import { toggleSuperscript, toggleSubscript, toggleComment, insertFootnote } from './editor-commands'
 import { CarveSettingTab, isViewMode } from './settings'
 import { convertLegacyWiki, convertLegacyWikiEdits, includePathForWikiTarget, preferChangedWikiBuffer } from './wiki-convert'
 import { missingWikiPath } from './navigation-state'
@@ -111,6 +112,8 @@ export default class CarvePlugin extends Plugin {
     for (const [id, name, action] of [['fold-all', 'Fold all', 'all'], ['unfold-all', 'Unfold all', 'unfold'], ['fold-headings', 'Fold all headings', 'headings'], ['toggle-fold', 'Toggle fold', 'toggle']] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view?.file || (view.getMode() !== 'source' && view.getMode() !== 'split')) return false; return checking || view.foldSource(action) } })
     this.addCommand({ id: 'open-include', name: 'Open the included file', checkCallback: (checking) => this.app.workspace.getActiveViewOfType(CarveView)?.openInclude(checking) ?? false })
     this.addCommand({ id: 'search', name: 'Search files, headings, and tags', callback: () => new CarveSearchModal(this).open() })
+    for (const [id, name, command] of [['superscript', 'Toggle superscript', toggleSuperscript], ['subscript', 'Toggle subscript', toggleSubscript], ['comment', 'Toggle comment', toggleComment], ['footnote', 'Insert footnote', insertFootnote]] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view || (view.getMode() !== 'source' && view.getMode() !== 'split')) return false; return checking || view.runSourceCommand(command) } })
+    for (const [id, name, kind] of [['image', 'Insert image', 'image'], ['include', 'Include Carve note', 'include'], ['embed', 'Embed note', 'embed']] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view || (view.getMode() !== 'source' && view.getMode() !== 'split')) return false; return checking || view.pickSourceFile(kind) } })
     this.addCommand({ id: 'convert-wiki-note', name: 'Convert wiki links to :wiki (current note)', callback: () => void this.convertWikiLinks('note') })
     this.addCommand({ id: 'convert-wiki-vault', name: 'Convert wiki links to :wiki (whole vault)', callback: () => void this.convertWikiLinks('vault') })
     for (const [id, name, run] of [
