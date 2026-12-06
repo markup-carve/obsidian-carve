@@ -5,6 +5,7 @@
 ### Added
 
 - Format the open Carve note from Source or Live split, keeping frontmatter and showing writer diagnostics when formatting is refused. (#150)
+- Copy or export the active Carve note as Obsidian Markdown, with expanded includes and visible conversion losses. (#149)
 
 ### Fixes
 
