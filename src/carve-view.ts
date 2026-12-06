@@ -163,7 +163,8 @@ export class CarveView extends TextFileView implements HoverParent {
     const main = this.editor?.state.selection.main
     const preview = this.contentEl.querySelector<HTMLElement>('.carve-preview')
     if (!main && !preview) return this.savedPosition
-    const top = this.editorTopPosition()
+    // Reading mode has no editor; keep the line Source mode last showed.
+    const top = this.editorTopPosition() ?? this.savedPosition?.editorTop ?? this.pendingPosition?.editorTop ?? null
     return { anchor: main?.anchor ?? this.savedPosition?.anchor ?? 0, head: main?.head ?? this.savedPosition?.head ?? 0, editorScroll: this.editorScroller()?.scrollTop ?? this.savedPosition?.editorScroll ?? 0, ...(top === null ? {} : { editorTop: top }), previewScroll: preview?.scrollTop ?? this.savedPosition?.previewScroll ?? 0 }
   }
   // The editor grows with its content inside the `.carve-editor` wrapper, so the wrapper is what scrolls, not CodeMirror's own scroller.
