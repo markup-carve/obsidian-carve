@@ -263,18 +263,19 @@ function transformInline(nodes: TreeNode[], options: Options, losses: string[]):
       const path = divider < 0 ? match[2] : match[2].slice(0, divider)
       const alias = divider < 0 ? undefined : match[2].slice(divider + 1).replaceAll('\\|', '|')
       const target = path.split('#', 1)[0]
-      // A dotted note name such as `Guide.v1` looks like an attachment until the vault says it is a note.
-      const note = /\.md$/i.test(options.resolvePath?.(target) ?? '')
-      if (match[1] && !note && /\.[^./]+$/.test(target) && !/\.(?:crv|md)$/i.test(target)) {
-        const name = target.split('/').at(-1)!
+      // The vault decides what a target is: `Guide.v1` can be a note and `photo` an image.
+      const resolved = options.resolvePath?.(target) ?? null
+      const note = /\.md$/i.test(resolved ?? '')
+      const attachment = resolved ? !/\.(?:crv|md)$/i.test(resolved) : /\.[^./]+$/.test(target) && !/\.(?:crv|md)$/i.test(target)
+      if (match[1] && attachment) {
+        const name = (resolved ?? target).split('/').at(-1)!
         const size = alias?.match(/^(\d+)(?:x(\d+))?$/)
         // Carve resolves a bare path against the note's folder, Obsidian against the vault, so write what Obsidian found.
-        const resolved = options.resolvePath?.(target)
         const folder = options.sourcePath?.slice(0, options.sourcePath.lastIndexOf('/') + 1) ?? ''
         const located = resolved ? resolved.startsWith(folder) ? resolved.slice(folder.length) : `/${resolved}` : target
         const destination = encodePath(located) + path.slice(target.length)
         const label = (size ? name : alias ?? name).replace(/[\\[\]]/g, '\\$&')
-        const form = /\.(?:png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(target) ? `![${label}](${destination})${size ? `{width=${size[1]}${size[2] ? ` height=${size[2]}` : ''}}` : ''}` : `[${label}](${destination})`
+        const form = /\.(?:png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(resolved ?? target) ? `![${label}](${destination})${size ? `{width=${size[1]}${size[2] ? ` height=${size[2]}` : ''}}` : ''}` : `[${label}](${destination})`
         if (!form.startsWith('!')) losses.push(`embed of ${target} converted to a link`)
         out.push(parsedInline(form))
       } else {

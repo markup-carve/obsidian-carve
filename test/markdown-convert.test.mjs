@@ -530,3 +530,8 @@ test('dotted note names convert as notes, not attachments', () => {
   const options = { sourcePath: 'A.md', resolve: () => 'carve', resolvePath: (target) => target === 'Guide.v1' ? 'Guide.v1.md' : null }
   assert.equal(markdownToCarve('[[Guide.v1]] and ![[Guide.v1]]\n', options).source, ':wiki[Guide.v1.crv] and :wiki[Guide.v1.crv]{embed}\n')
 })
+
+test('an extensionless embed of an image converts to that image', () => {
+  const options = { sourcePath: 'Notes/A.md', resolvePath: (target) => target === 'photo' ? 'Attachments/photo.png' : null }
+  assert.equal(markdownToCarve('![[photo]]\n', options).source, '![photo.png](/Attachments/photo.png)\n')
+})
