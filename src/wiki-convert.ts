@@ -93,6 +93,36 @@ export function wikiDropSource(text: string, standalone = false, resolveHeadingI
   return null
 }
 
+/**
+ * Vault paths in a file-explorer drag. Obsidian puts one `obsidian://open`
+ * link per file in the drag data; a Markdown note's `file` has no extension.
+ * Returns null when the data is not such a drag, so other drops keep their path.
+ */
+export function explorerDropPaths(data: string, vaultName: string): string[] | null {
+  const lines = data.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  if (!lines.length || !lines.every((line) => line.startsWith('obsidian://open?'))) return null
+  const paths: string[] = []
+  for (const line of lines) {
+    const params = new URLSearchParams(line.slice('obsidian://open?'.length))
+    const file = params.get('file')
+    if (params.get('vault') === vaultName && file) paths.push(file)
+  }
+  return paths
+}
+
+/**
+ * The wiki target for a dropped note, and its Carve link.
+ * A Carve note drops `.crv` unless the rest still looks like an extension
+ * (`Guide.v1.crv`), as in `wikiDropSource`; any other file keeps its extension,
+ * since a bare target resolves to a Carve note.
+ */
+export function explorerDropTarget(linktext: string): string {
+  const bare = linktext.replace(/\.crv$/i, '')
+  return bare !== linktext && !/\.[a-z0-9]+$/i.test(bare) ? bare : linktext
+}
+
+export function explorerDropWiki(target: string): string { return `:wiki[${escapeWikiTarget(target)}]` }
+
 /** A source editor's native drag keeps CodeMirror's move semantics. */
 export function wikiDropFromTransfer(transfer: Pick<DataTransfer, 'getData'> | null): string | null {
   if (!transfer || transfer.getData(INTERNAL_SOURCE_DRAG) === '1') return null

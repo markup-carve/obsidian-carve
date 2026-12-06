@@ -17,7 +17,6 @@ export function pastedImageName(date: Date, extension = 'png'): string {
   return `Pasted image ${stamp}.${extension}`
 }
 
-// #165 can call this when an existing vault file is dropped into the editor.
 export function imageSourceForPath(path: string): string {
   const vaultPath = path.replace(/^\/+/, '')
   const name = vaultPath.slice(vaultPath.lastIndexOf('/') + 1)

@@ -5,9 +5,7 @@
 ### Added
 
 - Hovering a footnote reference in the Reading view or Live split shows the footnote in a popover. (#160)
-
-### Added
-
+- Drag a note or image from the file explorer into Source or Live split to insert a wiki link or a Carve image, instead of an `obsidian://` link. (#165)
 - Source and Live split follow Obsidian's Spellcheck, Vim key bindings and Readable line length settings; Readable line length also applies to the Reading view. (#155)
 - The status bar counts words and characters for the active Carve note, or for the Source selection, from the parse tree, so comments, code blocks and markup stay out. Obsidian's own count, which read raw source and did not update while typing, is hidden for Carve notes. (#159)
 

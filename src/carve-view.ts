@@ -36,7 +36,7 @@ import { exportMarkdown as convertMarkdown, type MarkdownResult } from './markdo
 import { type ReviewEdit } from './review'
 import { mountVisualEditor } from './visual-view'
 import { drawDiagnostics, drawInspector } from './view-helpers'
-import { INTERNAL_SOURCE_DRAG, includePathForWikiTarget, wikiDropSource } from './wiki-convert'
+import { INTERNAL_SOURCE_DRAG, explorerDropPaths, explorerDropTarget, explorerDropWiki, includePathForWikiTarget, wikiDropSource } from './wiki-convert'
 import { clampSelection, readPosition, type CarvePosition } from './navigation-state'
 
 import type CarvePlugin from './main.js'
@@ -400,18 +400,39 @@ export class CarveView extends TextFileView implements HoverParent {
               const source = view.state.doc.toString()
               const line = at === null ? null : view.state.doc.lineAt(at)
               const standalone = line !== null && !source.slice(line.from, at ?? line.from).trim() && !source.slice(at ?? line.to, line.to).trim()
-              const inserted = wikiDropSource(event.dataTransfer?.getData('text/plain') ?? '', standalone, (target, heading) => {
+              const headingId = (target: string, heading: string) => {
                 const file = this.plugin.resolveCarve(target, this.file?.path ?? '')
                 const headings = file ? this.plugin.index.get(file.path)?.headings : undefined
                 return headings?.find((item) => item.id === heading || item.text === heading)?.id ?? null
-              }, (target) => {
+              }
+              const includePath = (target: string) => {
                 const sourcePath = this.file?.path ?? ''
                 const file = this.plugin.resolveWiki(target, sourcePath)
                 return file ? includePathForWikiTarget(target, sourcePath, file.path) : null
-              })
-              if (!inserted || at === null) return false
+              }
+              const plain = event.dataTransfer?.getData('text/plain') ?? ''
+              const explorer = explorerDropPaths(event.dataTransfer?.getData('text/uri-list') || plain, this.app.vault.getName())
+              let inserted: string | null
+              if (explorer) {
+                // A file-explorer drag: link notes and embed images, never the raw obsidian:// link.
+                const links = explorer.map((path) => {
+                  const dropped = this.app.vault.getAbstractFileByPath(path) ?? this.app.metadataCache.getFirstLinkpathDest(path, '')
+                  if (!(dropped instanceof TFile)) return null
+                  // An image gets a Carve image, as a pasted one does; a wiki embed would be read as a note.
+                  if (IMAGE_EXTENSIONS.has(dropped.extension.toLowerCase())) return imageSourceForPath(dropped.path)
+                  const sourcePath = this.file?.path ?? ''
+                  const short = explorerDropTarget(this.app.metadataCache.fileToLinktext(dropped, sourcePath, false))
+                  // The shortest link can name another file first, for example one at the same path under the note's folder.
+                  return explorerDropWiki(this.plugin.resolveWiki(short, sourcePath)?.path === dropped.path ? short : explorerDropTarget(`/${dropped.path}`))
+                }).filter((link): link is string => link !== null)
+                event.preventDefault()
+                if (!links.length) return true
+                inserted = links.join(' ')
+              } else inserted = wikiDropSource(plain, standalone, headingId, includePath)
+              if (!inserted || (at === null && !explorer)) return false
               event.preventDefault()
-              view.dispatch({ changes: { from: at, insert: inserted }, selection: { anchor: at + inserted.length } })
+              const place = at ?? view.state.selection.main.head
+              view.dispatch({ changes: { from: place, insert: inserted }, selection: { anchor: place + inserted.length } })
               return true
             },
             mousedown: (event, view) => {
