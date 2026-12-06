@@ -42,8 +42,7 @@ export function staticSwitchers(root: HTMLElement): void {
     for (const [index, panel] of panels.entries()) {
       const label = labels[index]
       if (!label) continue
-      const heading = root.ownerDocument.createElement('h3')
-      heading.className = group.classList.contains('tabs') ? 'tabs-label' : 'code-group-label'
+      const heading = panel.createEl('h3', { cls: group.classList.contains('tabs') ? 'tabs-label' : 'code-group-label' })
       heading.replaceChildren(...Array.from(label.childNodes))
       panel.prepend(heading)
       panel.hidden = false
@@ -83,7 +82,7 @@ export async function decorateRich(root: HTMLElement, renderers: RichRenderers, 
     try {
       const rendered = await mermaid.render(`carve-mermaid-${++mermaidSerial}`, code.textContent ?? '')
       if (!current()) return
-      const host = root.ownerDocument.createElement('div'); host.className = 'carve-mermaid'; host.replaceChildren(parseTrustedHtml(rendered.svg, root.ownerDocument)); container?.replaceWith(host)
+      const host = createFragment().createDiv({ cls: 'carve-mermaid' }); host.replaceChildren(parseTrustedHtml(rendered.svg, root.ownerDocument)); container?.replaceWith(host)
     } catch (error) {
       if (!current()) return
       container?.classList.add('carve-visual-render-error'); container?.setAttribute('title', String(error))
@@ -105,14 +104,13 @@ export function decorateCallouts(root: HTMLElement, setIcon: (parent: HTMLElemen
     if (el.querySelector(':scope > .callout-title')) continue
     const type = Array.from(el.classList).find((name) => name !== 'admonition' && name !== 'callout') ?? 'note'
     el.classList.add('callout'); el.dataset.callout = type
-    const title = el.ownerDocument.createElement('div'); title.className = 'callout-title'
-    const icon = el.ownerDocument.createElement('div'); icon.className = 'callout-icon'; setIcon(icon, icons[type] ?? 'pencil'); title.append(icon)
-    const inner = el.ownerDocument.createElement('div'); inner.className = 'callout-title-inner'
+    const title = createFragment().createDiv({ cls: 'callout-title' })
+    const icon = title.createDiv({ cls: 'callout-icon' }); setIcon(icon, icons[type] ?? 'pencil')
+    const inner = title.createDiv({ cls: 'callout-title-inner' })
     const authored = el.querySelector<HTMLElement>(':scope > .admonition-title')
     if (authored) inner.append(authored)
     else inner.textContent = el.getAttribute('aria-label') ?? type.charAt(0).toUpperCase() + type.slice(1)
-    title.append(inner)
-    const content = el.ownerDocument.createElement('div'); content.className = 'callout-content'
+    const content = createFragment().createDiv({ cls: 'callout-content' })
     while (el.firstChild) content.append(el.firstChild)
     el.append(title, content)
   }
@@ -123,9 +121,7 @@ export function renderPropertyValue(parent: HTMLElement, key: string, value: unk
     parent.classList.add('carve-property-pills')
     for (const item of value) {
       const text = item !== null && typeof item === 'object' ? JSON.stringify(item) : String(item)
-      const pill = parent.ownerDocument.createElement('span'); pill.className = 'carve-property-pill'
-      pill.textContent = key === 'tags' ? `#${text.replace(/^#/, '')}` : text
-      parent.append(pill)
+      parent.createSpan({ cls: 'carve-property-pill', text: key === 'tags' ? `#${text.replace(/^#/, '')}` : text })
     }
   } else parent.textContent = value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value)
 }
@@ -135,15 +131,11 @@ export function addCopyButtons(root: HTMLElement, setIcon: (parent: HTMLElement,
   for (const pre of Array.from(root.querySelectorAll<HTMLElement>('pre'))) {
     const code = pre.querySelector('code')
     if (!code || pre.querySelector(':scope > .copy-code-button')) continue
-    const button = root.ownerDocument.createElement('button')
-    button.className = 'copy-code-button'
-    button.setAttribute('aria-label', 'Copy')
-    button.type = 'button'
+    const button = pre.createEl('button', { cls: 'copy-code-button', attr: { 'aria-label': 'Copy', type: 'button' } })
     setIcon(button, 'copy')
     button.addEventListener('click', (event) => {
       event.preventDefault(); event.stopPropagation()
       void write(code.textContent ?? '').then(() => { setIcon(button, 'check'); button.classList.add('mod-copied'); root.ownerDocument.defaultView?.setTimeout(() => { setIcon(button, 'copy'); button.classList.remove('mod-copied') }, 1500) })
     })
-    pre.append(button)
   }
 }

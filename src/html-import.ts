@@ -25,15 +25,15 @@ export function pasteHtmlSource(html: string, plain: string): string {
 
     for (const span of Array.from(body.querySelectorAll('span[style]'))) {
       const style = span.getAttribute('style') ?? ''
-      const tags: string[] = []
+      const tags: Array<'strong' | 'em' | 'del'> = []
       if (/font-weight\s*:\s*(?:bold|[7-9]00)\b/i.test(style)) tags.push('strong')
       if (/font-style\s*:\s*italic\b/i.test(style)) tags.push('em')
       if (/text-decoration(?:-line)?\s*:[^;]*\bline-through\b/i.test(style)) tags.push('del')
       if (!tags.length) continue
-      let content: Node = doc.createDocumentFragment()
+      let content: Node = createFragment()
       while (span.firstChild) content.appendChild(span.firstChild)
       for (const tag of tags) {
-        const wrapper = doc.createElement(tag)
+        const wrapper = createFragment().createEl(tag)
         wrapper.appendChild(content)
         content = wrapper
       }

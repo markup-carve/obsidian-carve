@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Window } from 'happy-dom'
+import { installObsidianDom } from './setup-dom.mjs'
 import { CARVE_CLIPBOARD_TYPE, carveClipboardPaste, carveClipboardPayload, decidePasteText, pickPasteText, rebaseDirectives, writeCarveClipboard } from '../dist-test/clipboard.js'
 import { pasteHtmlSource } from '../dist-test/html-import.js'
 import { flattenDocument } from '../dist-test/flatten.js'
 import { expandForPreview } from '../dist-test/includes.js'
+
+function obsidianDomParser() { const window = new Window(); installObsidianDom(window); return window.DOMParser }
 
 function vault(files) {
   const state = new Map(Object.entries(files))
@@ -201,7 +204,7 @@ test('an empty flattened document still pastes its Carve flavor', async () => {
 
 test('rich HTML imports common Carve structures', () => {
   const saved = globalThis.DOMParser
-  globalThis.DOMParser = new Window().DOMParser
+  globalThis.DOMParser = obsidianDomParser()
   try {
     assert.match(pasteHtmlSource('<p><a href="https://example.com">link</a></p>', 'link'), /https:\/\/example.com/)
     assert.match(pasteHtmlSource('<ul><li>one</li><li>two</li></ul>', 'one\ntwo'), /[-*] one/)
@@ -218,7 +221,7 @@ test('rich HTML imports common Carve structures', () => {
 
 test('HTML formatting is retained when its text matches the plain clipboard flavor', () => {
   const saved = globalThis.DOMParser
-  globalThis.DOMParser = new Window().DOMParser
+  globalThis.DOMParser = obsidianDomParser()
   try {
     assert.equal(pasteHtmlSource('<sup>2</sup>', '2'), '{^2^}\n')
     assert.equal(pasteHtmlSource('<sub>2</sub>', '2'), '{,2,}\n')
@@ -232,7 +235,7 @@ test('HTML formatting is retained when its text matches the plain clipboard flav
 
 test('wrapped code-only HTML pastes as plain text', () => {
   const saved = globalThis.DOMParser
-  globalThis.DOMParser = new Window().DOMParser
+  globalThis.DOMParser = obsidianDomParser()
   try {
     assert.equal(pasteHtmlSource('<div><pre><code>let x = 1</code></pre></div>', 'let x = 1'), 'let x = 1')
     assert.equal(pasteHtmlSource('<div style="font-family: Consolas, monospace"><div><span>let x = 1</span></div></div>', 'let x = 1'), 'let x = 1')
@@ -242,7 +245,7 @@ test('wrapped code-only HTML pastes as plain text', () => {
 
 test('neutral HTML escapes Carve syntax and imports styled spans', () => {
   const saved = globalThis.DOMParser
-  globalThis.DOMParser = new Window().DOMParser
+  globalThis.DOMParser = obsidianDomParser()
   try {
     assert.equal(pasteHtmlSource('<p>{{ page.crv }}</p>', '{{ page.crv }}'), '\\{{ page.crv }}\n')
     assert.equal(pasteHtmlSource('<p><span style="font-weight:700">bold</span> <span style="font-style:italic">italic</span> <span style="text-decoration:line-through">gone</span></p>', 'bold italic gone'), '*bold* /italic/ {-gone-}\n')

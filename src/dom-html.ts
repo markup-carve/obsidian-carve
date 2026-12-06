@@ -39,7 +39,7 @@ export function parseTrustedHtml(html: string, doc: Document): DocumentFragment 
       if (/^on/i.test(attribute.name) || (['href', 'src', 'xlink:href'].includes(attribute.name.toLowerCase()) && /^javascript:/i.test(attribute.value.trim()))) element.removeAttribute(attribute.name)
     }
   }
-  const fragment = doc.createDocumentFragment()
+  const fragment = createFragment()
   for (const node of Array.from(parsed.body.childNodes)) fragment.append(doc.importNode(node, true))
   markRichClasses(fragment)
   return fragment

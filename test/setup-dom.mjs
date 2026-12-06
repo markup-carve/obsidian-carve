@@ -13,13 +13,14 @@ export function installObsidianDom(window) {
     createEl: (tag, options) => make(document, tag, options),
     createDiv: (options) => make(document, 'div', options),
     createSpan: (options) => make(document, 'span', options),
+    createFragment: (callback) => { const fragment = document.createDocumentFragment(); callback?.(fragment); return fragment },
   })
   window.Node.prototype.instanceOf = function (type) {
     const ownWindow = this.ownerDocument?.defaultView ?? window
     return this instanceof (ownWindow[type.name] ?? type)
   }
   window.Element.prototype.empty = function () { this.replaceChildren() }
-  window.Element.prototype.createEl = function (tag, options) { const child = make(this.ownerDocument, tag, options); this.append(child); return child }
-  window.Element.prototype.createDiv = function (options) { return this.createEl('div', options) }
-  window.Element.prototype.createSpan = function (options) { return this.createEl('span', options) }
+  window.Node.prototype.createEl = function (tag, options) { const child = make(this.ownerDocument, tag, options); this.append(child); return child }
+  window.Node.prototype.createDiv = function (options) { return this.createEl('div', options) }
+  window.Node.prototype.createSpan = function (options) { return this.createEl('span', options) }
 }

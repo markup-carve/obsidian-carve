@@ -217,7 +217,7 @@ export default class CarvePlugin extends Plugin {
     let number = 0
     let path: string
     do { path = normalizePath(`${parent.path}/${number ? `Untitled ${number}` : 'Untitled'}.crv`); number++ } while (this.exists(path))
-    const created = moment()
+    const created = (moment as unknown as () => { format(pattern: string): string })()
     const title = path.slice(path.lastIndexOf('/') + 1).replace(/\.crv$/i, '')
     const template = await this.readTemplate()
     const result = template === null ? { text: '', cursor: null, unknown: [] } : applyTemplate(template, { title, formatDate: (pattern) => created.format(pattern) })
