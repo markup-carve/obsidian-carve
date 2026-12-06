@@ -228,7 +228,7 @@ export default class CarvePlugin extends Plugin {
     const template = await this.readTemplate()
     const result = template === null ? { text: '', cursor: null, unknown: [] } : applyTemplate(template, { title, formatDate: (pattern) => created.format(pattern) })
     if (result.unknown.length) new Notice(`Carve: unknown template placeholder ${result.unknown.map((name) => `:tpl[${name}]`).join(', ')}`)
-    const folder = path.slice(0, path.lastIndexOf('/'))
+    const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
     if (folder) {
       let current = ''
       for (const part of folder.split('/')) { current = current ? `${current}/${part}` : part; await this.makeFolder(current) }
