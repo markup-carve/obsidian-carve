@@ -626,3 +626,8 @@ test('a dotted name that resolves to a Carve note gets its extension', () => {
   const options = { sourcePath: 'A.md', resolve: () => 'carve', resolvePath: (target) => target === 'Guide.v1' ? 'Guide.v1.crv' : null }
   assert.equal(markdownToCarve('[[Guide.v1]]\n', options).source, ':wiki[Guide.v1.crv]\n')
 })
+
+test('brackets in wiki targets and aliases are escaped', () => {
+  const link = parse(markdownToCarve('[[Note|A[B]]\n').source).children[0].children[0]
+  assert.equal(link.type, 'inline_extension')
+})

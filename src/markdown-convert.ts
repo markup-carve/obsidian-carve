@@ -3,6 +3,7 @@ import { importDocument } from '@markup-carve/carve/import'
 import { toMarkdown } from '@markup-carve/carve/export'
 import { includePathForWikiTarget } from './wiki-convert.js'
 import { withCrvExtension } from './metadata.js'
+import { escapeWikiTarget } from './wiki-source.js'
 
 export interface Conversion { source: string; losses: string[] }
 
@@ -334,7 +335,7 @@ function transformInline(nodes: TreeNode[], options: Options, losses: string[]):
           const label = alias ?? linkPath.split('/').at(-1)!
           losses.push(`embed of ${linkPath} converted to a link`)
           out.push(parsedInline(`[${label}](${encodePath(linkPath)}${path.slice(target.length)})`))
-        } else out.push(parsedInline(`:wiki[${explicit}${alias === undefined ? '' : `|${alias.replaceAll('|', '\\|')}`} ]${match[1] ? '{embed}' : ''}`.replace(' ]', ']')))
+        } else out.push(parsedInline(`:wiki[${escapeWikiTarget(explicit)}${alias === undefined ? '' : `|${escapeWikiTarget(alias).replaceAll('|', '\\|')}`} ]${match[1] ? '{embed}' : ''}`.replace(' ]', ']')))
       }
       last = match.index + match[0].length
     }
