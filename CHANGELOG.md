@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Format the open Carve note from Source or Live split, keeping frontmatter and showing writer diagnostics when formatting is refused. (#150)
+
 ## 0.2.1 (2026-12-06)
 
 Wiki links follow Carve 0.2, new notes can start from a template, and Visual mode, Source mode and review get a round of fixes.

@@ -23,6 +23,7 @@ import { applyLinkEdits, type LinkEdit } from './rename-links'
 import { wikiCandidates, wikiContext, wikiInsertion } from './wiki-completion'
 import { isDomInstance, renderedFragment } from './dom-html'
 import { sourceLintDelay, sourceLintDiagnostics } from './source-lint'
+import { formatCarve } from './format'
 import { buildHtmlDocument, encodePathHref, freeHtmlPath, inlineExportImages, relativeHref, stripExportArtifacts } from './export-html'
 
 import { type ReviewEdit } from './review'
@@ -133,6 +134,30 @@ export class CarveView extends TextFileView implements HoverParent {
   placeCaret(offset: number): void { this.editor?.dispatch({ selection: { anchor: offset }, scrollIntoView: true }); this.editor?.focus() }
   setViewData(data: string, clear: boolean): void { this.source = data; this.plugin.scheduleStatus(); this.plugin.refreshReview(); if (clear) this.contentEl.empty(); void this.draw() }
   getViewData(): string { return this.editor?.state.doc.toString() ?? this.source }
+  formatDocument(): void {
+    if (!this.file || !this.editor || (this.mode !== 'source' && this.mode !== 'split')) return
+    const current = this.editor.state.doc.toString()
+    const result = formatCarve(current, { extensions: previewExtensions(this.plugin.settings.extensions).extensions })
+    if (!result.ok) { new Notice(result.messages.join('\n')); return }
+    if (result.text === current) { new Notice('Already formatted'); return }
+    let from = 0
+    while (from < current.length && from < result.text.length && current[from] === result.text[from]) from++
+    let suffix = 0
+    while (suffix < current.length - from && suffix < result.text.length - from && current[current.length - 1 - suffix] === result.text[result.text.length - 1 - suffix]) suffix++
+    const to = current.length - suffix
+    const insert = result.text.slice(from, result.text.length - suffix)
+    const mapPosition = (position: number): number => {
+      if (position <= from) return position
+      if (position >= to) return position + insert.length - (to - from)
+      const before = current.slice(from, position).split('\n')
+      const lines = insert.split('\n')
+      const line = Math.min(before.length - 1, lines.length - 1)
+      return from + lines.slice(0, line).reduce((length, part) => length + part.length + 1, 0) + Math.min(before[before.length - 1].length, lines[line].length)
+    }
+    const selection = this.editor.state.selection.main
+    this.editor.dispatch({ changes: { from, to, insert }, selection: { anchor: mapPosition(selection.anchor), head: mapPosition(selection.head) } })
+    this.requestSave()
+  }
   getReviewMode(): CarveViewMode { return this.mode }
   reviewSelection(): { from: number; to: number; head: number } | null { const range = this.editor?.state.selection.main; return range ? { from: range.from, to: range.to, head: range.head } : null }
   selectReview(from: number, to: number): void { this.editor?.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true }); this.editor?.focus() }

@@ -67,6 +67,12 @@ plain text. Visual mode directly edits prose, headings, emphasis, links,
 lists, quotes, tables, and code blocks. It inserts math, diagrams, callouts, and footnotes,
 then edits them through protected nodes that retain their source bytes.
 
+**Format document** rewrites the open Source or Live split buffer as canonical
+Carve in one undoable edit, including unsaved changes. It keeps frontmatter
+exactly as written. The command reports when the note is already formatted or
+shows the writer's diagnostic messages if formatting is refused. Visual mode
+formats its own edits.
+
 Carve tabs reopen in their last view mode. In Source mode, Enter continues ordered
 lists and renumbers following items.
 

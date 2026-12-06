@@ -1,7 +1,8 @@
 import { encodeTree, parse } from '@markup-carve/carve'
 import { importHtmlSource } from './html-import.js'
-import { byteToUtf16, mappedNodes } from './engine.js'
-import { frontmatterOf, withCrvExtension } from './metadata.js'
+import { mappedNodes } from './engine.js'
+import { withCrvExtension } from './metadata.js'
+import { splitFrontmatter } from './frontmatter.js'
 import { renderCarve } from './render.js'
 import type { ExtensionSettings } from './standard-extensions.js'
 import { parseTrustedHtml } from './dom-html.js'
@@ -158,16 +159,6 @@ function semanticJson(source: string): string | null {
     return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'pos' && key !== 'srcByteLength' && !(nodeType === 'thematic_break' && key === 'marker')).map(([key, child]) => [key, clean(child)]))
   }
   try { return JSON.stringify(clean(JSON.parse(encodeTree(parse(source))))) } catch { return null }
-}
-
-function splitFrontmatter(source: string): { frontmatter: string; body: string } {
-  // The engine decides which openers and closers count, so the split matches the reading view.
-  if (!source.startsWith('---')) return { frontmatter: '', body: source }
-  const end = frontmatterOf(parse(source, { positions: true }))?.pos?.endOffset
-  if (end === undefined) return { frontmatter: '', body: source }
-  const at = byteToUtf16(source)(end)
-  const split = at + (/^(?:\r\n?|\n)/.exec(source.slice(at))?.[0].length ?? 0)
-  return { frontmatter: source.slice(0, split), body: source.slice(split) }
 }
 
 function diagnosticMessages(report: unknown): string[] {
