@@ -1,6 +1,6 @@
 import {
   citations, codeGroup, details, glossary, headingNumbers, listTable, mathBlock, mermaid,
-  smartQuotes, spoiler, standardTabsRenderer, tableOfContents, tocRenderers,
+  smartQuotes, spoiler, standardTabsRenderer, tocPlacement, tocRenderers,
   withExtensions, type ExtensionBundle,
 } from '@markup-carve/carve/extensions'
 import { tabsExtensions } from '@markup-carve/carve'
@@ -33,7 +33,8 @@ export function standardExtensions(settings: ExtensionSettings = DEFAULT_EXTENSI
     { extensions: tabsExtensions, renderers: { 'carve.tabs': standardTabsRenderer() } }, codeGroup(),
   )
   if (settings.navigation) bundles.push({
-    extensions: [tableOfContents()], renderers: { 'carve.toc': tocRenderers['carve.toc'] },
+    // Only at a `::: toc` directive: Obsidian's Outline already lists every note's headings.
+    extensions: [tocPlacement()], renderers: { 'carve.tocPlacement': tocRenderers['carve.tocPlacement'] },
   })
   if (settings.headingNumbers) bundles.push({ extensions: [headingNumbers()], renderers: {} })
   if (settings.glossaryAndCitations) bundles.push(glossary(), citations())
