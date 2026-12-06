@@ -276,7 +276,7 @@ export function sourceToVisualDocument(source: string, extensions?: ExtensionSet
 export function visualHtmlToSource(html: string, frontmatter = '', opaque: readonly OpaqueConstruct[] = []): { source: string; diagnostics: string[] } {
   const replacements = [...opaque]
   if (html.includes('data-wikilink') && typeof activeDocument !== 'undefined') {
-    const container = activeDocument.createElement('div')
+    const container = createFragment().createDiv()
     container.append(parseTrustedHtml(html, activeDocument))
     for (const link of Array.from(container.querySelectorAll<HTMLAnchorElement>('a[data-wikilink]'))) {
       const target = link.dataset.wikilink

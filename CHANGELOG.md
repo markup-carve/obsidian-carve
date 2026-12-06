@@ -6,6 +6,10 @@
 
 - Format the open Carve note from Source or Live split, keeping frontmatter and showing writer diagnostics when formatting is refused. (#150)
 
+### Fixes
+
+- The plugin needs Obsidian 1.7.2 or later. It already used an API that version added, so on older Obsidian versions opening the review panel failed.
+
 ## 0.2.1 (2026-12-06)
 
 Wiki links follow Carve 0.2, new notes can start from a template, and Visual mode, Source mode and review get a round of fixes.

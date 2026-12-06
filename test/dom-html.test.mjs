@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Window } from 'happy-dom'
+import { installObsidianDom } from './setup-dom.mjs'
 import { markRichClasses, parseTrustedHtml, renderedFragment } from '../dist-test/dom-html.js'
 import { sourceToVisualDocument, visualHtmlToSource } from '../dist-test/wysiwyg.js'
+
+installObsidianDom(new Window())
 
 test('rendered HTML keeps internal links local after Obsidian sanitization', () => {
   const { document } = new Window()

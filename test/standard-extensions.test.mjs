@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Window } from 'happy-dom'
+import { installObsidianDom } from './setup-dom.mjs'
 import { renderCarve, previewExtensions } from '../dist-test/render.js'
 import { renderCarveWithIncludes } from '../dist-test/includes.js'
 import { decorateSwitchers, decorateRich, staticSwitchers } from '../dist-test/reading-decorate.js'
@@ -48,6 +49,7 @@ test('Visual protected constructs use the configured extension renderer', () => 
 
 test('switcher panels and Mermaid fences work after HTML is inserted', async () => {
   const window = new Window()
+  installObsidianDom(window)
   const root = window.document.createElement('article')
   root.innerHTML = renderCarve(samples[3][1], DEFAULT_EXTENSIONS) + renderCarve(samples[10][1], DEFAULT_EXTENSIONS)
   decorateSwitchers(root)
@@ -66,6 +68,7 @@ test('switcher panels and Mermaid fences work after HTML is inserted', async () 
 
 test('switcher controls are unique across notes and static output shows every panel', () => {
   const window = new Window()
+  installObsidianDom(window)
   for (const [source, panelClass] of [[samples[3][1], 'tab-panel'], [samples[4][1], 'code-group-panel']]) {
     const first = window.document.createElement('article')
     const second = window.document.createElement('article')

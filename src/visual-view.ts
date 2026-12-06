@@ -7,6 +7,8 @@ import { applyVisualInputRule, backspaceVisualListItem, normalizeVisualTaskCaret
 import { captureVisualSnapshot, restoreVisualSnapshot, type VisualSnapshot } from './visual-history.js'
 import type { ExtensionSettings } from './standard-extensions.js'
 
+declare global { interface HTMLElementTagNameMap { 'carve-opaque': HTMLElement } }
+
 export interface VisualHost {
   app: App
   contentEl: HTMLElement
@@ -196,7 +198,7 @@ class VisualEditorSession {
       event.preventDefault()
       const range = this.savedRange()
       const created = appendOpaqueConstruct(this.visual.opaque, kind, source, this.host.source)
-      const island = this.surface.ownerDocument.createElement('carve-opaque')
+      const island = createFragment().createEl('carve-opaque')
       island.className = `carve-visual-opaque ${opaqueBlock(created.item) ? 'is-block' : 'is-inline'}`
       island.dataset.carveOpaque = String(created.index)
       island.contentEditable = 'false'; island.setAttribute('role', 'button'); island.tabIndex = 0

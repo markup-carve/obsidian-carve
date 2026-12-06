@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Window } from 'happy-dom'
 import { render } from '@markup-carve/carve'
+import { installObsidianDom } from './setup-dom.mjs'
 import { addCopyButtons, decorateRich, decorateCallouts, renderPropertyValue } from '../dist-test/reading-decorate.js'
 
-function article(html) { const root = new Window().document.createElement('article'); root.innerHTML = html; return root }
+function article(html) { const window = new Window(); installObsidianDom(window); const root = window.document.createElement('article'); root.innerHTML = html; return root }
 
 test('math and Mermaid render across the article before code highlighting', async () => {
   const root = article('<span class="math inline" role="math">\\(x+1\\)</span><span class="math display" role="math">\\[y\\]</span><pre><code class="language-mermaid">graph TD; A to B</code></pre>')
