@@ -614,6 +614,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const includeLosses = flattened.diagnostics.map((item) => `${item.rule} at line ${item.line}: ${item.message}`)
     if (flattened.suppressed) includeLosses.push(`${flattened.suppressed} additional include warnings were suppressed`)
     for (const target of flattened.ambiguous) includeLosses.push(`Wiki target could not be rebased: ${target}`)
+    includeLosses.push(...flattened.destinationLosses)
     for (const path of flattened.sources) {
       try {
         if (frontmatterOf(parse(await this.plugin.gateway.read(path)))) includeLosses.push(`${path}: included frontmatter was omitted during flattening`)

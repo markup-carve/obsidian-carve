@@ -28,17 +28,26 @@ export function exportMarkdown(source: string, extensions: readonly ExtensionDef
     markers.set(key, value)
     return key
   }
-  const visit = (node: TreeNode): TreeNode => {
+  const visit = (node: TreeNode, parent?: TreeNode): TreeNode => {
     const attrs = node.attrs as { id?: string; classes?: string[]; keyValues?: [string, string][] } | undefined
-    if (NODE_TYPES.block.includes(node.type) && (attrs?.id || attrs?.classes?.length || attrs?.keyValues?.length)) losses.push(`${nodeLabel(node)}: Dropped block attributes in Markdown`)
-    if (node.type === 'inline_extension' && node.name === 'carve.wiki') {
+    const wiki = node.type === 'inline_extension' && node.name === 'carve.wiki'
+    const unsupportedAttrs = attrs?.id || attrs?.classes?.length || attrs?.keyValues?.some(([name]) => !wiki || name !== 'embed')
+    if (unsupportedAttrs) losses.push(`${nodeLabel(node)}: Dropped ${NODE_TYPES.block.includes(node.type) ? 'block' : 'inline'} attributes in Markdown`)
+    if (node.type === 'comment') {
+      const value = typeof node.value === 'string' ? node.value : ''
+      const block = node.form === 'block' || value.includes('\n')
+      const placeable = !value.includes('%%') && (block ? parent?.type === 'document' || parent?.type === 'paragraph' && parent.children?.length === 1 : parent?.type === 'paragraph')
+      if (!placeable) { losses.push(`${nodeLabel(node)}: comment could not be placed in Obsidian Markdown`); return node }
+      return block && parent?.type === 'document'
+        ? { type: 'paragraph', children: [{ type: 'text', value: marker(`%%\n${value}\n%%`) }], pos: node.pos }
+        : { type: 'text', value: marker(block ? `%%\n${value}\n%%` : `%%${value}%%`), pos: node.pos }
+    }
+    if (wiki) {
       const target = (node.props as { target?: unknown } | undefined)?.target
       const sourceBody = (node.source as { body?: string } | undefined)?.body
       if (typeof target !== 'string' || !target.trim()) { losses.push(`${nodeLabel(node)}: invalid wiki target`); return node }
       const label = sourceBody?.includes('|') ? sourceBody.slice(sourceBody.indexOf('|') + 1).trim() : ''
       const embed = attrs?.keyValues?.some(([name]) => name === 'embed') ?? false
-      const unsupported = attrs?.id || attrs?.classes?.length || attrs?.keyValues?.some(([name]) => name !== 'embed')
-      if (unsupported) losses.push(`${nodeLabel(node)}: wiki attributes are not represented`)
       // A bare Carve target means `.crv`; Obsidian resolves a Markdown link to it only with the extension written.
       const hash = target.indexOf('#')
       const path = hash < 0 ? target : target.slice(0, hash)
@@ -58,7 +67,7 @@ export function exportMarkdown(source: string, extensions: readonly ExtensionDef
     const copy: TreeNode = { ...node }
     for (const [key, value] of Object.entries(node)) {
       const nodes = asNodes(value)
-      if (nodes) copy[key] = nodes.map(visit)
+      if (nodes) copy[key] = nodes.map((child) => visit(child, node))
     }
     if (node.type === 'admonition') {
       if (node.groupLabel) losses.push(`${nodeLabel(node)}: group label is not represented in an Obsidian callout`)
