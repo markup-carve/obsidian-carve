@@ -437,3 +437,16 @@ test('Obsidian tags become Carve tags and nested tags are reported', () => {
 test('escaped brackets and pipes inside wiki links survive', () => {
   assert.match(markdownToCarve('[[Note|A\\]B]]\n').source, /^:wiki\[Note\|A\\\]B\]/)
 })
+
+test('an inline comment across a heading and a list stays hidden', () => {
+  const result = markdownToCarve('Before %%secret\n\n# Hidden\n\n- item\n\nend%% after\n')
+  const nodes = parse(result.source).children
+  assert.deepEqual(nodes.map((node) => node.type).filter((type) => type !== 'comment'), ['paragraph', 'paragraph'])
+  assert.ok(nodes.some((node) => node.type === 'comment' && node.value.includes('Hidden')))
+})
+
+test('image embeds keep the file Obsidian resolved', () => {
+  const options = { sourcePath: 'Notes/A.md', resolvePath: (target) => target === 'Assets/photo.png' ? 'Assets/photo.png' : target === 'pic.png' ? 'Notes/sub/pic.png' : null }
+  assert.equal(markdownToCarve('![[Assets/photo.png]]\n', options).source, '![photo.png](/Assets/photo.png)\n')
+  assert.equal(markdownToCarve('![[pic.png]]\n', options).source, '![pic.png](sub/pic.png)\n')
+})

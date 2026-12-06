@@ -58,17 +58,29 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
   for (let position = 0; position < nodes.length; position++) {
     const node = nodes[position]
     if (node.type === 'paragraph' && node.children && (node.children[0]?.value ?? '').trim() !== '%%') {
-      let end = position
-      let parts = node.children.slice()
       const markerCount = (items: TreeNode[]): number => items.reduce((count, item) => count + (item.type === 'text' ? (item.value?.match(/%%/g)?.length ?? 0) : 0), 0)
-      while (markerCount(parts) % 2 && nodes[end + 1]?.type === 'paragraph' && nodes[end + 1].children) {
-        parts = [...parts, textNode('\n\n'), ...nodes[++end].children!]
-      }
-      if (end > position && markerCount(parts) % 2 === 0) {
-        const converted = transformInline(parts, options, losses)
-        output.push({ type: 'paragraph', children: converted.map((part) => part.type === 'comment' && typeof part.value === 'string' ? { ...part, value: part.value.replace(/\s*\n\s*/g, ' ') } : part) })
-        position = end
-        continue
+      if (markerCount(node.children) % 2) {
+        let end = position + 1
+        while (end < nodes.length && !(nodes[end].type === 'paragraph' && markerCount(nodes[end].children ?? []) % 2)) end++
+        if (end < nodes.length) {
+          const between = nodes.slice(position + 1, end)
+          if (between.every((item) => item.type === 'paragraph')) {
+            let parts = node.children.slice()
+            for (const item of [...between, nodes[end]]) parts = [...parts, textNode('\n\n'), ...item.children!]
+            const converted = transformInline(parts, options, losses)
+            output.push({ type: 'paragraph', children: converted.map((part) => part.type === 'comment' && typeof part.value === 'string' ? { ...part, value: part.value.replace(/\s*\n\s*/g, ' ') } : part) })
+          } else {
+            // A comment across headings, lists or code becomes line comments between the text around it.
+            const [before, hiddenStart] = splitAtMarker(node.children, 'last')
+            const [hiddenEnd, after] = splitAtMarker(nodes[end].children!, 'first')
+            const hidden = [...inlineLines(hiddenStart), '', ...between.flatMap((item) => [...writtenLines(item), '']), ...inlineLines(hiddenEnd)]
+            if (before.length) output.push({ type: 'paragraph', children: transformInline(trimInline(before), options, losses) })
+            output.push(...hidden.map((line) => ({ type: 'comment', form: 'line', value: line })))
+            if (after.length) output.push({ type: 'paragraph', children: transformInline(trimInline(after), options, losses) })
+          }
+          position = end
+          continue
+        }
       }
     }
     const lines = (item: TreeNode): string[] | null => item.type === 'paragraph' && item.children?.every((part) => part.type === 'text' || part.type === 'soft_break')
@@ -78,9 +90,8 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
       let end = position
       let content = first.slice(1)
       // Blocks inside the comment stay hidden as their Carve source, one line comment per line.
-      const written = (item: TreeNode): string[] => write({ ...(parse('') as unknown as TreeNode), children: [item] } as unknown as Parameters<typeof write>[0]).replace(/\n+$/, '').split('\n')
       while (content.at(-1)?.trim() !== '%%' && end + 1 < nodes.length) {
-        const next = lines(nodes[end + 1]) ?? written(nodes[end + 1])
+        const next = lines(nodes[end + 1]) ?? writtenLines(nodes[end + 1])
         content = [...content, '', ...next]
         end++
       }
@@ -152,6 +163,33 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
   return output
 }
 
+const writeNodes = (children: TreeNode[]): string => write({ ...(parse('') as unknown as TreeNode), children } as unknown as Parameters<typeof write>[0]).replace(/\n+$/, '')
+const writtenLines = (block: TreeNode): string[] => writeNodes([block]).split('\n')
+const inlineLines = (parts: TreeNode[]): string[] => {
+  const trimmed = trimInline(parts)
+  return trimmed.length ? writeNodes([{ type: 'paragraph', children: trimmed }]).split('\n') : []
+}
+function trimInline(parts: TreeNode[]): TreeNode[] {
+  const out = parts.filter((part, index) => !(part.type === 'soft_break' && (index === 0 || index === parts.length - 1)))
+  if (out[0]?.type === 'text') out[0] = textNode((out[0].value ?? '').replace(/^\s+/, ''))
+  const last = out.length - 1
+  if (out[last]?.type === 'text') out[last] = textNode((out[last].value ?? '').replace(/\s+$/, ''))
+  return out.filter((part) => part.type !== 'text' || part.value)
+}
+
+/** Splits inline nodes around the first or last `%%` in their text, dropping the marker. */
+function splitAtMarker(parts: TreeNode[], which: 'first' | 'last'): [TreeNode[], TreeNode[]] {
+  const order = parts.map((_, index) => index)
+  for (const index of which === 'first' ? order : order.reverse()) {
+    const part = parts[index]
+    if (part.type !== 'text') continue
+    const at = which === 'first' ? (part.value ?? '').indexOf('%%') : (part.value ?? '').lastIndexOf('%%')
+    if (at < 0) continue
+    return [[...parts.slice(0, index), textNode((part.value ?? '').slice(0, at))], [textNode((part.value ?? '').slice(at + 2)), ...parts.slice(index + 1)]]
+  }
+  return [parts, []]
+}
+
 function transformInline(nodes: TreeNode[], options: Options, losses: string[]): TreeNode[] {
   const out: TreeNode[] = []
   for (const node of pairComments(nodes)) {
@@ -172,16 +210,17 @@ function transformInline(nodes: TreeNode[], options: Options, losses: string[]):
       continue
     }
     const value = node.value ?? ''
-    const pattern = /(!?)\[\[([^\]\n]+)\]\]|(?<=^|[\s(])#([^\s#.,;:!?()[\]{}'"]+)/gu
+    const pattern = /(!?)\[\[([^\]\n]+)\]\]|(^|[\s(])#([^\s#.,;:!?()[\]{}'"]+)/gu
     let last = 0
     for (const match of value.matchAll(pattern)) {
-      if (match.index > last) out.push(textNode(value.slice(last, match.index)))
-      if (match[3] !== undefined) {
-        const tag = parsedInline(`#${match[3]}`)
-        if (tag.type === 'tag' && tag.name === match[3]) out.push(tag)
+      const lead = match[4] !== undefined ? match[3].length : 0
+      if (match.index + lead > last) out.push(textNode(value.slice(last, match.index + lead)))
+      if (match[4] !== undefined) {
+        const tag = parsedInline(`#${match[4]}`)
+        if (tag.type === 'tag' && tag.name === match[4]) out.push(tag)
         else {
-          if (/^[^/]+\//.test(match[3]) && !/^\d+$/.test(match[3].split('/')[0])) losses.push(`nested tag #${match[3]} kept as text`)
-          out.push(textNode(match[0]))
+          if (/^[^/]+\//.test(match[4]) && !/^\d+$/.test(match[4].split('/')[0])) losses.push(`nested tag #${match[4]} kept as text`)
+          out.push(textNode(match[0].slice(lead)))
         }
         last = match.index + match[0].length
         continue
@@ -193,7 +232,11 @@ function transformInline(nodes: TreeNode[], options: Options, losses: string[]):
       if (match[1] && /\.[^./]+$/.test(target) && !/\.(?:crv|md)$/i.test(target)) {
         const name = target.split('/').at(-1)!
         const size = alias?.match(/^(\d+)(?:x(\d+))?$/)
-        const destination = encodePath(target) + path.slice(target.length)
+        // Carve resolves a bare path against the note's folder, Obsidian against the vault, so write what Obsidian found.
+        const resolved = options.resolvePath?.(target)
+        const folder = options.sourcePath?.slice(0, options.sourcePath.lastIndexOf('/') + 1) ?? ''
+        const located = resolved ? resolved.startsWith(folder) ? resolved.slice(folder.length) : `/${resolved}` : target
+        const destination = encodePath(located) + path.slice(target.length)
         const form = /\.(?:png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(target) ? `![${size ? name : alias ?? name}](${destination})${size ? `{width=${size[1]}${size[2] ? ` height=${size[2]}` : ''}}` : ''}` : `[${alias ?? name}](${destination})`
         if (!form.startsWith('!')) losses.push(`embed of ${target} converted to a link`)
         out.push(parsedInline(form))
