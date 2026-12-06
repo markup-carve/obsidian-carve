@@ -62,7 +62,8 @@ The plugin registers `.crv` as its own view and provides four modes: A note open
 Source and Live split convert pasted rich HTML to Carve by default. The
 **Convert pasted HTML** setting turns this off, and Ctrl/Cmd+Shift+V pastes
 plain text. Pasting an image or dropping an image file into either source editor
-saves it in Obsidian's attachment folder and inserts a Carve image. Source and
+saves it in Obsidian's attachment folder and inserts a Carve image. Dragging a
+file from the file explorer inserts a wiki link to a note, or a Carve image. Source and
 Live split also show fold markers for headings, code blocks, containers, and
 parent list items. Use **Fold all**, **Unfold all**, **Fold all headings**, or
 **Toggle fold** from the command palette; assign hotkeys in Obsidian if wanted.
