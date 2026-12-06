@@ -139,7 +139,7 @@ export class CarveView extends TextFileView implements HoverParent {
 
   async onClose(): Promise<void> { if (this.resolveTimer !== null) window.clearTimeout(this.resolveTimer); if (this.positionTimer !== null) window.clearTimeout(this.positionTimer); this.hoverPopover?.unload(); this.destroyEditor() }
   // The mode is part of getState(), so the layout is saved for it to survive a restart.
-  setMode(mode: CarveViewMode): void { if (mode !== this.mode) { this.pendingPosition = this.position(); this.mode = mode; this.app.workspace.requestSaveLayout(); void this.draw(); this.plugin.refreshReview() } }
+  setMode(mode: CarveViewMode): void { if (mode !== this.mode) { this.pendingPosition = this.position(); this.mode = mode; this.app.workspace.requestSaveLayout(); void this.draw().then(() => this.plugin.refreshWordCount()); this.plugin.refreshReview() } }
   /**
    * Re-render without touching an open editor's selection or undo history.
    * In split mode only the preview pane is redrawn, because `draw()` destroys
@@ -426,6 +426,7 @@ export class CarveView extends TextFileView implements HoverParent {
           EditorView.contentAttributes.of({ 'aria-label': 'Carve source', spellcheck: String(config.spellcheck) }),
           EditorView.updateListener.of((update) => {
             if (update.selectionSet) this.schedulePositionSave()
+            if (update.selectionSet && !update.docChanged && (!update.state.selection.main.empty || !update.startState.selection.main.empty)) this.plugin.refreshWordCount()
             if (update.docChanged) {
               this.source = update.state.doc.toString()
               this.plugin.scheduleStatus()
@@ -535,6 +536,8 @@ export class CarveView extends TextFileView implements HoverParent {
   }
 
   async draw(): Promise<void> {
+    // Review edits and a Visual revert change the source outside the editor and redraw; the status bar follows.
+    this.plugin.scheduleStatus()
     if (!this.restoringState && !this.pendingPosition) this.pendingPosition = this.position()
     this.heldLine = null
     this.previewReady = false

@@ -295,6 +295,12 @@ keeping link text, titles, attributes, queries, and fragments intact.
   Obsidian mobile has no status bar, so on phones and tablets a warning icon
   in the view header shows instead when the note has parse issues; tap it for
   the messages. Tap an underline to read the issue at that spot.
+- The status bar counts the words and characters a reader sees in the active
+  Carve note, or in the Source selection when there is one. Comments, code
+  blocks, math, frontmatter, link targets and markup stay out of the count, and
+  so does text that includes pull in from other notes.
+  Obsidian's own word count reads raw source, so it is hidden while a Carve
+  note is active.
 - `Carve: Search files, headings, and tags` searches that index.
 - Admonitions, embedded notes, tables, and the inspector use Obsidian theme
   variables and remain responsive on narrow/mobile layouts.

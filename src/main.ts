@@ -1,4 +1,4 @@
-import { parseWithDiagnostics, type Diagnostic } from '@markup-carve/carve'
+import { parseWithDiagnostics, type Diagnostic, type DocumentNode } from '@markup-carve/carve'
 import { Modal, Notice, Platform, Plugin, TAbstractFile, TFile, TFolder, TextFileView, ItemView, WorkspaceLeaf, MarkdownView, loadPrism, moment, normalizePath, type App } from 'obsidian'
 import { applyTemplate } from './templates'
 import { availableNotePath, currentConversionSource, folderLossLines, markdownToCarve, readFolderConversionSources, replaceConvertedNote, type Conversion } from './markdown-convert'
@@ -10,6 +10,7 @@ import { withCarveGrammar, type Prism } from './highlight'
 import { wikilinkMatches } from './render'
 import { applyLinkEdits, renamedLinkEdits, type LinkEdit } from './rename-links'
 import { sourceLintDelay } from './source-lint'
+import { countSegments, formatCount, textSegments } from './word-count'
 import { DEFAULT_EXTENSIONS, type ExtensionSettings } from './standard-extensions'
 
 import { changeAt, collectReviewItems, reviewEdit, reviewAllSource, replyEdit, suggest, type ReviewItem } from './review'
@@ -57,6 +58,10 @@ export default class CarvePlugin extends Plugin {
   private statusSource = ''
   private parsedSource: string | null = null
   private parsedIssues: Diagnostic[] = []
+  private parsedDocument: DocumentNode | null = null
+  private wordItem: HTMLElement | null = null
+  private wordSource: string | null = null
+  private wordSegments: ReturnType<typeof textSegments> = []
   /** Obsidian's own Prism with the Carve grammar added; null when it cannot load, so code stays plain. */
   prism(): Promise<Prism | null> {
     this.prismLoad ??= loadPrism().then((prism: Prism) => withCarveGrammar(prism)).catch(() => null)
@@ -94,6 +99,9 @@ export default class CarvePlugin extends Plugin {
     this.statusItem = this.addStatusBarItem()
     this.statusItem.hide()
     this.statusItem.addEventListener('click', () => this.showIssues())
+    this.wordItem = this.addStatusBarItem()
+    this.wordItem.addClass('carve-word-count')
+    this.wordItem.hide()
     this.registerEvent(this.app.workspace.on('active-leaf-change', () => { this.scheduleStatus(); this.refreshReview() }))
     this.addSettingTab(new CarveSettingTab(this.app, this))
     this.registerView(CARVE_REVIEW_TYPE, (leaf) => new CarveReviewView(leaf, this))
@@ -131,7 +139,7 @@ export default class CarvePlugin extends Plugin {
     if (!Platform.isMobile) this.addCommand({ id: 'print', name: 'Print or save as PDF', checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view?.file) return false; if (!checking) void view.printHtml(); return true } })
     this.scheduleStatus()
   }
-  onunload(): void { if (this.statusTimer !== null) window.clearTimeout(this.statusTimer); this.index.stop(); this.includeCache.clear() }
+  onunload(): void { if (this.statusTimer !== null) window.clearTimeout(this.statusTimer); this.wordItem?.doc.body.removeClass('carve-counting'); this.index.stop(); this.includeCache.clear() }
 
   scheduleStatus(): void {
     if (this.statusTimer !== null) window.clearTimeout(this.statusTimer)
@@ -143,7 +151,9 @@ export default class CarvePlugin extends Plugin {
   parseIssues(source: string): Diagnostic[] {
     if (source !== this.parsedSource) {
       this.parsedSource = source
-      this.parsedIssues = parseWithDiagnostics(source).diagnostics.filter((entry) => entry.channel === 'parse' && !entry.code.startsWith('include-'))
+      const parsed = parseWithDiagnostics(source)
+      this.parsedDocument = parsed.document
+      this.parsedIssues = parsed.diagnostics.filter((entry) => entry.channel === 'parse' && !entry.code.startsWith('include-'))
     }
     return this.parsedIssues
   }
@@ -155,6 +165,26 @@ export default class CarvePlugin extends Plugin {
     if (this.statusIssues.length) { this.statusItem?.setText(`${this.statusIssues.length} Carve issue${this.statusIssues.length === 1 ? '' : 's'}`); this.statusItem?.show() }
     else this.statusItem?.hide()
     view?.setIssues(this.statusIssues)
+    this.refreshWordCount(true)
+  }
+
+  /** Words in the active Carve note, or in its source selection; Obsidian's own counter reads raw source and is hidden meanwhile. */
+  refreshWordCount(parse = false): void {
+    const view = this.app.workspace.getActiveViewOfType(CarveView)
+    this.wordItem?.doc.body.toggleClass('carve-counting', Boolean(view?.file))
+    if (!view?.file) { this.wordItem?.hide(); return }
+    const source = view.getViewData()
+    if (source !== this.wordSource) {
+      // A selection change can arrive before the debounced parse of an edit; the old segments' offsets no longer fit.
+      if (parse) this.parseIssues(source)
+      if (source !== this.parsedSource || !this.parsedDocument) return
+      this.wordSource = source
+      this.wordSegments = textSegments(this.parsedDocument, source)
+    }
+    const mode = view.getMode(), selection = mode === 'source' || mode === 'split' ? view.reviewSelection() : null
+    const range = selection && selection.from !== selection.to ? selection : undefined
+    this.wordItem?.setText(formatCount(countSegments(this.wordSegments, source, range)))
+    this.wordItem?.show()
   }
 
   showIssues(): void { showIssueNotice(this.statusIssues) }
