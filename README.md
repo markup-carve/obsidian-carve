@@ -165,4 +165,5 @@ before enabling the plugin for untrusted vault content.
 ## Development
 
 Contributor setup and tests are in the
-[development guide](docs/development.md).
+[development guide](docs/development.md). How to report bugs and open pull
+requests is in [CONTRIBUTING.md](CONTRIBUTING.md).
