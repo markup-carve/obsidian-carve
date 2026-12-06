@@ -161,6 +161,12 @@ on either side of the cursor. Invalid table operations give visible feedback.
 Resolved local and remote images render lazily in place while their exact source
 syntax remains available at the cursor.
 
+**Format document** is available in Source and Live split. It runs Carve's
+writer on the open buffer, including unsaved edits, and applies the canonical
+source as one undoable edit. Frontmatter keeps its original bytes. An unchanged
+note shows **Already formatted**; if the writer refuses the note, the notice
+shows its diagnostic messages. Visual mode formats its own edits.
+
 The plugin uses positioned editor ranges to isolate constructs that HTML cannot
 round-trip. Those constructs remain visible as atomic protected islands while
 surrounding content stays editable, and their exact authored bytes are restored
