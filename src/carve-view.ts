@@ -27,6 +27,7 @@ import { imageSourceForPath, pastedImageExtension, pastedImageName } from './sou
 import { pasteRanges, startPasteRange, stopPasteRange } from './source-paste-range'
 import { runSourceFold, sourceFolding } from './source-fold'
 import { sourceEditorSetup } from './source-setup'
+import { footnoteBody } from './footnote-hover'
 import { editorConfig } from './editor-config'
 import { vim } from '@replit/codemirror-vim'
 import { buildHtmlDocument, encodePathHref, freeHtmlPath, inlineExportImages, relativeHref, stripExportArtifacts } from './export-html'
@@ -1025,6 +1026,8 @@ export class CarveView extends TextFileView implements HoverParent {
 
   hoverLink(event: PointerEvent): void {
     const element = isDomInstance(event.target, Element) ? event.target : null
+    const reference = element?.closest<HTMLElement>('a[role="doc-noteref"]')
+    if (reference && this.contentEl.contains(reference)) { this.hoverFootnote(event, reference); return }
     const targetEl = element?.closest<HTMLElement>('a.carve-wikilink, .carve-embed-title, .carve-live-wikilink, .carve-live-image')
     if (!targetEl || !this.contentEl.contains(targetEl)) return
     if (isDomInstance(event.relatedTarget, Node) && targetEl.contains(event.relatedTarget)) return
@@ -1039,6 +1042,24 @@ export class CarveView extends TextFileView implements HoverParent {
       this.hoverPending = popover
       void this.renderHover(popover, file, linktext)
     } else this.app.workspace.trigger('hover-link', { event, source: 'carve', hoverParent: this, targetEl, linktext, sourcePath })
+  }
+
+  /** A footnote reference shows its note in a popover, as Markdown notes do. */
+  private hoverFootnote(event: PointerEvent, reference: HTMLElement): void {
+    if (isDomInstance(event.relatedTarget, Node) && reference.contains(event.relatedTarget)) return
+    // The note sits in the same rendered document; a Live split preview and an embed each carry their own.
+    const root = reference.closest('.markdown-rendered') ?? this.contentEl
+    const body = footnoteBody(root, reference)
+    if (!body) return
+    const popover = new HoverPopover(this, reference, 300)
+    this.hoverPending = popover
+    const preview = popover.hoverEl.createDiv({ cls: ['carve-hover-preview', 'carve-footnote-preview', 'markdown-rendered'] })
+    preview.append(body)
+    // The clone lost its listeners; switchers also get fresh ids so they do not drive the note's own tabs.
+    decorateSwitchers(preview)
+    addCopyButtons(preview, setIcon, (text) => navigator.clipboard.writeText(text))
+    this.markUnresolved(preview)
+    this.wireLinks(preview)
   }
 
   private async renderHover(popover: HoverPopover, file: TFile, linktext: string): Promise<void> {
