@@ -1,6 +1,7 @@
-import type { WikiMatch } from './render.js'
+import { safeDecodeURIComponent, type WikiMatch } from './render.js'
 import { escapeWikiTarget, includePathToken } from './wiki-source.js'
 import { mappedNodes } from './engine.js'
+import { encodePathHref } from './export-html.js'
 
 export interface LinkEdit { from: number; to: number; insert: string }
 
@@ -64,6 +65,52 @@ export function renamedLinkEdits(source: string, matches: readonly WikiMatch[], 
       edits.push({ from: node.start, to: node.end, insert: `${parts[1]}${includePathToken(replacement, quoted)}${parts[2].slice(token.length)}${parts[3]}` })
     }
   }
+  if (resolveInclude && (source.includes('](') || source.includes(']:'))) {
+    for (const entry of mappedNodes(source)) {
+      if (!['link', 'image', 'link_reference_definition'].includes(entry.type)) continue
+      if (entry.type === 'link' && entry.node.key) continue
+      const href = entry.type === 'image' ? entry.node.src : entry.node.href
+      if (typeof href !== 'string') continue
+      const destination = href.startsWith('<') && href.endsWith('>') ? href.slice(1, -1) : href
+      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(destination)) continue
+      const suffixAt = destination.search(/[?#]/)
+      const rawPath = suffixAt < 0 ? destination : destination.slice(0, suffixAt)
+      const suffix = suffixAt < 0 ? '' : destination.slice(suffixAt)
+      const decodedPath = safeDecodeURIComponent(rawPath)
+      if (!decodedPath) continue
+      const extensionless = !/\.[^/]+$/.test(decodedPath)
+      const note = entry.type !== 'image'
+      const relative = note && extensionless ? resolveInclude(`${decodedPath}.crv`) === oldPath : resolveInclude(decodedPath) === oldPath
+      // Links also open by vault path or unique basename, as Obsidian resolves them.
+      const linkPath = note && extensionless ? `${decodedPath}.crv` : decodedPath
+      if (!relative && resolveBefore(linkPath, sourcePath) !== oldPath) continue
+      const keepsExtension = (path: string): boolean => !(extensionless && note && newPath.toLowerCase().endsWith('.crv') && !/\.[a-z0-9]+$/i.test(path.slice(0, -4)))
+      const bare = (path: string): string => keepsExtension(path) ? path : path.slice(0, -4)
+      let replacement: string
+      if (relative) replacement = bare(includePath(newPath, sourcePath, decodedPath))
+      else {
+        const newName = newPath.split('/').at(-1)!
+        const forms = [...new Set([...(decodedPath.includes('/') ? [] : [newName]), `${decodedPath.startsWith('/') ? '/' : ''}${newPath}`, `/${newPath}`])]
+        const form = forms.find((candidate) => resolveAfter(candidate, sourcePath) === newPath)
+        if (form === undefined) continue
+        replacement = bare(form)
+      }
+      if (rawPath.includes('%') || /[\s()<>#?%]/.test(replacement)) replacement = encodePathHref(replacement).replace(/\(/g, '%28').replace(/\)/g, '%29')
+      const original = source.slice(entry.start, entry.end)
+      let start = -1
+      if (entry.type === 'link_reference_definition') {
+        const prefix = /^\[(?:\\.|[^\]\\\n])+\]:[ \t]*/.exec(original)
+        if (prefix) start = prefix[0].length
+      } else {
+        const labelEnd = closingBracket(original, original.startsWith('!') ? 1 : 0)
+        if (labelEnd >= 0 && original[labelEnd + 1] === '(') start = labelEnd + 2
+      }
+      const token = start < 0 ? null : destinationToken(original, start)
+      // The source may spell the destination with escapes the parsed value no longer has.
+      if (!token || unescapePunctuation(token.text) !== destination) continue
+      edits.push({ from: entry.start + token.start, to: entry.start + token.start + token.text.length, insert: replacement + suffix })
+    }
+  }
   return edits.sort((a, b) => a.from - b.from)
 }
 
@@ -77,3 +124,40 @@ export function applyLinkEdits(source: string, edits: readonly LinkEdit[]): stri
 export function rewriteRenamedLinks(...args: Parameters<typeof renamedLinkEdits>): string {
   return applyLinkEdits(args[0], renamedLinkEdits(...args))
 }
+
+/** The unescaped `]` that closes the bracket opened at `open`, or -1. */
+function closingBracket(text: string, open: number): number {
+  if (text[open] !== '[') return -1
+  let depth = 0
+  for (let at = open; at < text.length; at++) {
+    const char = text[at]
+    if (char === '\\') { at++; continue }
+    if (char === '[') depth++
+    else if (char === ']' && --depth === 0) return at
+  }
+  return -1
+}
+
+/** The destination as written at `start`: inside `<...>`, or up to whitespace or the unbalanced `)`. */
+function destinationToken(text: string, start: number): { start: number; text: string } | null {
+  if (text[start] === '<') {
+    for (let at = start + 1; at < text.length; at++) {
+      if (text[at] === '\\') { at++; continue }
+      if (text[at] === '>') return { start: start + 1, text: text.slice(start + 1, at) }
+      if (text[at] === '\n') return null
+    }
+    return null
+  }
+  let depth = 0
+  let at = start
+  for (; at < text.length; at++) {
+    const char = text[at]
+    if (char === '\\') { at++; continue }
+    if (/\s/.test(char)) break
+    if (char === '(') depth++
+    else if (char === ')') { if (depth === 0) break; depth-- }
+  }
+  return at > start ? { start, text: text.slice(start, at) } : null
+}
+
+const unescapePunctuation = (text: string): string => text.replace(/\\([!-/:-@[-`{-~])/g, '$1')

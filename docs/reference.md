@@ -214,6 +214,8 @@ file it is written as a path, from the vault root if needed, and a link no form
 can reach is left as it was. Disable this under **Update Carve links when a
 file is renamed**. Parsed `{{ path }}` includes also keep pointing to the renamed
 file, with their `#id`, relative or vault-root path style, and brace spacing intact.
+Ordinary links, reference definitions, and images also update their destinations,
+keeping link text, titles, attributes, queries, and fragments intact.
 
 - `:wiki[Note]` and `:wiki[Note|label]` become navigable vault links through
   carve-js's standard `wiki` extension (C2-X-057). A target

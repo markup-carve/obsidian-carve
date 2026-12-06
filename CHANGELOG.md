@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- Renaming a file also updates ordinary links, reference definitions and images that point at it. They kept the old path and broke.
+
 ## 0.2.1 (2026-12-06)
 
 Wiki links follow Carve 0.2, new notes can start from a template, and Visual mode, Source mode and review get a round of fixes.

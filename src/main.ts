@@ -289,7 +289,7 @@ export default class CarvePlugin extends Plugin {
       if (wanted.startsWith('/')) return null
       const basename = wanted.split('/').at(-1)?.toLowerCase()
       const paths = new Set([...(present ? [present] : []), ...files.map((file) => file.path).filter((path) => path !== absent)])
-      const found = [...paths].filter((path) => path.toLowerCase().endsWith('.crv') && path.split('/').at(-1)!.toLowerCase() === basename)
+      const found = [...paths].filter((path) => path.split('/').at(-1)!.toLowerCase() === basename)
       return found.length === 1 ? found[0] : null
     }
     const beforeAt = resolver(oldPath, newPath)
@@ -319,7 +319,7 @@ export default class CarvePlugin extends Plugin {
         continue
       }
       // `process` saves even an unchanged note, so untouched notes are never handed to it.
-      if ((!cached.includes('[[') && !cached.includes(':wiki[') && !cached.includes('{{')) || rewrite(cached, file.path) === cached) continue
+      if ((!cached.includes('[[') && !cached.includes(':wiki[') && !cached.includes('{{') && !cached.includes('](') && !cached.includes(']:')) || rewrite(cached, file.path) === cached) continue
       let changed = false
       // Rewritten from the content `process` hands over, so an edit since the read is kept.
       await this.app.vault.process(file, (source) => {

@@ -90,3 +90,53 @@ test('rename writes a standalone legacy embed as an include', () => {
   const after = resolverOver(['notes/new.crv'])
   assert.equal(rewriteRenamedLinks(source, wikilinkMatches(source), 'notes/note.crv', 'notes/old.crv', 'notes/new.crv', before, after, () => null, (heading) => heading === 'Heading' ? 'heading-id' : null), '{{ new.crv }}\n{{ new.crv#heading-id }}\n')
 })
+
+test('rename updates ordinary links, definitions, and images without changing surrounding syntax', () => {
+  const rewrite = (source, sourcePath, oldPath, newPath) => rewriteRenamedLinks(source, wikilinkMatches(source), sourcePath, oldPath, newPath, () => null, () => null, (target) => resolveVaultPath(target, sourcePath))
+  assert.equal(rewrite('[Text](old.crv#S "Title"){.class}', 'notes/note.crv', 'notes/old.crv', 'notes/new.crv'), '[Text](new.crv#S "Title"){.class}')
+  assert.equal(rewrite('[Text](old)', 'notes/note.crv', 'notes/old.crv', 'notes/new.crv'), '[Text](new)')
+  assert.equal(rewrite('[x](/docs/old.crv)', 'notes/note.crv', 'docs/old.crv', 'archive/new.crv'), '[x](/archive/new.crv)')
+  assert.equal(rewrite('[x](../old.crv)', 'notes/sub/note.crv', 'notes/old.crv', 'notes/new.crv'), '[x](../new.crv)')
+  assert.equal(rewrite('[x][id]\n\n[id]: old.crv "Title"', 'notes/note.crv', 'notes/old.crv', 'notes/new.crv'), '[x][id]\n\n[id]: new.crv "Title"')
+  assert.equal(rewrite('[id]: <old.crv> "Title"', 'notes/note.crv', 'notes/old.crv', 'notes/new.crv'), '[id]: <new.crv> "Title"')
+  assert.equal(rewrite('![img](old.png)', 'notes/note.crv', 'notes/old.png', 'notes/img/new.png'), '![img](img/new.png)')
+  assert.equal(rewrite('[x](old%20file.crv)', 'notes/note.crv', 'notes/old file.crv', 'notes/new file.crv'), '[x](new%20file.crv)')
+  assert.equal(rewrite('[![x](old.crv)](old.crv)', 'notes/note.crv', 'notes/old.crv', 'notes/new.crv'), '[![x](new.crv)](new.crv)')
+  assert.equal(rewrite('[x](old.crv)', 'notes/note.crv', 'notes/old.crv', 'notes/new#part.crv'), '[x](new%23part.crv)')
+  assert.equal(rewrite('[x](old.crv)', 'notes/note.crv', 'notes/old.crv', 'notes/new).crv'), '[x](new%29.crv)')
+  assert.equal(rewrite('[x](old)', 'notes/note.crv', 'notes/old.crv', 'notes/new.v1.crv'), '[x](new.v1.crv)')
+})
+
+test('rename leaves URLs and links in code untouched', () => {
+  const source = '[url](https://site.test/old.crv) [mail](mailto:old.crv) [fragment](#old.crv) `[x](old.crv)`\n\n```\n[x](old.crv)\n```'
+  assert.equal(rewriteRenamedLinks(source, [], 'notes/note.crv', 'notes/old.crv', 'notes/new.crv', () => null, () => null, (target) => resolveVaultPath(target, 'notes/note.crv')), source)
+})
+
+test('links in the renamed note resolve from its old folder and rebase from its new folder', () => {
+  const source = '[x](old.crv) [y](./old.crv)'
+  assert.equal(rewriteRenamedLinks(source, [], 'archive/new.crv', 'notes/old.crv', 'archive/new.crv', () => null, () => null, (target) => resolveVaultPath(target, 'notes/old.crv')), '[x](new.crv) [y](./new.crv)')
+})
+
+test('rename follows ordinary links that resolve by vault path or basename', () => {
+  const vault = (source, oldPath, newPath) => rewriteRenamedLinks(source, [], 'notes/note.crv', oldPath, newPath, resolverOver([oldPath]), resolverOver([newPath]), (target) => resolveVaultPath(target, 'notes/note.crv'))
+  assert.equal(vault('[x](docs/old.crv)', 'docs/old.crv', 'docs/new.crv'), '[x](docs/new.crv)')
+  assert.equal(vault('[x](old)', 'docs/old.crv', 'archive/new.crv'), '[x](new)')
+})
+
+test('rename edits the destination, not a title or an escaped label', () => {
+  const rewrite = (source) => rewriteRenamedLinks(source, [], 'notes/note.crv', 'notes/old.crv', 'notes/new.crv', () => null, () => null, (target) => resolveVaultPath(target, 'notes/note.crv'))
+  assert.equal(rewrite('[x](old.crv "see ](old.crv) here")'), '[x](new.crv "see ](old.crv) here")')
+  assert.equal(rewrite('[a\\]b]: old.crv'), '[a\\]b]: new.crv')
+})
+
+test('rename handles image basenames, alt text with brackets, and escaped destinations', () => {
+  const basename = rewriteRenamedLinks('![logo](old.png)', [], 'notes/note.crv', 'assets/old.png', 'assets/new.png', (target) => target === 'old.png' ? 'assets/old.png' : null, (target) => target === 'new.png' ? 'assets/new.png' : null, (target) => resolveVaultPath(target, 'notes/note.crv'))
+  assert.equal(basename, '![logo](new.png)')
+  const rewrite = (source) => rewriteRenamedLinks(source, [], 'notes/note.crv', 'notes/old.crv', 'notes/new.crv', () => null, () => null, (target) => resolveVaultPath(target, 'notes/note.crv'))
+  assert.equal(rewrite('![a \\](old.crv) b](old.crv)'), '![a \\](old.crv) b](new.crv)')
+  assert.equal(rewriteRenamedLinks('[x](old\\(name\\).crv)', [], 'notes/note.crv', 'notes/old(name).crv', 'notes/new.crv', () => null, () => null, (target) => resolveVaultPath(target, 'notes/note.crv')), '[x](new.crv)')
+})
+
+test('an extensionless link names a .crv note, not an extensionless file', () => {
+  assert.equal(rewriteRenamedLinks('[x](old)', [], 'notes/note.crv', 'notes/old', 'notes/new', () => null, () => null, (target) => resolveVaultPath(target, 'notes/note.crv')), '[x](old)')
+})
