@@ -14,6 +14,7 @@ import { flattenDocument, flattenSummary, flattenedPath, type FlattenResult } fr
 import { bundleEntryPath, bundleManifest, bundlePath, bundleSummary, foldersFor, planBundle } from './bundle'
 import { carveHighlighting, type TokenizingPrism } from './syntax'
 import { createCarveLivePreview, refreshWikiLinks } from './live-preview'
+import { clickedTaskEdit, TASK_LINE_ATTRIBUTE, TASK_OFFSET_ATTRIBUTE } from './task-preview'
 import { highlightCodeBlocks } from './highlight'
 import { carveEditorCommands, createLink, editTable, insertHorizontalRule, insertSimpleTable, setHeading, setLinePrefix, toggleCode, toggleEmphasis, toggleHighlight, toggleStrike, toggleStrong, wrapCallout, wrapCodeBlock } from './editor-commands'
 import { previewHoldUpdate } from './preview-hold'
@@ -354,7 +355,7 @@ export class CarveView extends TextFileView implements HoverParent {
     // Read once: a render still awaiting includes must not pick up a later, held keystroke.
     const source = this.source
     const metadata = extractMetadata(source)
-    const expansion = await this.expand(source)
+    const expansion = await this.expand(source, this.file?.path, true)
     // The watch set belongs to the render that is about to be shown. A render
     // overtaken while it awaited must not leave its own dependencies behind.
     if (serial !== this.renderSerial) return
@@ -365,7 +366,8 @@ export class CarveView extends TextFileView implements HoverParent {
     const layout = preview.createDiv({ cls: 'carve-reading-layout' })
     if (expansion) this.drawDiagnostics(layout, expansion.diagnostics, expansion.suppressed)
     const article = layout.createEl('article', { cls: 'carve-document' })
-    article.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.settings.extensions), sanitizeHTMLToDom))
+    article.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.settings.extensions, true), sanitizeHTMLToDom))
+    this.wireTasks(article)
     // The expanded path stamped origins from the tree, where the engine says
     // each node came from. The plain path has no tree, so the open file claims
     // every link - which is also what drops an origin the document wrote.
@@ -391,15 +393,64 @@ export class CarveView extends TextFileView implements HoverParent {
     this.drawInspector(layout.createEl('aside', { cls: 'carve-inspector' }), metadata)
   }
 
+  private wireTasks(article: HTMLElement): void {
+    for (const item of Array.from(article.querySelectorAll<HTMLLIElement>(`li[${TASK_OFFSET_ATTRIBUTE}]`))) {
+      const box = item.querySelector<HTMLInputElement>(':scope > input[type=checkbox]')
+      if (box) { box.disabled = false; box.addClass('task-list-item-checkbox') }
+    }
+    article.addEventListener('change', (event) => { void this.toggleRenderedTask(event) })
+  }
+
+  private async toggleRenderedTask(event: Event): Promise<void> {
+    const box = event.target
+    if (!(box instanceof HTMLInputElement) || !box.matches('li > input.task-list-item-checkbox')) return
+    const item = box.closest('li')
+    const raw = item?.getAttribute(TASK_OFFSET_ATTRIBUTE)
+    if (raw === null || raw === undefined || !/^\d+$/.test(raw)) return
+    const line = item?.getAttribute(TASK_LINE_ATTRIBUTE)
+    if (line === null || line === undefined) { this.redraw(); return }
+    const offset = Number(raw)
+    const origin = originAt(item)
+    const path = origin ?? this.file?.path
+    if (!path) return
+    if (path === this.file?.path) {
+      const edit = clickedTaskEdit(this.getViewData(), offset, line)
+      if (edit) { this.applyReview([edit]); if (this.mode === 'preview') void this.draw() }
+      else this.redraw()
+      return
+    }
+    const file = this.app.vault.getAbstractFileByPath(path)
+    if (!(file instanceof TFile)) { this.redraw(); return }
+    const views = this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).filter((view): view is CarveView => view instanceof CarveView && view.file?.path === path)
+    const cached = await this.app.vault.cachedRead(file)
+    const open = views.find((view) => view.getViewData() !== cached) ?? views[0]
+    if (open) {
+      const edit = clickedTaskEdit(open.getViewData(), offset, line)
+      if (edit) { open.applyReview([edit]); await open.save() }
+      else this.redraw()
+    } else {
+      if (!clickedTaskEdit(cached, offset, line)) { this.redraw(); return }
+      let changed = false
+      await this.app.vault.process(file, (source) => {
+        const edit = clickedTaskEdit(source, offset, line)
+        if (!edit) return source
+        changed = true
+        return source.slice(0, edit.from) + edit.insert + source.slice(edit.to)
+      })
+      if (!changed) this.redraw()
+    }
+    this.redraw()
+  }
+
   /**
    * Expand includes for this document, or null when the feature is off, the
    * document carries no directive, or it has no path to resolve against.
    */
-  private async expand(source: string, path = this.file?.path): Promise<(Awaited<ReturnType<typeof renderCarveWithIncludes>>) | null> {
+  private async expand(source: string, path = this.file?.path, interactiveTasks = false): Promise<(Awaited<ReturnType<typeof renderCarveWithIncludes>>) | null> {
     if (!this.plugin.settings.includes.enabled || !path || !source.includes('{{')) return null
     const bundle = previewExtensions(this.plugin.settings.extensions)
     return renderCarveWithIncludes(source, { sourcePath: path, gateway: this.plugin.gateway, cache: this.plugin.includeCache,
-      renderOptions: { extensions: bundle.extensions, renderers: bundle.renderers }, transforms: bundle.transforms })
+      renderOptions: { extensions: bundle.extensions, renderers: bundle.renderers }, transforms: bundle.transforms, interactiveTasks })
   }
 
   /** `forPrint` keeps oversized images as app resource URLs, since the print frame cannot resolve vault-relative paths. */

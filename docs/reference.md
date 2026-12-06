@@ -102,6 +102,8 @@ Ctrl/Cmd+Shift+7/8; and typing `--- ` or `` ``` `` followed by a space creates
 the rendered horizontal rule or code block immediately. Math, Mermaid diagrams,
 callouts, and footnotes have direct insertion buttons and open as rendered,
 lossless constructs rather than exposed delimiter text.
+Click a task box in Reading view or the Live split preview to update the task in its source file, including an included file. A checked box becomes open; any other task state becomes checked.
+
 Ctrl/Cmd+Enter provides the same task creation/toggle workflow in Source and
 Live split modes, so switching to a lossless source surface does not sacrifice
 the high-frequency keyboard action.

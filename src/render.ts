@@ -3,6 +3,7 @@ import { wikilinks, withExtensions } from '@markup-carve/carve/extensions'
 import { byteToUtf16, mappedNodes, type MappedNode } from './engine.js'
 import { DEFAULT_EXTENSIONS, standardExtensions, type ExtensionSettings } from './standard-extensions.js'
 import { escapeWikiTarget } from './wiki-source.js'
+import { stampTaskOffsets } from './task-preview.js'
 
 /** Raw HTML is deliberately disabled for vault content by default. */
 const encodeSegment = (segment: string): string => encodeURIComponent(segment).replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
@@ -14,19 +15,28 @@ export function previewExtensions(settings: ExtensionSettings = DEFAULT_EXTENSIO
   return withExtensions(wiki, standardExtensions(settings))
 }
 
-export function renderCarve(source: string, settings?: ExtensionSettings): string {
-  if (settings === undefined) return render(rewriteLegacyForRendering(source), source.includes(':wiki[') ? RENDER_OPTIONS : { rawHtml: false })
-  const bundle = previewExtensions(settings)
+export function renderCarve(source: string, settings?: ExtensionSettings, interactiveTasks = false): string {
   const rewritten = rewriteLegacyForRendering(source)
+  const stamped = (extensions: NonNullable<Parameters<typeof parse>[1]>['extensions']): DocumentNode => {
+    const tree = parse(rewritten, { positions: true, ...(extensions ? { extensions } : {}) })
+    stampTaskOffsets(tree, new Map([[undefined, { original: source, rendered: rewritten }]]))
+    return tree
+  }
+  if (settings === undefined) {
+    const options = source.includes(':wiki[') ? RENDER_OPTIONS : { rawHtml: false } as const
+    return render(interactiveTasks ? stamped(source.includes(':wiki[') ? WIKI_EXTENSIONS : undefined) : rewritten, options)
+  }
+  const bundle = previewExtensions(settings)
   const options = {
     rawHtml: false, extensions: bundle.extensions, renderers: bundle.renderers,
   } as const
+  const input = interactiveTasks ? stamped(bundle.extensions) : rewritten
   // These two transforms only read their named constructs. Skip the extra
   // document pass in an ordinary note; other transforms always run.
   const transforms = bundle.transforms ?? []
   const hasWork = /term|glossary|cite|references|bibliography/i.test(rewritten)
-  if (!hasWork && transforms.every((entry) => entry.name === 'glossary' || entry.name === 'citations')) return render(rewritten, options)
-  return renderWithDocumentTransforms(rewritten, transforms, options).html
+  if (!hasWork && transforms.every((entry) => entry.name === 'glossary' || entry.name === 'citations')) return render(input, options)
+  return renderWithDocumentTransforms(input, transforms, options).html
 }
 
 const LEGACY_WIKI = /(!?)\[\[([^\]|#]+)(#[^\]|]+)?(?:\|([^\]]+))?\]\]/g

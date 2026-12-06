@@ -1,0 +1,95 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { renderCarve } from '../dist-test/render.js'
+import { renderCarveWithIncludes } from '../dist-test/includes.js'
+import { clickedTaskEdit, TASK_LINE_ATTRIBUTE, TASK_OFFSET_ATTRIBUTE } from '../dist-test/task-preview.js'
+
+test('task offsets use UTF-16 positions in nested lists', () => {
+  const source = 'é😀\n\n- [ ] one\n  - [x] two\n'
+  const html = renderCarve(source, undefined, true)
+  assert.match(html, new RegExp(`${TASK_OFFSET_ATTRIBUTE}="5"`))
+  assert.match(html, new RegExp(`${TASK_OFFSET_ATTRIBUTE}="17"`))
+})
+
+test('included task offsets stay relative to the included file', async () => {
+  const gateway = { mtime: () => 1, read: async () => 'é😀\n\n- [/] child\n' }
+  const { html } = await renderCarveWithIncludes('{{ child.crv }}\n', { sourcePath: 'root.crv', gateway, interactiveTasks: true })
+  assert.match(html, /data-carve-origin="child.crv"/)
+  assert.match(html, new RegExp(`${TASK_OFFSET_ATTRIBUTE}="5"`))
+  assert.ok(html.includes(`${TASK_LINE_ATTRIBUTE}="- [/] child"`))
+})
+
+test('clicked task edits check the marker and cycle existing states', () => {
+  for (const state of [' ', '/', '!', '_', '>', '?', '-']) {
+    const source = `é😀\n\n- [${state}] task`
+    const edit = clickedTaskEdit(source, 5, `- [${state}] task`)
+    assert.equal(source.slice(0, edit.from) + edit.insert + source.slice(edit.to), 'é😀\n\n- [x] task')
+  }
+  assert.equal(clickedTaskEdit('- [x] task', 0, '- [x] task').insert, ' ')
+  assert.equal(clickedTaskEdit('- plain', 0, '- plain'), null)
+  assert.equal(clickedTaskEdit('- [ ] task', 1, '- [ ] task').from, 3)
+})
+
+test('clicked ordered tasks toggle their state', () => {
+  for (const marker of ['1.', '2)', 'a.']) {
+    const source = `${marker} [ ] item`
+    assert.deepEqual(clickedTaskEdit(source, 0, source), { from: marker.length + 2, to: marker.length + 3, insert: 'x' })
+  }
+})
+
+test('clicked tasks work inside nested block quotes and after relocation', () => {
+  for (const prefix of ['> ', '> > ']) {
+    const line = '- [ ] item'
+    const source = `${prefix}${line}\n`
+    assert.equal(clickedTaskEdit(source, prefix.length, line)?.from, prefix.length + 3)
+    assert.equal(clickedTaskEdit(`intro\n\n${source}`, 0, line)?.from, 7 + prefix.length + 3)
+  }
+})
+
+test('relocation ignores matching task text in code fences', () => {
+  const line = '- [ ] item'
+  const source = `\`\`\`\n${line}\n\`\`\`\n\n${line}\n`
+  assert.equal(clickedTaskEdit(source, 0, line)?.from, source.lastIndexOf(line) + 3)
+  assert.equal(clickedTaskEdit(`\`\`\`\n${line}\n\`\`\`\n`, 0, line), null)
+})
+
+test('clicked tasks relocate only when the rendered line is unique in the current buffer', () => {
+  const line = '- [ ] target'
+  const moved = '- [ ] other\n\n- [ ] target\n'
+  assert.equal(clickedTaskEdit(moved, 0, line).from, moved.indexOf(line) + 3)
+  assert.equal(clickedTaskEdit(`intro\n\n  ${line}\n`, 0, line).from, `intro\n\n  ${line}`.indexOf(line) + 3)
+  assert.equal(clickedTaskEdit(`${line}\n${line}\n`, 30, line), null)
+  assert.equal(clickedTaskEdit('- [ ] replacement\n', 0, line), null)
+})
+
+test('included tasks use the expansion snapshot without a second read', async () => {
+  let reads = 0
+  const gateway = { mtime: () => 1, read: async () => { reads++; if (reads > 1) throw Error('second read'); return '- [ ] first\n' } }
+  const { html } = await renderCarveWithIncludes('{{ child.crv }}\n', { sourcePath: 'root.crv', gateway, interactiveTasks: true })
+  assert.equal(reads, 1)
+  assert.match(html, new RegExp(`${TASK_LINE_ATTRIBUTE}="- \\[ \\] first"`))
+})
+
+test('a section include and a repeated include stamp each task with its own file offset', async () => {
+  const child = '- [ ] first\n\n== Later\n\n- [ ] second\n'
+  const gateway = { mtime: () => 1, read: async () => child }
+  const { html } = await renderCarveWithIncludes('{{ child.crv#Later }}\n\n{{ child.crv }}\n', { sourcePath: 'root.crv', gateway, interactiveTasks: true })
+  const offsets = [...html.matchAll(new RegExp(`${TASK_OFFSET_ATTRIBUTE}="(\\d+)"`, 'g'))].map((match) => Number(match[1]))
+  const second = child.indexOf('- [ ] second')
+  assert.deepEqual(offsets, [second, 0, second])
+})
+
+test('legacy wiki links before a task keep the file offset', () => {
+  const source = '[[Some note]] text\n\n- [ ] task\n'
+  assert.match(renderCarve(source, undefined, true), new RegExp(`${TASK_OFFSET_ATTRIBUTE}="${source.indexOf('- [ ]')}"`))
+})
+
+test('a stale offset that now sits inside a code fence is not edited', () => {
+  const source = '```\n- [ ] task\n```\n'
+  assert.equal(clickedTaskEdit(source, 4, '- [ ] task'), null)
+})
+
+test('task offsets are stamped with the standard extensions on', async () => {
+  const { DEFAULT_EXTENSIONS } = await import('../dist-test/standard-extensions.js')
+  assert.match(renderCarve('- [ ] a\n', DEFAULT_EXTENSIONS, true), new RegExp(`${TASK_OFFSET_ATTRIBUTE}="0"`))
+})
