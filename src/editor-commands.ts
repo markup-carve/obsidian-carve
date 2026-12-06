@@ -3,6 +3,9 @@ import { keymap, type Command, type EditorView } from '@codemirror/view'
 import { parse, type DocumentNode, type Marker, type Position } from '@markup-carve/carve'
 import { BARE_CONTINUATION_MARKER, continuationPrefix, listContinuationEdits, listIndentEdits, type ContinuationEdit } from '@markup-carve/carve-lsp/browser'
 import { escapeWikiTarget } from './wiki-source.js'
+import { encodePathHref } from './export-html.js'
+import { includePathForWikiTarget } from './wiki-convert.js'
+import { includePathToken } from './wiki-source.js'
 
 export interface FormatEdit {
   changes: Array<{ from: number; to: number; insert: string }>
@@ -170,6 +173,55 @@ export const toggleEmphasis = applyInline('/')
 export const toggleStrike = applyInline('{~', '~}')
 export const toggleCode = applyInline('`')
 export const toggleHighlight = applyInline('{=', '=}')
+export const toggleSuperscript = applyInline('{^', '^}')
+export const toggleSubscript = applyInline('{,', ',}')
+export const toggleComment = applyInline('{% ', ' %}')
+
+export function commentEdit(source: string, from: number, to: number): FormatEdit { return inlineFormatEdit(source, from, to, '{% ', ' %}') }
+
+export function footnoteEdit(source: string, at: number): FormatEdit {
+  const used = new Set([...source.matchAll(/\[\^(\d+)\]/g)].map((match) => Number(match[1])))
+  let number = 1
+  while (used.has(number)) number++
+  const ref = `[^${number}]`
+  const end = source.replace(/\s*$/, '').length
+  const definitions = /(?:^|\n)\[\^[^\]\n]+\]:[^\n]*$/.test(source.slice(0, end))
+  // Consecutive definitions stay together; the first one gets a blank line before it.
+  const definition = `${definitions ? '\n' : '\n\n'}${ref}: `
+  const tail = { from: end, to: source.length, insert: `${definition}\n` }
+  const changes = at >= end ? [{ ...tail, insert: ref + tail.insert }] : [{ from: at, to: at, insert: ref }, tail]
+  const caret = end + ref.length + definition.length
+  return { changes, anchor: caret, head: caret }
+}
+
+export function imageEdit(source: string, from: number, to: number, notePath: string, imagePath: string): FormatEdit {
+  const folder = notePath.slice(0, notePath.lastIndexOf('/') + 1)
+  const path = imagePath.startsWith(folder) ? imagePath.slice(folder.length) : `/${imagePath}`
+  const alt = (source.slice(from, to) || imagePath.split('/').at(-1)!.replace(/\.[^.]+$/, '')).replace(/[\\[\]]/g, '\\$&')
+  const insert = `![${alt}](${encodePathHref(path).replace(/\(/g, '%28').replace(/\)/g, '%29')})`
+  return { changes: [{ from, to, insert }], anchor: from + insert.length, head: from + insert.length }
+}
+
+export function includeEdit(source: string, at: number, notePath: string, targetPath: string): FormatEdit {
+  const target = includePathToken(includePathForWikiTarget(targetPath, notePath, targetPath))
+  const lineEnd = source.indexOf('\n', at)
+  const split = lineEnd < 0 ? source.length : lineEnd
+  const before = source.slice(0, split).replace(/\n*$/, '')
+  const after = source.slice(split).replace(/^\n*/, '')
+  const insert = `${before ? '\n\n' : ''}{{ ${target} }}${after ? '\n\n' : '\n'}`
+  return { changes: [{ from: before.length, to: source.length - after.length, insert }], anchor: before.length + insert.length, head: before.length + insert.length }
+}
+
+export function embedEdit(source: string, from: number, to: number, target: string): FormatEdit {
+  const insert = `:wiki[${escapeWikiTarget(target)}]{embed}`
+  return { changes: [{ from, to, insert }], anchor: from + insert.length, head: from + insert.length }
+}
+
+export const insertFootnote: Command = (view): boolean => {
+  const edit = footnoteEdit(view.state.doc.toString(), view.state.selection.main.head)
+  view.dispatch({ changes: edit.changes, selection: EditorSelection.cursor(edit.head), scrollIntoView: true })
+  return true
+}
 export const createLink: Command = (view): boolean => {
   const selection = view.state.selection.main
   const edit = linkFormatEdit(view.state.doc.toString(), selection.from, selection.to)

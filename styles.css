@@ -212,7 +212,7 @@
 .carve-source-editor .carve-tok-strike { text-decoration: line-through; }
 .carve-source-editor .carve-tok-deleted { color: var(--text-error); text-decoration: line-through; }
 .carve-source-editor .carve-tok-inserted { color: var(--text-success); }
-.carve-source-editor .carve-tok-highlight { background: var(--text-highlight-bg); }
+.carve-source-editor .carve-tok-highlight { background: var(--highlight-background, var(--text-highlight-bg)); }
 .carve-source-editor .carve-tok-superscript, .carve-source-editor .carve-tok-subscript, .carve-source-editor .carve-tok-math { color: var(--code-function); }
 .carve-source-editor .carve-tok-code, .carve-source-editor .carve-tok-code-block { color: var(--code-normal, var(--text-normal)); background: var(--code-background); }
 .carve-source-editor .carve-tok-url, .carve-source-editor .carve-tok-link-text, .carve-source-editor .carve-tok-wikilink, .carve-source-editor .carve-tok-autolink { color: var(--link-color); }
@@ -373,6 +373,9 @@
 .carve-source-editor .carve-tok-caption:not(.carve-tok-bold) { font-weight: normal; }
 .carve-source-editor .carve-tok-caption:is([class="carve-tok-caption carve-tok-punctuation"], [class="carve-tok-caption carve-tok-title carve-tok-punctuation"]) { color: var(--carve-syntax-caption-marker); font-weight: 700; font-style: normal; }
 /* END generated Carve syntax palette */
+.carve-source-editor .carve-tok-list.carve-tok-punctuation { color: var(--carve-syntax-list); }
+.carve-source-editor .carve-tok-highlight.carve-tok-important { background: var(--highlight-background, var(--text-highlight-bg)); }
+.carve-source-editor .carve-tok-forced-strike { text-decoration: line-through; }
 .carve-hover-preview { padding: var(--size-4-3) var(--size-4-4); }
 /* One scrollable row on phones: six wrapped rows took a third of the screen. */
 .is-phone .carve-source-toolbar, .is-phone .carve-visual-toolbar { flex-wrap: nowrap; overflow-x: auto; }
@@ -396,7 +399,7 @@
 .carve-review-card { cursor: pointer; }
 .carve-review-old { text-decoration: line-through; color: var(--text-error); }
 .carve-review-new { color: var(--text-success); }
-.carve-review-card pre.carve-review-anchor { background: var(--text-highlight-bg); }
+.carve-review-card pre.carve-review-anchor { background: var(--highlight-background, var(--text-highlight-bg)); }
 .carve-review-reply { font-size: var(--font-ui-small); border-left: 2px solid var(--background-modifier-border); padding-left: var(--size-4-2); margin-top: var(--size-4-1); }
 .carve-review-error { color: var(--text-error); font-size: var(--font-ui-small); margin: var(--size-4-1) 0 0; }
 .carve-review-error:empty { display: none; }

@@ -3,7 +3,7 @@ import { EditorView } from '@codemirror/view'
 import { autocompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import { forEachDiagnostic, linter, openLintPanel } from '@codemirror/lint'
 import { parse, type Diagnostic } from '@markup-carve/carve'
-import { HoverPopover, Modal, Notice, Platform, TFile, TextFileView, WorkspaceLeaf, setIcon, sanitizeHTMLToDom, finishRenderMath, loadMathJax, loadMermaid, normalizePath, prepareFuzzySearch, renderMath, type App, type HoverParent } from 'obsidian'
+import { FuzzySuggestModal, HoverPopover, Modal, Notice, Platform, TFile, TextFileView, WorkspaceLeaf, setIcon, sanitizeHTMLToDom, finishRenderMath, loadMathJax, loadMermaid, normalizePath, prepareFuzzySearch, renderMath, type App, type HoverParent } from 'obsidian'
 import { extractMetadata, frontmatterOf, headingsFromDocument, withCrvExtension, type CarveMetadata } from './metadata'
 import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, previewExtensions, renderCarve, safeDecodeURIComponent } from './render'
 import { directiveSiteAt, includeNavigation } from './include-navigation'
@@ -15,7 +15,7 @@ import { carveHighlighting, type TokenizingPrism } from './syntax'
 import { createCarveLivePreview, refreshWikiLinks } from './live-preview'
 import { clickedTaskEdit, TASK_LINE_ATTRIBUTE, TASK_OFFSET_ATTRIBUTE } from './task-preview'
 import { highlightCodeBlocks } from './highlight'
-import { carveEditorCommands, createLink, editTable, insertHorizontalRule, insertSimpleTable, setHeading, setLinePrefix, toggleCode, toggleEmphasis, toggleHighlight, toggleStrike, toggleStrong, wrapCallout, wrapCodeBlock } from './editor-commands'
+import { carveEditorCommands, createLink, editTable, embedEdit, imageEdit, includeEdit, insertFootnote, insertHorizontalRule, insertSimpleTable, setHeading, setLinePrefix, toggleCode, toggleComment, toggleEmphasis, toggleHighlight, toggleStrike, toggleStrong, toggleSubscript, toggleSuperscript, wrapCallout, wrapCodeBlock } from './editor-commands'
 import { previewHoldUpdate } from './preview-hold'
 import { addCopyButtons, decorateRich, decorateCallouts, decorateSwitchers, staticSwitchers } from './reading-decorate'
 import { applyLinkEdits, type LinkEdit } from './rename-links'
@@ -52,6 +52,13 @@ function exportMath(tex: string, display: boolean): HTMLElement {
   return activeDocument.importNode(math, true)
 }
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'bmp', 'svg', 'webp', 'avif'])
+
+class FilePicker extends FuzzySuggestModal<TFile> {
+  constructor(app: App, private files: TFile[], private choose: (file: TFile) => void) { super(app) }
+  getItems(): TFile[] { return this.files }
+  getItemText(file: TFile): string { return file.path }
+  onChooseItem(file: TFile): void { this.choose(file) }
+}
 
 class MarkdownConfirmModal extends Modal {
   private answer: (confirmed: boolean) => void
@@ -151,6 +158,23 @@ export class CarveView extends TextFileView implements HoverParent {
     if (aside && this.inspectorMetadata) { aside.empty(); this.drawInspector(aside, this.inspectorMetadata) }
   }
   getMode(): CarveViewMode { return this.mode }
+  runSourceCommand(command: (view: EditorView) => boolean): boolean {
+    return this.editor !== null && (this.mode === 'source' || this.mode === 'split') ? command(this.editor) : false
+  }
+  pickSourceFile(kind: 'image' | 'include' | 'embed'): boolean {
+    if (!this.editor || !this.file || (this.mode !== 'source' && this.mode !== 'split')) return false
+    const files = this.app.vault.getFiles().filter((file) => kind === 'image' ? IMAGE_EXTENSIONS.has(file.extension.toLowerCase()) : kind === 'include' ? file.extension === 'crv' && file.path !== this.file?.path : file.extension === 'crv' || file.extension === 'md')
+    new FilePicker(this.app, files, (file) => {
+      const view = this.editor
+      if (!view) return
+      const selection = view.state.selection.main
+      const source = view.state.doc.toString()
+      const edit = kind === 'image' ? imageEdit(source, selection.from, selection.to, this.file!.path, file.path) : kind === 'include' ? includeEdit(source, selection.head, this.file!.path, file.path) : embedEdit(source, selection.from, selection.to, wikiCandidates(this.app.vault.getFiles().filter((candidate) => candidate.extension === 'crv' || candidate.extension === 'md')).find((candidate) => candidate.path === file.path)?.insert ?? file.path)
+      view.dispatch({ changes: edit.changes, selection: { anchor: edit.head, head: edit.head }, scrollIntoView: true })
+      view.focus()
+    }).open()
+    return true
+  }
   private schedulePositionSave(): void {
     if (this.positionTimer !== null) window.clearTimeout(this.positionTimer)
     this.positionTimer = window.setTimeout(() => { this.positionTimer = null; this.app.workspace.requestSaveLayout() }, 500)
@@ -432,9 +456,15 @@ export class CarveView extends TextFileView implements HoverParent {
     action('B', 'Strong (Ctrl/Cmd+B)', toggleStrong)
     action('I', 'Emphasis (Ctrl/Cmd+I)', toggleEmphasis)
     action('S', 'Strikethrough', toggleStrike)
+    action('x²', 'Superscript', toggleSuperscript)
+    action('x₂', 'Subscript', toggleSubscript)
     action('=', 'Highlight', toggleHighlight)
     action('`c`', 'Inline code', toggleCode)
+    action('%', 'Comment', toggleComment)
     action('Link', 'Create wiki link (Ctrl/Cmd+K)', createLink)
+    action('Embed', 'Embed a note', () => this.pickSourceFile('embed'))
+    action('Img', 'Insert image', () => this.pickSourceFile('image'))
+    action('[^]', 'Insert footnote', insertFootnote)
     action('P', 'Paragraph', (view) => setHeading(view, 0))
     action('H1', 'Heading 1', (view) => setHeading(view, 1))
     action('H2', 'Heading 2', (view) => setHeading(view, 2))
@@ -455,6 +485,7 @@ export class CarveView extends TextFileView implements HoverParent {
     action('❯', 'Toggle block quote', (view) => setLinePrefix(view, 'quote'))
     action('<>', 'Wrap selection in code fence', wrapCodeBlock)
     action('Callout', 'Wrap selection in a note callout', wrapCallout)
+    action('{{ }}', 'Include a Carve note', () => this.pickSourceFile('include'))
     action('―', 'Insert horizontal rule', insertHorizontalRule)
   }
 
