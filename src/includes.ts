@@ -14,6 +14,7 @@
  */
 import { includeDependencies, parseWithDiagnostics, render, renderWithDocumentTransforms, type Diagnostic, type DocumentNode, type DocumentTransform, type IncludeDependency, type IncludeRequest, type RenderOptions } from '@markup-carve/carve'
 import { byteToUtf16 } from './engine.js'
+import { stampTaskOffsets } from './task-preview.js'
 import { ORIGIN_ATTRIBUTE, RENDER_OPTIONS, WIKI_EXTENSIONS, isFolderRelativeDestination, rewriteLegacyForRendering } from './render.js'
 
 /** The vault, narrowed to what expansion needs, so tests need no Obsidian. */
@@ -49,6 +50,7 @@ export interface PreviewExpansion {
    * stays the wider set.
    */
   resolvedPaths: string[]
+  sourceSnapshots: Map<string, string>
   /**
    * Targets refused for climbing out of the vault, as the directive spelled
    * them and in the file that wrote them. Collected from the resolver rather
@@ -86,6 +88,7 @@ export interface PreviewExpansionOptions {
    */
   renderOptions?: PreviewRenderOptions
   /** Document transforms (C2-X-053) run on the expanded tree before it renders, as `renderWithDocumentTransforms` runs them. */
+  interactiveTasks?: boolean
   transforms?: readonly DocumentTransform[]
 }
 
@@ -238,6 +241,7 @@ export async function expandForPreview(source: string, options: PreviewExpansion
     const denied = new Set<string>()
     const pending = new Map<string, number>()
     const sources = new Map<string | undefined, string>([[undefined, rewritten]])
+    const sourceSnapshots = new Map<string, string>()
     const resolver = ({ path, from }: IncludeRequest) => {
       const parent = from ?? sourcePath
       const vaultPath = resolveVaultPath(path, parent)
@@ -251,6 +255,7 @@ export async function expandForPreview(source: string, options: PreviewExpansion
       const text = rewrite(cached, directoryOf(vaultPath))
       if (text.includes(':wiki[')) foundCanonicalWiki = true
       sources.set(vaultPath, text)
+      sourceSnapshots.set(vaultPath, cached)
       return { text, id: vaultPath }
     }
     const explicitExtensions = options.renderOptions?.extensions
@@ -271,6 +276,7 @@ export async function expandForPreview(source: string, options: PreviewExpansion
         suppressed: result.suppressedDiagnostics,
         watchPaths: watchPathsOf(dependencies, attempted),
         resolvedPaths: dependencies.filter((dependency) => dependency.read && dependency.file !== undefined).map((dependency) => dependency.file as string),
+        sourceSnapshots,
         deniedTargets: [...denied].map((key) => { const at = key.indexOf('\u0000'); return { file: key.slice(0, at), path: key.slice(at + 1) } }),
       }
     }
@@ -340,6 +346,11 @@ export async function renderCarveWithIncludes(source: string, options: PreviewEx
   const expansion = await expandForPreview(source, options)
   const renderOptions: PreviewRenderOptions = options.renderOptions ?? {}
   stampIncludeOrigins(expansion.doc)
+  if (options.interactiveTasks) {
+    const sources = new Map<string | undefined, { original: string; rendered: string }>([[undefined, { original: source, rendered: rewriteLegacyForRendering(source) }]])
+    for (const [path, original] of expansion.sourceSnapshots) sources.set(path, { original, rendered: rewriteLegacyForRendering(original, path.slice(0, path.lastIndexOf('/'))) })
+    stampTaskOffsets(expansion.doc, sources)
+  }
   const finalOptions = {
     ...(expansion.wikiExtensionActive ? RENDER_OPTIONS : { rawHtml: false }),
     ...renderOptions,

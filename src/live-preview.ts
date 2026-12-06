@@ -1,4 +1,5 @@
 import { type MappedNode as EditorMappedNode, mappedNodes } from './engine.js'
+import { BULLET_MARKER, ORDERED_MARKER } from './editor-commands.js'
 import { EditorSelection, EditorState, type Extension, Prec, type SelectionRange, StateEffect, StateField, type Transaction, type TransactionSpec } from '@codemirror/state'
 import { type Command, Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType, keymap } from '@codemirror/view'
 import { openFenceBefore } from './fences.js'
@@ -432,7 +433,7 @@ class MarkerWidget extends WidgetType {
 
 /** The edit that toggles the task marker of the list item starting at `at`: `x` unchecks, any other state checks. */
 export function taskToggle(source: string, at: number): { from: number; to: number; insert: string } | null {
-  const marker = /^[-*] [ \t]*\[([ xX_>?/!-])\]/.exec(source.slice(at, at + 64))
+  const marker = new RegExp(String.raw`^(?:${BULLET_MARKER}|${ORDERED_MARKER}) [ \t]*\[([ xX_>?/!-])\]`).exec(source.slice(at, at + 64))
   if (!marker) return null
   const from = at + marker[0].length - 2
   return { from, to: from + 1, insert: /[xX]/.test(marker[1]) ? ' ' : 'x' }

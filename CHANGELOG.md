@@ -9,6 +9,7 @@
 ### Added
 
 - Convert rich HTML pasted into Source and Live split to Carve, with a setting to paste plain text instead.
+- Toggle tasks in Reading view and Live split preview, including tasks in included files.
 
 ## 0.2.1 (2026-12-06)
 
