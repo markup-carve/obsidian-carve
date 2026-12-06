@@ -2,62 +2,58 @@
 
 ## Unreleased
 
-### Fixes
-
-- Renaming a file also updates ordinary links, reference definitions and images that point at it. They kept the old path and broke.
-
-### Added
-
-- Convert rich HTML pasted into Source and Live split to Carve, with a setting to paste plain text instead.
-- Toggle tasks in Reading view and Live split preview, including tasks in included files.
-
 ## 0.2.1 (2026-12-06)
 
 Wiki links follow Carve 0.2, new notes can start from a template, and Visual mode, Source mode and review get a round of fixes.
 
 ### Breaking
 
-- Hotkeys bound to Carve commands need to be bound again because their command IDs changed.
-- Carve notes read and write Carve 0.2's `:wiki[Note]` link form instead of `[[Note]]`, and an embed on its own line becomes an include (`{{ Note.crv }}`). Old `[[Note]]` links still work; **Convert wiki links to :wiki** rewrites a note or the whole vault.
-
-### Added
-
-- Start new notes from a template file with `:tpl[title]`, `:tpl[date]` and `:tpl[cursor]` placeholders, and choose the folder for new notes.
-- Underline parse issues in Source and Live split; tap an underline on mobile to read its message.
-- Add **Show parse issues** to open the Source editor's lint panel.
-- Copy rendered notes as HTML, export standalone HTML files, and print or save as PDF on desktop.
-- Review CriticMarkup changes and comments in a sidebar panel, with accept, reject, resolve, reply, and suggestion commands.
-- Render math and Mermaid diagrams in Reading view and Live split preview.
-- Show Carve callouts with Obsidian titles, icons, and styling.
-- Show list properties as separate pills in the inspector, including `#tag` pills for tags.
-- Create a Carve note from the command palette or a folder menu.
-- Update links and include paths in Carve notes when a file is renamed, with a setting to turn this off.
-- A wikilink that starts with `/`, such as `[[/folder/Note]]`, names a path from the vault root.
-- Restore each Carve tab in its previous view mode.
-- Renumber following ordered list items when Enter inserts an item in Source mode.
-- Show Markdown links to a Carve note in its Backlinks inspector.
-- Preview linked Carve notes on Ctrl/Cmd hover and pass other links to Obsidian's Page preview.
-- Complete vault wikilinks and target headings in Source mode.
-- Write standalone wiki embeds as Carve includes, with heading ids when resolved.
-- Show parse issue counts for the active Carve note in the status bar.
-- Style missing wikilinks as unresolved in Reading, Live split, and Source Live Preview.
-- Rename a Carve note from its tab title or its inline title, as in Markdown.
-- Copy buttons on code blocks in the Reading view, Live split, embeds and hover previews.
-- On phones the Source and Visual toolbars are one scrollable row instead of several wrapped rows.
-- On mobile, a warning icon in the view header shows a note's parse issues, since Obsidian mobile has no status bar.
-- Carve notes open in Source mode, ready to type in like Markdown notes, instead of the Reading view. The new **Default view** setting picks another mode; a restored tab keeps its own.
+- Hotkeys bound to Carve commands need to be bound again because their command IDs changed. (#172)
+- Carve notes read and write Carve 0.2's `:wiki[Note]` link form instead of `[[Note]]`, and an embed on its own line becomes an include (`{{ Note.crv }}`). Old `[[Note]]` links still work; **Convert wiki links to :wiki** rewrites a note or the whole vault. (#173)
 
 ### Fixes
 
-- Visual mode shows the quick table tools under the selected cell. They appeared offset by the sidebar width and the view header. Their position is now set through CSS properties instead of inline styles, as Obsidian's plugin guidelines ask.
-- Review panel: quote an author name with a pipe, write multi-line replies on one line, and refuse a reply that Carve would read as attributes.
-- Enter at the end of a list item in Source mode inserts the new item on that line. The edit started inside the next item's hidden markers: on a document with tasks the caret jumped into the next task, and a hidden marker spanning the new line made CodeMirror throw, after which typed text showed on screen but was neither kept nor saved. Live Preview also drops any hidden range an edit stretches across a line break.
-- Visual mode loads MathJax before it typesets math. It threw `MathJax is not defined` when no Markdown note had loaded MathJax in the session.
-- An embed or link whose name two Carve files share is reported as missing instead of opening whichever file the vault listed first.
-- Visual mode no longer duplicates block constructs on save. A Mermaid diagram, callout or other block shown as an editable island was written back twice on every save, so each edit added another copy.
-- On phones, Obsidian's floating navigation bar no longer covers the bottom of a Carve note, such as the status line of Visual mode.
-- Images with a vault path show in the Reading view, Live split, embeds and hover previews. A relative path such as `diagram.png` was resolved against Obsidian's app URL, so the image showed as broken; it now resolves against the folder of the note that wrote it, and `/path` from the vault root.
-- Clicking an unresolved `[[Note.crv]]` link in a Markdown note creates `Note.crv` and opens it in the Carve view. Obsidian created `Note.crv.md` and opened it as Markdown.
+- Visual mode shows the quick table tools under the selected cell. They appeared offset by the sidebar width and the view header. Their position is now set through CSS properties instead of inline styles, as Obsidian's plugin guidelines ask. (#186)
+- Review panel: quote an author name with a pipe, write multi-line replies on one line, and refuse a reply that Carve would read as attributes. (#182)
+- Enter at the end of a list item in Source mode inserts the new item on that line. The edit started inside the next item's hidden markers: on a document with tasks the caret jumped into the next task, and a hidden marker spanning the new line made CodeMirror throw, after which typed text showed on screen but was neither kept nor saved. Live Preview also drops any hidden range an edit stretches across a line break. (#128)
+- Visual mode loads MathJax before it typesets math. It threw `MathJax is not defined` when no Markdown note had loaded MathJax in the session. (#141)
+- An embed or link whose name two Carve files share is reported as missing instead of opening whichever file the vault listed first. (#143)
+- Visual mode no longer duplicates block constructs on save. A Mermaid diagram, callout or other block shown as an editable island was written back twice on every save, so each edit added another copy. (#171)
+- On phones, Obsidian's floating navigation bar no longer covers the bottom of a Carve note, such as the status line of Visual mode. (#174)
+- Images with a vault path show in the Reading view, Live split, embeds and hover previews. A relative path such as `diagram.png` was resolved against Obsidian's app URL, so the image showed as broken; it now resolves against the folder of the note that wrote it, and `/path` from the vault root. (#179)
+- Clicking an unresolved `[[Note.crv]]` link in a Markdown note creates `Note.crv` and opens it in the Carve view. Obsidian created `Note.crv.md` and opened it as Markdown. (#180)
+- Renaming a file also updates ordinary links, reference definitions and images that point at it. They kept the old path and broke. (#190)
+
+### Added
+
+- Render Carve's standard extensions in the Reading view, Live split, included notes and Visual mode previews: details, spoilers, tabs, code groups, glossary terms, citations, list tables and more. Settings turn groups off, number headings and pick quote marks. (#189)
+- Start new notes from a template file with `:tpl[title]`, `:tpl[date]` and `:tpl[cursor]` placeholders, and choose the folder for new notes. (#185)
+- Underline parse issues in Source and Live split; tap an underline on mobile to read its message. (#175)
+- Add **Show parse issues** to open the Source editor's lint panel. (#175)
+- Copy rendered notes as HTML, export standalone HTML files, and print or save as PDF on desktop. (#177)
+- Review CriticMarkup changes and comments in a sidebar panel, with accept, reject, resolve, reply, and suggestion commands. (#178)
+- Render math and Mermaid diagrams in Reading view and Live split preview. (#141)
+- Show Carve callouts with Obsidian titles, icons, and styling. (#141)
+- Show list properties as separate pills in the inspector, including `#tag` pills for tags. (#141)
+- Create a Carve note from the command palette or a folder menu. (#143)
+- Update links and include paths in Carve notes when a file is renamed, with a setting to turn this off. (#143)
+- A wikilink that starts with `/`, such as `[[/folder/Note]]`, names a path from the vault root. (#143)
+- Restore each Carve tab in its previous view mode. (#143)
+- Renumber following ordered list items when Enter inserts an item in Source mode. (#143)
+- Show Markdown links to a Carve note in its Backlinks inspector. (#144)
+- Preview linked Carve notes on Ctrl/Cmd hover and pass other links to Obsidian's Page preview. (#144)
+- Complete vault wikilinks and target headings in Source mode. (#144)
+- Write standalone wiki embeds as Carve includes, with heading ids when resolved. (#173, #188)
+- Show parse issue counts for the active Carve note in the status bar. (#144)
+- Style missing wikilinks as unresolved in Reading, Live split, and Source Live Preview. (#144)
+- Rename a Carve note from its tab title or its inline title, as in Markdown. (#145)
+- Copy buttons on code blocks in the Reading view, Live split, embeds and hover previews. (#145)
+- On phones the Source and Visual toolbars are one scrollable row instead of several wrapped rows. (#145)
+- On mobile, a warning icon in the view header shows a note's parse issues, since Obsidian mobile has no status bar. (#174)
+- Carve notes open in Source mode, ready to type in like Markdown notes, instead of the Reading view. The new **Default view** setting picks another mode; a restored tab keeps its own. (#183)
+- Convert rich HTML pasted into Source and Live split to Carve, with a setting to paste plain text instead. (#191)
+- Toggle tasks in Reading view and Live split preview, including tasks in included files. (#192)
+- Completing a standalone embed writes the selected file path, and flattening keeps child links on their files. (#188)
 
 ## 0.2.0 (2026-12-04)
 
