@@ -117,6 +117,8 @@ export default class CarvePlugin extends Plugin {
       ['export-bundle', 'Export a bundle with every included file', (view: CarveView) => view.exportBundle()],
       ['copy-html', 'Copy as HTML', (view: CarveView) => view.copyHtml()],
       ['export-html', 'Export as HTML file', (view: CarveView) => view.exportHtml()],
+      ['copy-markdown', 'Copy as Markdown', (view: CarveView) => view.copyMarkdown()],
+      ['export-markdown', 'Export as Markdown', (view: CarveView) => view.exportMarkdown()],
     ] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view?.file) return false; if (!checking) void run(view); return true } })
     if (!Platform.isMobile) this.addCommand({ id: 'print', name: 'Print or save as PDF', checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view?.file) return false; if (!checking) void view.printHtml(); return true } })
     this.scheduleStatus()

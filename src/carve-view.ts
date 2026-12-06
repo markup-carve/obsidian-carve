@@ -3,9 +3,9 @@ import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { autocompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import { forEachDiagnostic, linter, openLintPanel } from '@codemirror/lint'
-import { type Diagnostic } from '@markup-carve/carve'
-import { HoverPopover, Notice, Platform, TFile, TextFileView, WorkspaceLeaf, setIcon, sanitizeHTMLToDom, finishRenderMath, loadMathJax, loadMermaid, normalizePath, prepareFuzzySearch, renderMath, type HoverParent } from 'obsidian'
-import { extractMetadata, headingsFromDocument, withCrvExtension, type CarveMetadata } from './metadata'
+import { parse, type Diagnostic } from '@markup-carve/carve'
+import { HoverPopover, Modal, Notice, Platform, TFile, TextFileView, WorkspaceLeaf, setIcon, sanitizeHTMLToDom, finishRenderMath, loadMathJax, loadMermaid, normalizePath, prepareFuzzySearch, renderMath, type App, type HoverParent } from 'obsidian'
+import { extractMetadata, frontmatterOf, headingsFromDocument, withCrvExtension, type CarveMetadata } from './metadata'
 import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, previewExtensions, renderCarve, safeDecodeURIComponent } from './render'
 import { directiveSiteAt, includeNavigation } from './include-navigation'
 import { renderCarveWithIncludes, resolveVaultPath, type IncludeDiagnostic } from './includes'
@@ -25,6 +25,7 @@ import { isDomInstance, renderedFragment } from './dom-html'
 import { sourceLintDelay, sourceLintDiagnostics } from './source-lint'
 import { formatCarve, lineChanges } from './format'
 import { buildHtmlDocument, encodePathHref, freeHtmlPath, inlineExportImages, relativeHref, stripExportArtifacts } from './export-html'
+import { exportMarkdown as convertMarkdown, type MarkdownResult } from './markdown-export'
 
 import { type ReviewEdit } from './review'
 import { mountVisualEditor } from './visual-view'
@@ -47,6 +48,29 @@ function exportMath(tex: string, display: boolean): HTMLElement {
   return activeDocument.importNode(math, true)
 }
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'bmp', 'svg', 'webp', 'avif'])
+
+class MarkdownConfirmModal extends Modal {
+  private answer: (confirmed: boolean) => void
+
+  constructor(app: App, title: string, lines: string[], answer: (confirmed: boolean) => void) {
+    super(app)
+    this.answer = answer
+    this.titleEl.setText(title)
+    if (lines.length) {
+      const list = this.contentEl.createEl('ul')
+      for (const line of lines) list.createEl('li', { text: line })
+    }
+    const buttons = this.contentEl.createDiv()
+    buttons.createEl('button', { text: 'Cancel' }).addEventListener('click', () => this.close())
+    buttons.createEl('button', { text: 'Continue', cls: 'mod-cta' }).addEventListener('click', () => { this.answer(true); this.close() })
+  }
+
+  onClose(): void { this.answer(false) }
+}
+
+function confirmMarkdown(app: App, title: string, lines: string[] = []): Promise<boolean> {
+  return new Promise((resolve) => new MarkdownConfirmModal(app, title, lines, resolve).open())
+}
 
 export const CARVE_VIEW_TYPE = 'carve-view'
 export type CarveViewMode = 'preview' | 'source' | 'split' | 'visual'
@@ -580,6 +604,49 @@ export class CarveView extends TextFileView implements HoverParent {
     const path = this.file?.path
     if (!path) return null
     return flattenDocument(this.getViewData(), { sourcePath: path, gateway: this.plugin.gateway, cache: this.plugin.includeCache })
+  }
+
+  private async markdownResult(): Promise<MarkdownResult | null> {
+    const path = this.file?.path
+    if (!path) return null
+    const extensions = previewExtensions(this.plugin.settings.extensions).extensions
+    const flattened = await flattenDocument(this.getViewData(), { sourcePath: path, gateway: this.plugin.gateway, cache: this.plugin.includeCache, renderOptions: { extensions } })
+    const includeLosses = flattened.diagnostics.map((item) => `${item.rule} at line ${item.line}: ${item.message}`)
+    if (flattened.suppressed) includeLosses.push(`${flattened.suppressed} additional include warnings were suppressed`)
+    for (const target of flattened.ambiguous) includeLosses.push(`Wiki target could not be rebased: ${target}`)
+    includeLosses.push(...flattened.destinationLosses)
+    for (const path of flattened.sources) {
+      try {
+        if (frontmatterOf(parse(await this.plugin.gateway.read(path)))) includeLosses.push(`${path}: included frontmatter was omitted during flattening`)
+      } catch { /* Include diagnostics already name unreadable sources. */ }
+    }
+    return convertMarkdown(flattened.text, extensions, includeLosses)
+  }
+
+  async copyMarkdown(): Promise<void> {
+    try {
+      const result = await this.markdownResult()
+      if (!result) return
+      await navigator.clipboard.writeText(result.markdown)
+      new Notice(result.losses.length ? `Carve: copied Markdown with ${result.losses.length} losses: ${result.losses.join('; ')}` : 'Carve: copied Markdown.')
+    } catch { new Notice('Carve: could not copy Markdown.') }
+  }
+
+  async exportMarkdown(): Promise<void> {
+    const file = this.file
+    if (!file) return
+    const path = `${file.path.slice(0, -file.extension.length - 1)}.md`
+    try {
+      const result = await this.markdownResult()
+      if (!result) return
+      if (result.losses.length && !await confirmMarkdown(this.app, `Export with ${result.losses.length} losses?`, result.losses)) return
+      const existing = this.app.vault.getAbstractFileByPath(path)
+      if (existing && !await confirmMarkdown(this.app, `Overwrite ${path}?`)) return
+      if (existing instanceof TFile) await this.app.vault.modify(existing, result.markdown)
+      else if (existing) { new Notice(`Carve: ${path} is not a file.`); return }
+      else await this.app.vault.create(path, result.markdown)
+      new Notice(`Carve: exported ${path}.`)
+    } catch { new Notice(`Carve: could not write ${path}.`) }
   }
 
   /**

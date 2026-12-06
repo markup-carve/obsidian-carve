@@ -5,9 +5,11 @@
 ### Added
 
 - Format the open Carve note from Source or Live split, keeping frontmatter and showing writer diagnostics when formatting is refused. (#150)
+- Copy or export the active Carve note as Obsidian Markdown, with expanded includes and visible conversion losses. (#149)
 
 ### Fixes
 
+- Exporting or copying a note as a single Carve file rewrites relative links and images from included files in other folders, so they still point at their files. They kept paths relative to the included file and broke. (#197)
 - The plugin needs Obsidian 1.7.2 or later. It already used an API that version added, so on older Obsidian versions opening the review panel failed.
 
 ## 0.2.1 (2026-12-06)

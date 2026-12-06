@@ -470,6 +470,13 @@ attributes are removed from the exported copy.
 - `Carve: Export as HTML file` writes a standalone `name.html` beside the
   note. Existing files are left alone; the next names are `name-2.html`,
   `name-3.html`, and so on. The notice gives the written path.
+- `Carve: Copy as Markdown` copies the flattened note as plain text. The notice
+  names any constructs whose meaning did not survive conversion.
+- `Carve: Export as Markdown` writes `name.md` beside the note. It lists losses
+  for confirmation before writing and asks again before replacing an existing
+  file. Wiki links and embeds use Obsidian syntax, callouts use `> [!kind]`,
+  and YAML frontmatter stays at the top. TOML and JSON metadata are converted
+  to YAML when they parse successfully.
 - `Carve: Print or save as PDF` opens the system print dialog, which offers
   PDF saving. This command appears on desktop only.
 

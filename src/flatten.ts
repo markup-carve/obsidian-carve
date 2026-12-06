@@ -11,7 +11,7 @@
  * rather than a target.
  */
 import { write, type DocumentNode, type InlineExtensionNode } from '@markup-carve/carve'
-import { WIKI_EXTENSIONS } from './render.js'
+import { WIKI_EXTENSIONS, isFolderRelativeDestination } from './render.js'
 import { convertLegacyWiki } from './wiki-convert.js'
 import { directoryOf, expandForPreview, resolveVaultPath, type IncludeDiagnostic, type PreviewExpansionOptions } from './includes.js'
 import { withCrvExtension } from './metadata.js'
@@ -40,6 +40,7 @@ export interface FlattenResult {
    * the child's folder says, so respelling one would invent a path.
    */
   ambiguous: string[]
+  destinationLosses: string[]
 }
 
 /** Obsidian wiki syntax: optional embed `!`, target, `#fragment`, `|alias`. */
@@ -134,6 +135,32 @@ export function rebaseChildWikilinks(
   return tally
 }
 
+export function rebaseChildDestinations(node: unknown, sourcePath: string, losses: string[] = [], parentFile?: string): string[] {
+  if (node === null || typeof node !== 'object') return losses
+  const record = node as { type?: string; href?: string; src?: string; pos?: { file?: string; startLine?: number } }
+  const file = record.pos?.file ?? parentFile
+  const field = record.type === 'image' ? 'src' : record.type === 'link' || record.type === 'link_reference_definition' ? 'href' : null
+  if (field && file && directoryOf(file) !== directoryOf(sourcePath)) {
+    const destination = record[field]
+    if (typeof destination === 'string' && isFolderRelativeDestination(destination)) {
+      const pathEnd = destination.search(/[?#]/)
+      const path = pathEnd < 0 ? destination : destination.slice(0, pathEnd)
+      const target = resolveVaultPath(path, file)
+      if (target === null) losses.push(`${record.type} in ${file}${record.pos?.startLine ? ` at line ${record.pos.startLine}` : ''}: destination could not be rebased: ${destination}`)
+      else {
+        const from = directoryOf(sourcePath).split('/').filter(Boolean)
+        const to = target.split('/')
+        while (from.length && to.length && from[0] === to[0]) { from.shift(); to.shift() }
+        record[field] = [...from.map(() => '..'), ...to].join('/') + destination.slice(path.length)
+      }
+    }
+  }
+  for (const value of Object.values(record as Record<string, unknown>)) {
+    if (Array.isArray(value)) for (const child of value) rebaseChildDestinations(child, sourcePath, losses, file)
+  }
+  return losses
+}
+
 /**
  * Expand `source` through the vault gateway and write it back as one
  * self-contained Carve document.
@@ -152,6 +179,7 @@ export async function flattenDocument(source: string, options: PreviewExpansionO
   const needsExtensions = source.includes('{{') || options.renderOptions?.extensions !== undefined
   const expansion = await expandForPreview(source, { ...options, rewriteWiki: false, ...(needsExtensions ? {} : { renderOptions: { ...options.renderOptions, extensions: [] } }) })
   const wikilinks = rebaseChildWikilinks(expansion.doc, options.sourcePath, (path) => options.gateway.mtime(path) !== null)
+  const destinationLosses = rebaseChildDestinations(expansion.doc, options.sourcePath)
   const writerExtensions = needsExtensions ? [...new Map([...WIKI_EXTENSIONS, ...(options.renderOptions?.extensions ?? [])].map((extension) => [extension.name, extension] as const)).values()] : []
   return {
     text: convertLegacyWiki(write(spliceIncludes(expansion.doc), { extensions: writerExtensions })).text,
@@ -161,6 +189,7 @@ export async function flattenDocument(source: string, options: PreviewExpansionO
     sources: expansion.watchPaths,
     rebased: wikilinks.rebased,
     ambiguous: wikilinks.ambiguous,
+    destinationLosses,
   }
 }
 
