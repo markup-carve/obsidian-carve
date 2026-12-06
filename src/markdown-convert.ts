@@ -25,12 +25,16 @@ export async function replaceConvertedNote<T extends { path: string }>(file: T, 
   }
 }
 
-export async function readFolderConversionSources<T extends { path: string }>(files: T[], buffers: ReadonlyMap<string, () => string>, read: (file: T) => Promise<string>): Promise<{ sources: { file: T; source: string }[]; failed: T[] }> {
+/** Reads each note from disk, or from the open view that holds unsaved edits when one does. */
+export async function readFolderConversionSources<T extends { path: string }>(files: T[], buffers: ReadonlyMap<string, ReadonlyArray<() => string>>, read: (file: T) => Promise<string>): Promise<{ sources: { file: T; source: string }[]; failed: T[] }> {
   const sources: { file: T; source: string }[] = []
   const failed: T[] = []
   for (const file of files) {
-    try { sources.push({ file, source: buffers.get(file.path)?.() ?? await read(file) }) }
-    catch { failed.push(file) }
+    try {
+      const saved = await read(file)
+      const open = (buffers.get(file.path) ?? []).map((buffer) => buffer())
+      sources.push({ file, source: open.find((text) => text !== saved) ?? saved })
+    } catch { failed.push(file) }
   }
   return { sources, failed }
 }
@@ -342,7 +346,12 @@ export function markdownToCarve(source: string, options: Options = {}): Conversi
     // A trailing space keeps the token apart from a wiki link right after it, which the writer would refuse.
     return [`${token} `, escaped]
   })
-  const protectedSource = escapes.reduce((text, [token, escaped]) => text.replaceAll(escaped, token), source)
+  // Only an odd run of backslashes escapes the marker after it; `\\[[` is a literal backslash and a live link.
+  const protectedSource = source.replace(/(\\+)(\[\[|\[!|\]|\||!|#|%)/g, (found, slashes: string, marker: string) => {
+    if (slashes.length % 2 === 0) return found
+    const entry = escapes.find(([, escaped]) => escaped === `\\${marker}`)
+    return entry ? slashes.slice(1) + entry[0] : found
+  })
   // Callouts are transformed in source order, so each takes the quote lines from its own marker on.
   const sourceLines = source.split('\n')
   // A callout marker inside code or an HTML comment is text, not a callout start.
@@ -351,7 +360,9 @@ export function markdownToCarve(source: string, options: Options = {}): Conversi
   const inCode = sourceLines.map((line) => {
     if (htmlComment || /^\s*<!--/.test(line)) { htmlComment = !line.includes('-->'); return true }
     const open = /^\s*(?:> ?)*(`{3,}|~{3,})/.exec(line)?.[1]
-    if (fence) { if (open && open[0] === fence[0] && open.length >= fence.length) fence = null; return true }
+    // A closing fence carries nothing but whitespace after its marker.
+    const close = /^\s*(?:> ?)*(`{3,}|~{3,})\s*$/.exec(line)?.[1]
+    if (fence) { if (close && close[0] === fence[0] && close.length >= fence.length) fence = null; return true }
     if (open) { fence = open; return true }
     return /^(?: {4}|\t)/.test(line)
   })

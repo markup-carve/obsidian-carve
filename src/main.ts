@@ -320,10 +320,11 @@ export default class CarvePlugin extends Plugin {
   }
   private async convertMarkdownFolder(folder: TFolder): Promise<void> {
     const files = folder.children.filter((entry): entry is TFile => entry instanceof TFile && entry.extension === 'md')
-    const buffers = new Map(this.app.workspace.getLeavesOfType('markdown').flatMap((leaf) => {
+    const buffers = new Map<string, Array<() => string>>()
+    for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
       const view = leaf.view
-      return view instanceof MarkdownView && view.file ? [[view.file.path, () => view.editor.getValue()] as const] : []
-    }))
+      if (view instanceof MarkdownView && view.file) buffers.set(view.file.path, [...(buffers.get(view.file.path) ?? []), () => view.editor.getValue()])
+    }
     const eligible = files.filter((file) => !this.exists(normalizePath(file.path.replace(/\.md$/i, '.crv'))))
     const { sources, failed } = await readFolderConversionSources(eligible, buffers, (file) => this.app.vault.read(file))
     for (const file of failed) console.error(`Carve: could not read ${file.path}`)

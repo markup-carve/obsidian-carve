@@ -236,7 +236,7 @@ test('does not close a fence with trailing text', () => {
 test('folder source reads use an unsaved active buffer', async () => {
   const { readFolderConversionSources } = await import('../dist-test/markdown-convert.js')
   const files = [{ path: 'A.md' }, { path: 'B.md' }]
-  const result = await readFolderConversionSources(files, new Map([['A.md', () => 'unsaved A'], ['B.md', () => 'unsaved B']]), async (file) => `saved ${file.path}`)
+  const result = await readFolderConversionSources(files, new Map([['A.md', [() => 'saved A.md', () => 'unsaved A']], ['B.md', [() => 'unsaved B']]]), async (file) => `saved ${file.path}`)
   assert.deepEqual(result.sources.map(({ source }) => source), ['unsaved A', 'unsaved B'])
 })
 
@@ -562,6 +562,19 @@ test('a comment marker inside code does not close a comment', () => {
 
 test('a callout marker inside an HTML comment does not shift the real callout', () => {
   const source = ['<!--', '> [!note] fake', '-->', '', '> [!note]', '> > Nested', '> outer', ''].join('\n')
+  const callout = parse(markdownToCarve(source).source).children.find((node) => node.type === 'admonition')
+  const quote = callout.children.find((node) => node.type === 'block_quote')
+  assert.doesNotMatch(JSON.stringify(quote), /outer/)
+})
+
+test('an even run of backslashes leaves the wiki marker live', () => {
+  assert.match(markdownToCarve('\\\\[[Note]]\n').source, /:wiki\[Note\]/)
+  assert.match(markdownToCarve('\\[[Note]]\n').source, /^\\\[\[Note/)
+})
+
+test('a fence line with text after it does not close a code block', () => {
+  const fence = '```'
+  const source = [fence, fence + ' not a close', '> [!note] in code', fence, '', '> [!note]', '> > Nested', '> outer', ''].join('\n')
   const callout = parse(markdownToCarve(source).source).children.find((node) => node.type === 'admonition')
   const quote = callout.children.find((node) => node.type === 'block_quote')
   assert.doesNotMatch(JSON.stringify(quote), /outer/)
