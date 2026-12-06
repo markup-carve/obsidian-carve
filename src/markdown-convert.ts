@@ -63,7 +63,7 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
       const markerCount = (items: TreeNode[]): number => items.reduce((count, item) => count + (item.type === 'text' ? (item.value?.match(/%%/g)?.length ?? 0) : 0), 0)
       if (markerCount(node.children) % 2) {
         let end = position + 1
-        const odd = (item: TreeNode): boolean => item.type === 'paragraph' ? markerCount(item.children ?? []) % 2 === 1 : (writtenLines(item).join('\n').match(/%%/g)?.length ?? 0) % 2 === 1
+        const odd = (item: TreeNode): boolean => textMarkers(item) % 2 === 1
         while (end < nodes.length && !odd(nodes[end])) end++
         if (end < nodes.length && nodes[end].type !== 'paragraph') {
           // The comment closes inside a heading, list or quote: hide that whole block rather than expose part of it.
@@ -103,12 +103,14 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
       let end = position
       let content = first.slice(1)
       // Blocks inside the comment stay hidden as their Carve source, one line comment per line.
-      while (content.at(-1)?.trim() !== '%%' && end + 1 < nodes.length) {
+      // A closing marker right after a quote or list is absorbed into it, so that block closes the comment too.
+      const closes = (line: string | undefined): boolean => line?.trim() === '%%' || /^\s*(?:(?:> ?)+|[-*+] |\d+[.)] |\. )?\\?%%\s*$/.test(line ?? '')
+      while (!closes(content.at(-1)) && end + 1 < nodes.length) {
         const next = lines(nodes[end + 1]) ?? writtenLines(nodes[end + 1])
         content = [...content, '', ...next]
         end++
       }
-      if (content.at(-1)?.trim() === '%%') {
+      if (closes(content.at(-1))) {
         output.push(...content.slice(0, -1).map((line) => ({ type: 'comment', form: 'line', value: line })))
         position = end
         continue
@@ -193,6 +195,10 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
   return output
 }
 
+/** `%%` markers in the text of a block; code, math and raw HTML hold none. */
+const textMarkers = (node: TreeNode): number => node.type === 'text'
+  ? node.value?.match(/%%/g)?.length ?? 0
+  : ['code_block', 'code_span', 'code', 'raw_block', 'raw_inline', 'verbatim', 'math_inline', 'math_block'].includes(node.type) ? 0 : (node.children ?? []).reduce((count, child) => count + textMarkers(child), 0)
 const writeNodes = (children: TreeNode[]): string => write({ ...(parse('') as unknown as TreeNode), children } as unknown as Parameters<typeof write>[0]).replace(/\n+$/, '')
 const writtenLines = (block: TreeNode): string[] => writeNodes([block]).split('\n')
 const inlineLines = (parts: TreeNode[]): string[] => {
@@ -339,9 +345,11 @@ export function markdownToCarve(source: string, options: Options = {}): Conversi
   const protectedSource = escapes.reduce((text, [token, escaped]) => text.replaceAll(escaped, token), source)
   // Callouts are transformed in source order, so each takes the quote lines from its own marker on.
   const sourceLines = source.split('\n')
-  // A callout marker inside a fenced or indented code block is text, not a callout start.
+  // A callout marker inside code or an HTML comment is text, not a callout start.
   let fence: string | null = null
+  let htmlComment = false
   const inCode = sourceLines.map((line) => {
+    if (htmlComment || /^\s*<!--/.test(line)) { htmlComment = !line.includes('-->'); return true }
     const open = /^\s*(?:> ?)*(`{3,}|~{3,})/.exec(line)?.[1]
     if (fence) { if (open && open[0] === fence[0] && open.length >= fence.length) fence = null; return true }
     if (open) { fence = open; return true }

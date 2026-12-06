@@ -546,3 +546,23 @@ test('a comment that closes on its own line after a list writes no empty paragra
   const nodes = parse(markdownToCarve('a %%\n\n- secret\n\n%%\n').source).children
   assert.deepEqual(nodes.map((node) => node.type).filter((type) => type !== 'comment'), ['paragraph'])
 })
+
+test('a comment closed right after a quote keeps the quote hidden', () => {
+  const nodes = parse(markdownToCarve('%%\n> secret\n%%\n\nvisible\n').source).children
+  assert.deepEqual(nodes.map((node) => node.type).filter((type) => type !== 'comment'), ['paragraph'])
+})
+
+test('a comment marker inside code does not close a comment', () => {
+  const fence = '```'
+  const source = ['Before %%', '', fence, '%% inside code', fence, '', 'Hidden', '', '%%', '', 'after', ''].join('\n')
+  const nodes = parse(markdownToCarve(source).source).children
+  assert.ok(!nodes.some((node) => node.type === 'paragraph' && JSON.stringify(node).includes('Hidden')))
+  assert.ok(nodes.some((node) => node.type === 'paragraph' && JSON.stringify(node).includes('after')))
+})
+
+test('a callout marker inside an HTML comment does not shift the real callout', () => {
+  const source = ['<!--', '> [!note] fake', '-->', '', '> [!note]', '> > Nested', '> outer', ''].join('\n')
+  const callout = parse(markdownToCarve(source).source).children.find((node) => node.type === 'admonition')
+  const quote = callout.children.find((node) => node.type === 'block_quote')
+  assert.doesNotMatch(JSON.stringify(quote), /outer/)
+})
