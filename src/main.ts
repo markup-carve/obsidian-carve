@@ -25,6 +25,7 @@ export interface CarveSettings {
   /** The mode a Carve note opens in, unless its tab restores another one. */
   defaultMode: CarveViewMode
   updateLinksOnRename: boolean
+  convertPastedHtml: boolean
   reviewAuthorName: string
   /** Vault path of a `.crv` file copied into each new note; empty for an empty note. */
   templatePath: string
@@ -37,14 +38,14 @@ export interface CarveSettings {
   extensions: ExtensionSettings
 }
 
-export const DEFAULT_SETTINGS: CarveSettings = { defaultMode: 'source', updateLinksOnRename: true, reviewAuthorName: '', templatePath: '', newNoteFolder: '', includes: { enabled: true }, extensions: DEFAULT_EXTENSIONS }
+export const DEFAULT_SETTINGS: CarveSettings = { defaultMode: 'source', updateLinksOnRename: true, convertPastedHtml: true, reviewAuthorName: '', templatePath: '', newNoteFolder: '', includes: { enabled: true }, extensions: DEFAULT_EXTENSIONS }
 
 
 export default class CarvePlugin extends Plugin {
   // Renames are handled one at a time: a scan sees the links the previous one wrote.
   private renameQueue: Promise<void> = Promise.resolve()
   index = new CarveIndex(this.app)
-  settings: CarveSettings = { defaultMode: DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: DEFAULT_SETTINGS.updateLinksOnRename, reviewAuthorName: '', templatePath: '', newNoteFolder: '', includes: { ...DEFAULT_SETTINGS.includes }, extensions: { ...DEFAULT_EXTENSIONS } }
+  settings: CarveSettings = { defaultMode: DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: DEFAULT_SETTINGS.updateLinksOnRename, convertPastedHtml: true, reviewAuthorName: '', templatePath: '', newNoteFolder: '', includes: { ...DEFAULT_SETTINGS.includes }, extensions: { ...DEFAULT_EXTENSIONS } }
   includeCache = new IncludeCache()
   private prismLoad: Promise<Prism | null> | null = null
   private statusItem: HTMLElement | null = null
@@ -149,7 +150,7 @@ export default class CarvePlugin extends Plugin {
 
   async loadSettings(): Promise<void> {
     const stored = (await this.loadData()) as Partial<CarveSettings> | null
-    this.settings = { defaultMode: isViewMode(stored?.defaultMode) ? stored.defaultMode : DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: stored?.updateLinksOnRename ?? DEFAULT_SETTINGS.updateLinksOnRename, reviewAuthorName: stored?.reviewAuthorName ?? '', templatePath: stored?.templatePath ?? '', newNoteFolder: stored?.newNoteFolder ?? '', includes: { ...DEFAULT_SETTINGS.includes, ...(stored?.includes ?? {}) }, extensions: { ...DEFAULT_EXTENSIONS, ...(stored?.extensions ?? {}) } }
+    this.settings = { defaultMode: isViewMode(stored?.defaultMode) ? stored.defaultMode : DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: stored?.updateLinksOnRename ?? DEFAULT_SETTINGS.updateLinksOnRename, convertPastedHtml: stored?.convertPastedHtml ?? true, reviewAuthorName: stored?.reviewAuthorName ?? '', templatePath: stored?.templatePath ?? '', newNoteFolder: stored?.newNoteFolder ?? '', includes: { ...DEFAULT_SETTINGS.includes, ...(stored?.includes ?? {}) }, extensions: { ...DEFAULT_EXTENSIONS, ...(stored?.extensions ?? {}) } }
   }
 
   private reviewTimer: number | null = null

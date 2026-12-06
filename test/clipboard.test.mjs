@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Window } from 'happy-dom'
-import { CARVE_CLIPBOARD_TYPE, carveClipboardPaste, carveClipboardPayload, pickPasteText, rebaseDirectives, writeCarveClipboard } from '../dist-test/clipboard.js'
+import { CARVE_CLIPBOARD_TYPE, carveClipboardPaste, carveClipboardPayload, decidePasteText, pickPasteText, rebaseDirectives, writeCarveClipboard } from '../dist-test/clipboard.js'
+import { pasteHtmlSource } from '../dist-test/html-import.js'
 import { flattenDocument } from '../dist-test/flatten.js'
 import { expandForPreview } from '../dist-test/includes.js'
 
@@ -150,10 +151,10 @@ test('Windows line breaks on the plain half still match', async () => {
   assert.equal(await pickPasteText([item], 'a\nb'), 'carve')
 })
 
-async function editorPaste(clipboard, plain) {
+async function editorPaste(clipboard, plain, html) {
   const window = new Window()
   const saved = {}
-  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement']) {
+  for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement', 'DOMParser']) {
     saved[name] = Object.getOwnPropertyDescriptor(globalThis, name)
     Object.defineProperty(globalThis, name, { value: name === 'window' ? window : window[name], configurable: true, writable: true })
   }
@@ -164,7 +165,8 @@ async function editorPaste(clipboard, plain) {
     window.document.body.appendChild(parent)
     const view = new EditorView({ parent, state: EditorState.create({ doc: '', extensions: [carveClipboardPaste(() => clipboard)] }) })
     const data = new window.DataTransfer()
-    data.setData('text/plain', plain)
+    if (plain !== null) data.setData('text/plain', plain)
+    if (html) data.setData('text/html', html)
     view.contentDOM.dispatchEvent(new window.ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
     for (let i = 0; i < 20 && view.state.doc.length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 5))
     const doc = view.state.doc.toString()
@@ -195,4 +197,74 @@ test('an empty flattened document still pastes its Carve flavor', async () => {
   const clipboard = chromiumClipboard()
   await writeCarveClipboard(clipboard, { plain: '', carve: '{{ /empty.crv }}\n' }, { rich: true, ClipboardItem: FakeItem })
   assert.equal(await editorPaste(clipboard, ''), '{{ /empty.crv }}\n')
+})
+
+test('rich HTML imports common Carve structures', () => {
+  const saved = globalThis.DOMParser
+  globalThis.DOMParser = new Window().DOMParser
+  try {
+    assert.match(pasteHtmlSource('<p><a href="https://example.com">link</a></p>', 'link'), /https:\/\/example.com/)
+    assert.match(pasteHtmlSource('<ul><li>one</li><li>two</li></ul>', 'one\ntwo'), /[-*] one/)
+    assert.match(pasteHtmlSource('<p><em>word</em></p>', 'word'), /\/word\//)
+    assert.match(pasteHtmlSource('<h2>Title</h2>', 'Title'), /== Title/)
+    assert.match(pasteHtmlSource('<table><tr><th>A</th></tr><tr><td>B</td></tr></table>', 'A\nB'), /\|.*A.*\|/)
+    assert.equal(pasteHtmlSource('<pre><code>let x = 1</code></pre>', 'let x = 1'), 'let x = 1')
+    assert.equal(pasteHtmlSource('<span>let x = 1</span>', 'let x = 1'), '[let x = 1]{}\n')
+    assert.equal(pasteHtmlSource('', 'plain'), 'plain')
+    globalThis.DOMParser = class { parseFromString() { throw new Error('invalid') } }
+    assert.equal(pasteHtmlSource('<p>broken</p>', 'plain'), 'plain')
+  } finally { globalThis.DOMParser = saved }
+})
+
+test('HTML formatting is retained when its text matches the plain clipboard flavor', () => {
+  const saved = globalThis.DOMParser
+  globalThis.DOMParser = new Window().DOMParser
+  try {
+    assert.equal(pasteHtmlSource('<sup>2</sup>', '2'), '{^2^}\n')
+    assert.equal(pasteHtmlSource('<sub>2</sub>', '2'), '{,2,}\n')
+    assert.equal(pasteHtmlSource('<mark>x</mark>', 'x'), '{=x=}\n')
+    assert.equal(pasteHtmlSource('<hr>', ''), '***\n')
+    assert.equal(pasteHtmlSource('<abbr title="Hypertext">HTML</abbr>', 'HTML'), '[HTML]{abbr=Hypertext}\n')
+    assert.equal(pasteHtmlSource('<q>x</q>', 'x'), '[x]{}\n')
+    assert.equal(pasteHtmlSource('<dl><dt>A</dt><dd>B</dd></dl>', 'A B'), ':: A\n: B\n')
+  } finally { globalThis.DOMParser = saved }
+})
+
+test('wrapped code-only HTML pastes as plain text', () => {
+  const saved = globalThis.DOMParser
+  globalThis.DOMParser = new Window().DOMParser
+  try {
+    assert.equal(pasteHtmlSource('<div><pre><code>let x = 1</code></pre></div>', 'let x = 1'), 'let x = 1')
+    assert.equal(pasteHtmlSource('<div style="font-family: Consolas, monospace"><div><span>let x = 1</span></div></div>', 'let x = 1'), 'let x = 1')
+    assert.equal(pasteHtmlSource('<div><pre><code>{{ page.crv }}</code></pre></div>', '{{ page.crv }}'), '{{ page.crv }}')
+  } finally { globalThis.DOMParser = saved }
+})
+
+test('neutral HTML escapes Carve syntax and imports styled spans', () => {
+  const saved = globalThis.DOMParser
+  globalThis.DOMParser = new Window().DOMParser
+  try {
+    assert.equal(pasteHtmlSource('<p>{{ page.crv }}</p>', '{{ page.crv }}'), '\\{{ page.crv }}\n')
+    assert.equal(pasteHtmlSource('<p><span style="font-weight:700">bold</span> <span style="font-style:italic">italic</span> <span style="text-decoration:line-through">gone</span></p>', 'bold italic gone'), '*bold* /italic/ {-gone-}\n')
+  } finally { globalThis.DOMParser = saved }
+})
+
+test('inline code in paragraphs and headings uses the HTML importer', () => {
+  const saved = globalThis.DOMParser
+  globalThis.DOMParser = new Window().DOMParser
+  try {
+    assert.equal(pasteHtmlSource('<p><code>x</code></p>', 'x'), '`x`\n')
+    assert.equal(pasteHtmlSource('<h2><code>API</code></h2>', 'API'), '== `API`\n')
+  } finally { globalThis.DOMParser = saved }
+})
+
+test('paste decision keeps Carve priority and honors setting and plain paste', () => {
+  assert.equal(decidePasteText('plain', '<h1>Rich</h1>', 'carve', true, false), 'carve')
+  assert.equal(decidePasteText('plain', '<h1>Rich</h1>', 'plain', true, false), 'plain')
+  assert.equal(decidePasteText('plain', '<h1>Rich</h1>', null, false, false), 'plain')
+  assert.equal(decidePasteText('plain', '<h1>Rich</h1>', 'carve', true, true), 'plain')
+})
+
+test('an HTML-only clipboard pastes converted Carve', async () => {
+  assert.equal((await editorPaste(undefined, null, '<p><strong>Bold</strong> text</p>')).trim(), '*Bold* text')
 })

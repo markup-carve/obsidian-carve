@@ -10,6 +10,7 @@ import { EditorView } from '@codemirror/view'
 import type { Extension } from '@codemirror/state'
 import { directiveSites } from './include-navigation.js'
 import { resolveVaultPath } from './includes.js'
+import { pasteHtmlSource } from './html-import.js'
 
 /** Chromium only carries a custom type as a web custom format, prefix included. */
 export const CARVE_CLIPBOARD_TYPE = 'web text/x-carve'
@@ -105,13 +106,23 @@ const normalizeBreaks = (text: string): string => text.replace(/\r\n?/g, '\n')
  * replacing what the user actually copied.
  */
 export async function pickPasteText(items: ClipboardItems, plain: string): Promise<string> {
+  return (await pickCarveText(items, plain)) ?? plain
+}
+
+async function pickCarveText(items: ClipboardItems, plain: string): Promise<string | null> {
   for (const item of items) {
     if (!item.types.includes(CARVE_CLIPBOARD_TYPE) || !item.types.includes('text/plain')) continue
     const itemPlain = await (await item.getType('text/plain')).text()
     if (normalizeBreaks(itemPlain) !== normalizeBreaks(plain)) continue
     return (await item.getType(CARVE_CLIPBOARD_TYPE)).text()
   }
-  return plain
+  return null
+}
+
+export function decidePasteText(plain: string, html: string, carve: string | null, enabled: boolean, plainOnly: boolean): string {
+  if (plainOnly) return plain
+  if (carve !== null) return carve
+  return enabled ? pasteHtmlSource(html, plain) : plain
 }
 
 /**
@@ -122,19 +133,33 @@ export async function pickPasteText(items: ClipboardItems, plain: string): Promi
  * plain paste. That second event goes through CodeMirror's own handler, so
  * linewise and per-cursor pasting behave as they do for any other text.
  */
-export function carveClipboardPaste(clipboard: () => ClipboardLike | undefined): Extension {
+export function carveClipboardPaste(clipboard: () => ClipboardLike | undefined, convertHtml: () => boolean = () => true): Extension {
   const redispatched = new WeakSet<Event>()
+  let plainPasteUntil = 0
   return EditorView.domEventHandlers({
+    keydown(event) {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'v') plainPasteUntil = Date.now() + 1000
+      return false
+    },
     paste(event, view) {
       if (redispatched.has(event)) return false
       const board = clipboard()
       const data = event.clipboardData
-      // An empty flattened document is still a Carve copy, so presence counts, not length.
-      if (!board?.read || !data || ![...data.types].includes('text/plain')) return false
-      const plain = data.getData('text/plain')
+      const types = data ? [...data.types] : []
+      if (!data || (!types.includes('text/plain') && !types.includes('text/html'))) return false
+      const html = data.getData('text/html')
+      // An HTML-only clipboard still has text to paste when conversion is off or skipped.
+      const plain = types.includes('text/plain') ? data.getData('text/plain') : new DOMParser().parseFromString(html, 'text/html').body.textContent ?? ''
+      const plainOnly = Date.now() < plainPasteUntil
+      plainPasteUntil = 0
+      if (!board?.read && (!html || !convertHtml() || plainOnly)) return false
       event.preventDefault()
       const win = view.contentDOM.ownerDocument.defaultView ?? window
-      void board.read().then((items: ClipboardItems) => pickPasteText(items, plain)).catch(() => plain).then((text: string) => {
+      const chosenText = !plainOnly && board?.read
+        ? board.read().then((items: ClipboardItems) => pickCarveText(items, plain)).catch(() => null)
+        : Promise.resolve(null)
+      void chosenText.then((carve: string | null) => {
+        const text = decidePasteText(plain, html, carve, convertHtml(), plainOnly)
         const chosen = new win.DataTransfer()
         chosen.setData('text/plain', text)
         const replay = new win.ClipboardEvent('paste', { clipboardData: chosen, bubbles: true, cancelable: true })

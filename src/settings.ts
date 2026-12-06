@@ -23,6 +23,7 @@ export class CarveSettingTab extends PluginSettingTab {
     return [
       { name: 'Default view', desc: 'The view a Carve note opens in. A tab that was open before keeps its own view.', control: { type: 'dropdown', key: 'defaultMode', options: VIEW_MODE_LABELS } },
       { name: 'Update Carve links when a file is renamed', control: { type: 'toggle', key: 'updateLinksOnRename' } },
+      { name: 'Convert pasted HTML', desc: 'Paste rich text from web pages and documents as Carve. Off pastes plain text.', control: { type: 'toggle', key: 'convertPastedHtml' } },
       { name: 'Expand includes in the reading view', desc: 'Replace {{ path }} directives with the file they name, resolved inside this vault. Turn it off to show the directive as written.', control: { type: 'toggle', key: 'includes.enabled' } },
       ...EXTENSION_GROUPS.map(({ key, name, desc }) => ({ name, desc, control: { type: 'toggle' as const, key: `extensions.${key}` } })),
       { name: 'Quote locale', desc: 'Glyphs used for smart quotation marks.', control: { type: 'dropdown', key: 'extensions.quoteLocale', options: Object.fromEntries(smartQuoteLocales().map((locale) => [locale, locale])) } },
@@ -31,6 +32,7 @@ export class CarveSettingTab extends PluginSettingTab {
   getControlValue(key: string): unknown {
     if (key === 'defaultMode') return this.plugin.settings.defaultMode
     if (key === 'updateLinksOnRename') return this.plugin.settings.updateLinksOnRename
+    if (key === 'convertPastedHtml') return this.plugin.settings.convertPastedHtml
     if (key === 'includes.enabled') return this.plugin.settings.includes.enabled
     if (key === 'extensions.quoteLocale') return this.plugin.settings.extensions.quoteLocale
     const group = EXTENSION_GROUPS.find((entry) => `extensions.${entry.key}` === key)
@@ -42,6 +44,7 @@ export class CarveSettingTab extends PluginSettingTab {
     if (key === 'extensions.quoteLocale') { if (typeof value === 'string' && smartQuoteLocales().includes(value)) { this.plugin.settings.extensions.quoteLocale = value; await this.plugin.saveSettings() } return }
     if (typeof value !== 'boolean') return
     if (key === 'updateLinksOnRename') this.plugin.settings.updateLinksOnRename = value
+    else if (key === 'convertPastedHtml') this.plugin.settings.convertPastedHtml = value
     else if (key === 'includes.enabled') this.plugin.settings.includes.enabled = value
     else {
       const group = EXTENSION_GROUPS.find((entry) => `extensions.${entry.key}` === key)
@@ -64,6 +67,13 @@ export class CarveSettingTab extends PluginSettingTab {
       .setName('Update Carve links when a file is renamed')
       .addToggle((toggle) => toggle.setValue(this.plugin.settings.updateLinksOnRename).onChange(async (value) => {
         this.plugin.settings.updateLinksOnRename = value
+        await this.plugin.saveSettings()
+      }))
+    new Setting(this.containerEl)
+      .setName('Convert pasted HTML')
+      .setDesc('Paste rich text from web pages and documents as Carve. Off pastes plain text.')
+      .addToggle((toggle) => toggle.setValue(this.plugin.settings.convertPastedHtml).onChange(async (value) => {
+        this.plugin.settings.convertPastedHtml = value
         await this.plugin.saveSettings()
       }))
     new Setting(this.containerEl)

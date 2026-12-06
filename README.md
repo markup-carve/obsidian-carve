@@ -61,8 +61,10 @@ The plugin registers `.crv` as its own view and provides four modes: A note open
 - **Visual (experimental)** edits rendered prose and imports each change
   through Carve's safe HTML importer.
 
-Visual mode directly edits prose, headings, emphasis, links, lists, quotes,
-tables, and code blocks. It inserts math, diagrams, callouts, and footnotes,
+Source and Live split convert pasted rich HTML to Carve by default. The
+**Convert pasted HTML** setting turns this off, and Ctrl/Cmd+Shift+V pastes
+plain text. Visual mode directly edits prose, headings, emphasis, links,
+lists, quotes, tables, and code blocks. It inserts math, diagrams, callouts, and footnotes,
 then edits them through protected nodes that retain their source bytes.
 
 Carve tabs reopen in their last view mode. In Source mode, Enter continues ordered
