@@ -12,6 +12,7 @@ export interface WikiConversion {
   includes: number
   inlineEmbeds: number
   unresolvedEmbeds: number
+  unresolvedSectionEmbeds: number
   labeledEmbeds: number
 }
 
@@ -42,13 +43,14 @@ function includeForTarget(target: string, fragment: string, resolveHeadingId?: H
 }
 
 export function convertLegacyWiki(source: string, resolveHeadingId?: HeadingIdResolver, resolveIncludePath?: IncludePathResolver): WikiConversion {
-  if (!source.includes('[[')) return { text: source, edits: [], simple: 0, labeled: 0, includes: 0, inlineEmbeds: 0, unresolvedEmbeds: 0, labeledEmbeds: 0 }
+  if (!source.includes('[[')) return { text: source, edits: [], simple: 0, labeled: 0, includes: 0, inlineEmbeds: 0, unresolvedEmbeds: 0, unresolvedSectionEmbeds: 0, labeledEmbeds: 0 }
   const edits: LinkEdit[] = []
   let simple = 0
   let labeled = 0
   let includes = 0
   let inlineEmbeds = 0
   let unresolvedEmbeds = 0
+  let unresolvedSectionEmbeds = 0
   let labeledEmbeds = 0
   for (const match of wikilinkMatches(source)) {
     if (!match.legacy) continue
@@ -63,13 +65,13 @@ export function convertLegacyWiki(source: string, resolveHeadingId?: HeadingIdRe
       else if (match.alias) labeledEmbeds++
       else {
         const include = includeForTarget(match.target, match.fragment, resolveHeadingId, resolveIncludePath)
-        if (include === null) unresolvedEmbeds++
+        if (include === null) { unresolvedEmbeds++; if (match.fragment) unresolvedSectionEmbeds++ }
         else { insert = include; includes++ }
       }
     }
     edits.push({ from: match.start, to: match.end, insert })
   }
-  return { text: applyLinkEdits(source, edits), edits, simple, labeled, includes, inlineEmbeds, unresolvedEmbeds, labeledEmbeds }
+  return { text: applyLinkEdits(source, edits), edits, simple, labeled, includes, inlineEmbeds, unresolvedEmbeds, unresolvedSectionEmbeds, labeledEmbeds }
 }
 
 export function convertLegacyWikiEdits(source: string, resolveHeadingId?: HeadingIdResolver, resolveIncludePath?: IncludePathResolver): LinkEdit[] { return convertLegacyWiki(source, resolveHeadingId, resolveIncludePath).edits }

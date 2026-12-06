@@ -1,6 +1,7 @@
 import { parseWithDiagnostics, type Diagnostic } from '@markup-carve/carve'
-import { Modal, Notice, Platform, Plugin, TAbstractFile, TFile, TFolder, TextFileView, ItemView, WorkspaceLeaf, loadPrism, moment, normalizePath, type App } from 'obsidian'
+import { Modal, Notice, Platform, Plugin, TAbstractFile, TFile, TFolder, TextFileView, ItemView, WorkspaceLeaf, MarkdownView, loadPrism, moment, normalizePath, type App } from 'obsidian'
 import { applyTemplate } from './templates'
+import { availableNotePath, currentConversionSource, folderLossLines, markdownToCarve, readFolderConversionSources, replaceConvertedNote, type Conversion } from './markdown-convert'
 import { CarveIndex } from './indexer'
 import { headingIdFromSource, withCrvExtension } from './metadata'
 import { safeDecodeURIComponent } from './render'
@@ -103,9 +104,11 @@ export default class CarvePlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => this.registerEvent(this.app.vault.on('create', (file: TAbstractFile) => { if (file instanceof TFile && /\.crv\.md$/i.test(file.path) && file.stat.size === 0) void this.claimCrvMd(file) })))
     this.registerEvent(this.app.vault.on('delete', (file: TAbstractFile) => { this.invalidate(file.path); this.refreshLinks() }))
     this.registerEvent(this.app.vault.on('rename', (file: TAbstractFile, oldPath: string) => { this.invalidate(oldPath); this.invalidate(file.path); this.refreshLinks(); if (file instanceof TFile && this.settings.updateLinksOnRename) { const newPath = file.path; this.renameQueue = this.renameQueue.then(() => this.updateRenamedLinks(oldPath, newPath)).catch((error: unknown) => console.error('Carve: updating links after a rename failed', error)) } }))
-    this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => { if (file instanceof TFolder) menu.addItem((item) => item.setTitle('New Carve note').setIcon('file-plus').onClick(() => void this.createCarveNote(file))) }))
+    this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => { if (file instanceof TFolder) { menu.addItem((item) => item.setTitle('New Carve note').setIcon('file-plus').onClick(() => void this.createCarveNote(file))); menu.addItem((item) => item.setTitle('Convert Markdown notes to Carve').setIcon('file-symlink').onClick(() => void this.convertMarkdownFolder(file))) } }))
     this.registerReviewCommands()
     this.addCommand({ id: 'new-note', name: 'Create new note', callback: () => void this.createCarveNote(this.newNoteParent()) })
+    this.addCommand({ id: 'convert-markdown-note', name: 'Convert Markdown note to Carve', checkCallback: (checking) => { const file = this.app.workspace.getActiveFile(); if (file?.extension !== 'md') return false; if (!checking) void this.convertMarkdownNote(file, false); return true } })
+    this.addCommand({ id: 'replace-markdown-note', name: 'Replace Markdown note with Carve', checkCallback: (checking) => { const file = this.app.workspace.getActiveFile(); if (file?.extension !== 'md') return false; if (!checking) new ReviewConfirmModal(this.app, `Replace ${file.path} with a Carve note?`, () => void this.convertMarkdownNote(file, true)).open(); return true } })
     for (const [id, name, mode] of [['reading-view', 'Open reading view', 'preview'], ['source-view', 'Open source view', 'source'], ['split-view', 'Open live split view', 'split'], ['visual-view', 'Open experimental visual editor', 'visual']] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view) return false; if (!checking) view.setMode(mode); return true } })
     this.addCommand({ id: 'show-parse-issues', name: 'Show parse issues', checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view || (view.getMode() !== 'source' && view.getMode() !== 'split')) return false; return checking || view.showParseIssues() } })
     this.addCommand({ id: 'format-document', name: 'Format document', checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view?.file || (view.getMode() !== 'source' && view.getMode() !== 'split')) return false; if (!checking) view.formatDocument(); return true } })
@@ -269,6 +272,82 @@ export default class CarvePlugin extends Plugin {
     if (file instanceof TFile) return this.app.vault.cachedRead(file)
     new Notice(`Carve: template ${path} not found, creating an empty note.`)
     return null
+  }
+
+  private conversionNotice(result: Conversion, path: string): void {
+    const count = result.losses.length
+    new Notice(count ? `Converted ${path} with ${count} losses: ${result.losses.slice(0, 3).join('; ')}` : `Converted ${path}.`)
+  }
+  private async convertMarkdownNote(file: TFile, replace: boolean): Promise<void> {
+    try {
+      const active = this.app.workspace.getActiveViewOfType(MarkdownView)
+      const source = await currentConversionSource(file.path, active?.file?.path, active ? () => active.editor.getValue() : undefined, () => this.app.vault.read(file))
+      const target = normalizePath(file.path.replace(/\.md$/i, '.crv'))
+      if (replace && this.exists(target)) { new Notice(`Carve: ${target} already exists.`); return }
+      const path = replace ? target : availableNotePath(target, (candidate) => this.exists(candidate))
+      const result = markdownToCarve(source, { sourcePath: file.path, targetPath: path, resolvePath: (target) => this.app.metadataCache.getFirstLinkpathDest(target, file.path)?.path ?? null, resolve: (target) => {
+        const found = this.app.metadataCache.getFirstLinkpathDest(target, file.path)
+        if (!found) return null
+        return found?.extension === 'md' && (!replace || found.path !== file.path) ? 'markdown' : 'carve'
+      } })
+      if (replace) {
+        if (active?.file?.path === file.path) await active.save()
+        await replaceConvertedNote(file, target, result.source, (note, path) => this.app.fileManager.renameFile(note, path), (note, content) => this.app.vault.modify(note, content))
+        await this.app.workspace.getLeaf(false).openFile(file)
+        this.conversionNotice(result, file.path)
+      } else {
+        const created = await this.app.vault.create(path, result.source)
+        await this.app.workspace.getLeaf(false).openFile(created)
+        this.conversionNotice(result, path)
+      }
+    } catch (error) { console.error('Carve: Markdown conversion', error); new Notice(`Carve: conversion failed: ${String(error)}`) }
+  }
+  /** Creates every converted note or none: the notes link to each other as if all of them exist. */
+  private async createConvertedNotes(ready: { path: string; result: Conversion }[], skipped: number): Promise<void> {
+    const taken = ready.filter((item) => this.exists(item.path))
+    if (taken.length) { new Notice(`Carve: nothing converted, ${taken.map((item) => item.path).join(', ')} now exists.`); return }
+    const created: TFile[] = []
+    for (const item of ready) {
+      try { created.push(await this.app.vault.create(item.path, item.result.source)) }
+      catch (error) {
+        console.error(`Carve: could not create ${item.path}`, error)
+        for (const file of created) await this.app.vault.trash(file, true)
+        new Notice(`Carve: could not create ${item.path}; the ${created.length} notes created before it were moved to the trash.`)
+        return
+      }
+    }
+    new Notice(`Converted ${created.length} notes; skipped ${skipped}.`)
+  }
+  private async convertMarkdownFolder(folder: TFolder): Promise<void> {
+    const files = folder.children.filter((entry): entry is TFile => entry instanceof TFile && entry.extension === 'md')
+    const buffers = new Map<string, Array<() => string>>()
+    for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
+      const view = leaf.view
+      if (view instanceof MarkdownView && view.file) buffers.set(view.file.path, [...(buffers.get(view.file.path) ?? []), () => view.editor.getValue()])
+    }
+    const eligible = files.filter((file) => !this.exists(normalizePath(file.path.replace(/\.md$/i, '.crv'))))
+    const { sources, failed } = await readFolderConversionSources(eligible, buffers, (file) => this.app.vault.read(file))
+    for (const file of failed) console.error(`Carve: could not read ${file.path}`)
+    let skipped = files.length - sources.length
+    const ready: { file: TFile; result: Conversion; path: string }[] = []
+    const converting = new Set(sources.map(({ file }) => file.path))
+    for (const { file, source } of sources) {
+      const path = normalizePath(file.path.replace(/\.md$/i, '.crv'))
+      const result = markdownToCarve(source, { sourcePath: file.path, resolvePath: (target) => this.app.metadataCache.getFirstLinkpathDest(target, file.path)?.path ?? null, resolve: (target) => {
+        const found = this.app.metadataCache.getFirstLinkpathDest(target, file.path)
+        if (!found) return null
+        return found?.extension === 'md' && (!converting.has(found.path) || this.exists(normalizePath(found.path.replace(/\.md$/i, '.crv')))) ? 'markdown' : 'carve'
+      } })
+      ready.push({ file, result, path })
+    }
+    const report = [`${ready.length} notes to convert; ${skipped} skipped because a target exists or a file could not be read.`, `${ready.filter((item) => item.result.losses.length).length} notes report losses.`, ...folderLossLines(ready.map((item) => ({ path: item.file.path, losses: item.result.losses })))]
+    const modal = new Modal(this.app)
+    modal.titleEl.setText('Convert Markdown notes to Carve')
+    modal.contentEl.createEl('pre', { cls: 'carve-wiki-report', text: report.join('\n') })
+    const actions = modal.contentEl.createDiv({ cls: 'carve-construct-actions' })
+    actions.createEl('button', { text: 'Cancel' }).addEventListener('click', () => modal.close())
+    actions.createEl('button', { text: 'Convert', cls: 'mod-cta' }).addEventListener('click', () => { modal.close(); void this.createConvertedNotes(ready, skipped) })
+    modal.open()
   }
 
   private async convertWikiLinks(scope: 'note' | 'vault'): Promise<void> {

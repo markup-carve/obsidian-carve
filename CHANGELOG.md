@@ -9,6 +9,7 @@
 - Paste or drop images into Source and Live split as Obsidian attachments with Carve image links. (#134)
 - Fold heading sections, code blocks, containers, and nested lists in Source and Live split. (#136)
 - The Source toolbar adds superscript, subscript, comments, footnotes, image and note pickers, and includes, with matching commands. Source highlighting colors marks and auto-numbered list markers. (#204)
+- Convert Markdown notes to Carve one at a time or by folder, with a preview of what the conversion cannot keep. (#149, #205)
 
 ### Fixes
 

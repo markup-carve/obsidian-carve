@@ -89,6 +89,8 @@ toolbar, keyboard, table, paste, undo, and protected-node behavior.
 
 ## Vault integration
 
+Use the command palette to convert an open Markdown note to a Carve copy or replace it after confirmation. A folder menu can convert its Markdown notes in one batch; see [the reference](docs/reference.md#features).
+
 Run **Carve: Create new note** to create a `.crv` note in Obsidian's new-note folder, or in the folder the **Folder for new notes** setting names. A folder's context menu also has **New Carve note**. Set **Template for new notes** to a Carve file to start each note from it, with `:tpl[title]`, `:tpl[date]` and `:tpl[cursor]` filled in; see [Vault features](docs/reference.md#vault-features).
 
 - `:wiki[Note]` and `:wiki[Note|label]` navigate between vault notes. An embed
