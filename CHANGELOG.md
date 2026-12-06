@@ -16,6 +16,8 @@
 - In a narrow pane, such as beside an open sidebar or in a split, the inspector moves below the note instead of overlapping it. The layout switched only by window width.
 - The Source toolbar writes Carve 0.2 syntax: `= Heading`, `{~strike~}`, `{=highlight=}`, `. ` numbered items and a `|=` header row in new tables. It wrote Markdown's `#`, `~`, `=`, `1. ` and a `|---|` row, which Carve renders as text or as a row of dashes. The heading, list and quote buttons keep the caret where it was, the list and quote buttons toggle every line of a selection, and the horizontal rule goes below the current line instead of replacing it. Visual mode also turns a typed `= ` into a heading and `*** ` into a rule. (#203)
 - A table of contents appears only where a note has a `::: toc` block. Since 0.2.1 every rendered note got one at the top, repeating the outline beside it. (#202)
+- Visual mode keeps a `::: toc` block as a protected island. With lossy editing enabled, the first edit dropped it from the note. (#206)
+- Notices and the Visual mode status line say "document" again. Since 0.2.2 they read "activeDocument", as in "Copied as a single activeDocument". (#206)
 
 ## 0.2.2 (2026-12-06)
 

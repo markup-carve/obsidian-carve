@@ -525,7 +525,7 @@ class VisualEditorSession {
   private setInitialStatus(): void {
     if (this.visual.semanticLoss) {
       this.status.addClass('is-warning')
-      this.status.setText('Protected: rendered HTML cannot preserve every construct in this activeDocument. Visual editing is locked until explicitly enabled; Source and Live split are lossless.')
+      this.status.setText('Protected: rendered HTML cannot preserve every construct in this document. Visual editing is locked until explicitly enabled; Source and Live split are lossless.')
     } else if (this.visual.canonicalizes || this.visual.diagnostics.length) {
       this.status.addClass('is-warning')
       this.status.setText(`Experimental: editing will canonicalize this document${this.visual.diagnostics.length ? ` and reported ${this.visual.diagnostics.length} import warning(s)` : ''}. Frontmatter is preserved verbatim; use Source for unsupported constructs.`)

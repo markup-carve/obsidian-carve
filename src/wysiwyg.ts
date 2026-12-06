@@ -21,8 +21,9 @@ export interface VisualDocument {
 
 export interface OpaqueConstruct { token: string; source: string; label: string; kind: string; standalone?: boolean }
 
-const OPAQUE_TYPES = new Set(['admonition', 'div', 'line_block', 'footnote', 'footnote_ref', 'inline_footnote', 'abbreviation_def', 'abbreviation', 'comment', 'insert', 'delete', 'critic_comment', 'raw_inline', 'tag', 'mention', 'math'])
-const OPAQUE_BLOCKS = new Set(['admonition', 'div', 'line_block', 'footnote', 'abbreviation_def'])
+const OPAQUE_TYPES = new Set(['admonition', 'div', 'directive', 'line_block', 'footnote', 'footnote_ref', 'inline_footnote', 'abbreviation_def', 'abbreviation', 'comment', 'insert', 'delete', 'critic_comment', 'raw_inline', 'tag', 'mention', 'math'])
+// A directive such as `::: toc` has no editable HTML form, so Visual keeps it as an island.
+const OPAQUE_BLOCKS = new Set(['admonition', 'div', 'directive', 'line_block', 'footnote', 'abbreviation_def'])
 export function opaqueBlock(item: Pick<OpaqueConstruct, 'kind' | 'source'>): boolean { return OPAQUE_BLOCKS.has(item.kind) || item.kind === 'mermaid' || (item.kind === 'math' && item.source.includes('\n')) }
 
 function escapeHtml(value: string): string { return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') }

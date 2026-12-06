@@ -514,3 +514,9 @@ test('lifting block islands out of paragraphs keeps the blank lines between bloc
     assert.equal(visualHtmlToSource(visual.html, visual.frontmatter, visual.opaque).source, source)
   }
 })
+
+test('a toc directive survives a Visual round trip', () => {
+  const source = '::: toc\n:::\n\n= Audit\n\nText.\n'
+  const visual = sourceToVisualDocument(source)
+  assert.equal(visualHtmlToSource(visual.html, visual.frontmatter ?? '', visual.opaque ?? []).source, source)
+})
