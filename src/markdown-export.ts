@@ -51,7 +51,7 @@ export function exportMarkdown(source: string, extensions: readonly ExtensionDef
       // A bare Carve target means `.crv`; Obsidian resolves a Markdown link to it only with the extension written.
       const hash = target.indexOf('#')
       const path = hash < 0 ? target : target.slice(0, hash)
-      const linked = `${/\.[a-z0-9]+$/i.test(path) ? path : `${path}.crv`}${hash < 0 ? '' : target.slice(hash)}`
+      const linked = `${!path || /\.[a-z0-9]+$/i.test(path) ? path : `${path}.crv`}${hash < 0 ? '' : target.slice(hash)}`
       return { type: 'text', value: marker(`${embed ? '!' : ''}[[${linked}${label ? `|${label}` : ''}]]`), pos: node.pos }
     }
     if (node.type === 'inline_extension' || node.type === 'block_extension' || node.type === 'leaf_extension') losses.push(`${nodeLabel(node)}: extension semantics are not represented in Markdown`)
@@ -61,6 +61,8 @@ export function exportMarkdown(source: string, extensions: readonly ExtensionDef
       try {
         const parsed: unknown = node.format === 'toml' ? parseToml(String(node.value)) : node.format === 'json' ? JSON.parse(String(node.value)) : null
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Expected a metadata object')
+        // The YAML writer keeps values only, so a TOML comment would vanish without a word.
+        if (node.format === 'toml' && /^\s*#/m.test(String(node.value))) losses.push(`${nodeLabel(node)}: TOML comments are not kept in YAML frontmatter`)
         return { ...node, format: 'yaml', value: stringifyYaml(parsed).trimEnd() + '\n' }
       } catch { losses.push(`${nodeLabel(node)}: ${String(node.format)} frontmatter could not be converted to YAML`); return node }
     }

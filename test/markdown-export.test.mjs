@@ -110,3 +110,10 @@ test('all supported constructs together report zero losses', async () => {
   assert.match(result.markdown, /%%\nhidden block\n%%/)
   assert.deepEqual(result.losses, [])
 })
+
+test('a heading link within the note stays fragment-only and TOML comments are reported', () => {
+  assert.equal(exportMarkdown('See :wiki[#Intro].\n', extensions).markdown, 'See [[#Intro]].\n')
+  const toml = exportMarkdown('---toml\n# Keep this note\ntitle = "T"\n---\nBody\n', extensions)
+  assert.ok(toml.losses.some((loss) => loss.includes('TOML comments')), JSON.stringify(toml.losses))
+  assert.match(toml.markdown, /^---\ntitle: T\n---/)
+})
