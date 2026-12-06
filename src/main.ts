@@ -302,6 +302,22 @@ export default class CarvePlugin extends Plugin {
       }
     } catch (error) { console.error('Carve: Markdown conversion', error); new Notice(`Carve: conversion failed: ${String(error)}`) }
   }
+  /** Creates every converted note or none: the notes link to each other as if all of them exist. */
+  private async createConvertedNotes(ready: { path: string; result: Conversion }[], skipped: number): Promise<void> {
+    const taken = ready.filter((item) => this.exists(item.path))
+    if (taken.length) { new Notice(`Carve: nothing converted, ${taken.map((item) => item.path).join(', ')} now exists.`); return }
+    const created: TFile[] = []
+    for (const item of ready) {
+      try { created.push(await this.app.vault.create(item.path, item.result.source)) }
+      catch (error) {
+        console.error(`Carve: could not create ${item.path}`, error)
+        for (const file of created) await this.app.vault.trash(file, true)
+        new Notice(`Carve: could not create ${item.path}; the ${created.length} notes created before it were moved to the trash.`)
+        return
+      }
+    }
+    new Notice(`Converted ${created.length} notes; skipped ${skipped}.`)
+  }
   private async convertMarkdownFolder(folder: TFolder): Promise<void> {
     const files = folder.children.filter((entry): entry is TFile => entry instanceof TFile && entry.extension === 'md')
     const buffers = new Map(this.app.workspace.getLeavesOfType('markdown').flatMap((leaf) => {
@@ -329,7 +345,7 @@ export default class CarvePlugin extends Plugin {
     modal.contentEl.createEl('pre', { cls: 'carve-wiki-report', text: report.join('\n') })
     const actions = modal.contentEl.createDiv({ cls: 'carve-construct-actions' })
     actions.createEl('button', { text: 'Cancel' }).addEventListener('click', () => modal.close())
-    actions.createEl('button', { text: 'Convert', cls: 'mod-cta' }).addEventListener('click', () => { modal.close(); void (async () => { let count = 0; for (const item of ready) { if (this.exists(item.path)) { skipped++; continue } try { await this.app.vault.create(item.path, item.result.source); count++ } catch { skipped++ } } new Notice(`Converted ${count} notes; skipped ${skipped}.`) })() })
+    actions.createEl('button', { text: 'Convert', cls: 'mod-cta' }).addEventListener('click', () => { modal.close(); void this.createConvertedNotes(ready, skipped) })
     modal.open()
   }
 

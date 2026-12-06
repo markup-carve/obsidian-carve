@@ -148,6 +148,11 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
         continue
       }
     }
+    // A reference definition must keep the destination of the links that use it.
+    if (node.type === 'link_reference_definition' && typeof node.href === 'string') {
+      output.push({ ...node, href: retargetHref(node.href, options) ?? node.href })
+      continue
+    }
     if (node.children && node.type !== 'code_block' && node.type !== 'raw_block' && node.type !== 'frontmatter') {
       if (node.type === 'paragraph' || node.type === 'heading') {
         const raw = node.children.map((part) => part.type === 'text' ? part.value ?? '' : part.type === 'soft_break' ? '\n' : '\u0000').join('')
@@ -202,25 +207,25 @@ function splitAtMarker(parts: TreeNode[], which: 'first' | 'last'): [TreeNode[],
   return [parts, []]
 }
 
+/** The destination of a Markdown link that points at the note being converted or at one converted with it. */
+function retargetHref(href: string, options: Options): string | null {
+  if (!options.sourcePath) return null
+  const hrefPath = href.split('#', 1)[0]
+  const path = safeDecode(hrefPath).replace(/^\.\//, '')
+  if (!/\.md$/i.test(path)) return null
+  if (options.resolvePath?.(path) === options.sourcePath) {
+    const name = options.targetPath?.split('/').at(-1) ?? options.sourcePath.split('/').at(-1)!.replace(/\.md$/i, '.crv')
+    return hrefPath.slice(0, hrefPath.lastIndexOf('/') + 1) + encodeURIComponent(name) + href.slice(hrefPath.length)
+  }
+  return options.resolve?.(path) === 'carve' ? hrefPath.replace(/\.md$/i, '.crv') + href.slice(hrefPath.length) : null
+}
+
 function transformInline(nodes: TreeNode[], options: Options, losses: string[]): TreeNode[] {
   const out: TreeNode[] = []
   for (const node of pairComments(nodes)) {
-    if (node.type === 'link' && options.sourcePath && typeof node.href === 'string') {
-      const href = node.href
-      const path = safeDecode(href.split('#')[0]).replace(/^\.\//, '')
-      if (/\.md$/i.test(path) && options.resolvePath?.(path) === options.sourcePath) {
-        const name = options.targetPath?.split('/').at(-1) ?? options.sourcePath.split('/').at(-1)!.replace(/\.md$/i, '.crv')
-        const hrefPath = href.split('#', 1)[0]
-        const prefix = hrefPath.slice(0, hrefPath.lastIndexOf('/') + 1)
-        out.push({ ...node, href: prefix + encodeURIComponent(name) + (href.includes('#') ? href.slice(href.indexOf('#')) : '') })
-        continue
-      }
-      // A Markdown note converted in the same batch is linked as its Carve copy.
-      if (/\.md$/i.test(path) && options.resolve?.(path) === 'carve') {
-        const hrefPath = href.split('#', 1)[0]
-        out.push({ ...node, href: hrefPath.replace(/\.md$/i, '.crv') + href.slice(hrefPath.length) })
-        continue
-      }
+    if (node.type === 'link' && typeof node.href === 'string') {
+      const href = retargetHref(node.href, options)
+      if (href !== null) { out.push({ ...node, href }); continue }
     }
     if (node.type !== 'text') {
       if (node.children && !['code_span', 'raw_inline', 'verbatim', 'math_inline', 'link', 'image', 'inline_extension'].includes(node.type)) out.push({ ...node, children: transformInline(node.children, options, losses) })

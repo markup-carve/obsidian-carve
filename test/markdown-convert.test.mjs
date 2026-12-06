@@ -491,3 +491,10 @@ test('escaped comment markers and bracketed embed labels stay visible', () => {
   assert.equal(image.type, 'image')
   assert.equal(image.alt, 'A[B')
 })
+
+test('a reference definition moves with the links that use it', () => {
+  const options = { sourcePath: 'A.md', resolve: (target) => target === 'B.md' ? 'carve' : 'markdown', resolvePath: (target) => target }
+  const source = markdownToCarve('[B][ref]\n\n[ref]: B.md\n', options).source
+  assert.match(source, /\[ref\]: B\.crv/)
+  assert.doesNotMatch(source, /B\.md/)
+})
