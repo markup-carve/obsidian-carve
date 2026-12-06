@@ -1,5 +1,9 @@
 # Carve for Obsidian
 
+[![CI](https://img.shields.io/github/actions/workflow/status/markup-carve/obsidian-carve/ci.yml?branch=main&label=CI)](https://github.com/markup-carve/obsidian-carve/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/github/v/release/markup-carve/obsidian-carve?label=version)](https://community.obsidian.md/plugins/carve)
+[![License](https://img.shields.io/github/license/markup-carve/obsidian-carve)](LICENSE)
+
 An Obsidian plugin for reading and editing `.crv` files with the
 [Carve](https://markup-carve.github.io/carve/) markup language.
 
