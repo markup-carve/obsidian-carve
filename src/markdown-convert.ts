@@ -124,7 +124,7 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
         if (tail) remaining[0] = textNode(tail)
         else remaining.shift()
         const breakAt = remaining.findIndex((part) => part.type === 'soft_break')
-        const title = [...(marker[3]?.trim() ? [textNode(marker[3].trim())] : []), ...remaining.slice(0, breakAt < 0 ? remaining.length : breakAt)]
+        const title = transformInline([...(marker[3]?.trim() ? [textNode(marker[3].trim())] : []), ...remaining.slice(0, breakAt < 0 ? remaining.length : breakAt)], options, losses)
         if (breakAt < 0) remaining.length = 0
         else remaining.splice(0, breakAt + 1)
         const body = remaining.length ? [{ type: 'paragraph', children: remaining }, ...node.children.slice(1)] : node.children.slice(1)
@@ -333,8 +333,16 @@ export function markdownToCarve(source: string, options: Options = {}): Conversi
   const protectedSource = escapes.reduce((text, [token, escaped]) => text.replaceAll(escaped, token), source)
   // Callouts are transformed in source order, so each takes the quote lines from its own marker on.
   const sourceLines = source.split('\n')
+  // A callout marker inside a fenced or indented code block is text, not a callout start.
+  let fence: string | null = null
+  const inCode = sourceLines.map((line) => {
+    const open = /^\s*(?:> ?)*(`{3,}|~{3,})/.exec(line)?.[1]
+    if (fence) { if (open && open[0] === fence[0] && open.length >= fence.length) fence = null; return true }
+    if (open) { fence = open; return true }
+    return /^(?: {4}|\t)/.test(line)
+  })
   const calloutRegions = sourceLines.flatMap((line, index) => {
-    if (!/^\s*(?:> ?)+\[![a-z]/i.test(line)) return []
+    if (inCode[index] || !/^\s*(?:> ?)+\[![a-z]/i.test(line)) return []
     let end = index + 1
     while (end < sourceLines.length && /^\s*>/.test(sourceLines[end])) end++
     return [sourceLines.slice(index, end)]

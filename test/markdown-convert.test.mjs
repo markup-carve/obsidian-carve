@@ -510,3 +510,18 @@ test('a nested quote line that repeats an outer line stays nested', () => {
 test('raw HTML is reported because the Carve preview shows it as code', () => {
   assert.ok(markdownToCarve('<img src="photo.png">\n').losses.some((loss) => loss.includes('raw HTML')))
 })
+
+test('callout titles get the same conversion as their bodies', () => {
+  const options = { sourcePath: 'A.md', resolve: (target) => target === 'B.md' ? 'carve' : 'markdown', resolvePath: (target) => target }
+  const source = markdownToCarve('> [!note] See [B](B.md) %%secret%%\n> body\n', options).source
+  assert.match(source, /B\.crv/)
+  assert.ok(source.includes('{%'))
+})
+
+test('a callout marker inside a code block does not shift the real callout', () => {
+  const fence = '```'
+  const source = [fence, '> [!note] not a callout', fence, '', '> [!note]', '> > Inner', '> After', ''].join('\n')
+  const callout = parse(markdownToCarve(source).source).children.find((node) => node.type === 'admonition')
+  const quote = callout.children.find((node) => node.type === 'block_quote')
+  assert.doesNotMatch(JSON.stringify(quote), /After/)
+})
