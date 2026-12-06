@@ -6,6 +6,8 @@
 
 - Clicking a missing Carve wiki link creates a Carve note with the configured template. (#166)
 - Carve notes restore their cursor and scroll positions when reopened or reached through history. (#167)
+- Paste or drop images into Source and Live split as Obsidian attachments with Carve image links. (#134)
+- Fold heading sections, code blocks, containers, and nested lists in Source and Live split. (#136)
 
 ### Fixes
 

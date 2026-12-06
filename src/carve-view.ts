@@ -1,4 +1,3 @@
-import { basicSetup } from 'codemirror'
 import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { autocompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
@@ -24,6 +23,9 @@ import { wikiCandidates, wikiContext, wikiInsertion } from './wiki-completion'
 import { isDomInstance, renderedFragment } from './dom-html'
 import { sourceLintDelay, sourceLintDiagnostics } from './source-lint'
 import { formatCarve, lineChanges } from './format'
+import { imageSourceForPath, pastedImageName } from './source-images'
+import { runSourceFold, sourceFolding } from './source-fold'
+import { sourceEditorSetup } from './source-setup'
 import { buildHtmlDocument, encodePathHref, freeHtmlPath, inlineExportImages, relativeHref, stripExportArtifacts } from './export-html'
 import { exportMarkdown as convertMarkdown, type MarkdownResult } from './markdown-export'
 
@@ -275,6 +277,9 @@ export class CarveView extends TextFileView implements HoverParent {
   // Includes are expanded by the reading view, not by this bare parse, so its include-* notes are not issues.
   parseIssues(): Diagnostic[] { return this.plugin.parseIssues(this.getViewData()) }
   showParseIssues(): boolean { return this.editor !== null && (this.mode === 'source' || this.mode === 'split') ? openLintPanel(this.editor) : false }
+  foldSource(action: 'all' | 'unfold' | 'headings' | 'toggle'): boolean {
+    return this.editor !== null && (this.mode === 'source' || this.mode === 'split') ? runSourceFold(this.editor, action) : false
+  }
   clear(): void { this.source = ''; this.destroyEditor(); this.contentEl.empty() }
 
   private destroyEditor(): void {
@@ -327,12 +332,26 @@ export class CarveView extends TextFileView implements HoverParent {
       parent: host,
       state: EditorState.create({
         doc: this.source,
-        extensions: [basicSetup, lintDelay.of(linter(lintSource, lintOptions(delay))), autocompletion({ override: [(context) => this.wikiCompletions(context)] }), carveHighlighting(() => this.plugin.prism() as Promise<TokenizingPrism | null>), ...(livePreview ? [] : [createCarveLivePreview((destination) => {
+        extensions: [sourceEditorSetup, sourceFolding, lintDelay.of(linter(lintSource, lintOptions(delay))), autocompletion({ override: [(context) => this.wikiCompletions(context)] }), carveHighlighting(() => this.plugin.prism() as Promise<TokenizingPrism | null>), ...(livePreview ? [] : [createCarveLivePreview((destination) => {
           if (/^https?:\/\//i.test(destination)) return destination
-          const target = this.plugin.app.metadataCache.getFirstLinkpathDest(destination, this.file?.path ?? '')
+          const decoded = safeDecodeURIComponent(destination.replace(/[?#].*$/s, ''))
+          const path = resolveVaultPath(decoded, this.file?.path ?? '')
+          const direct = path ? this.app.vault.getAbstractFileByPath(path) : null
+          const target = direct instanceof TFile ? direct : this.plugin.app.metadataCache.getFirstLinkpathDest(decoded, this.file?.path ?? '')
           // Only images get a picture; a note embed keeps its badge, which carries the hover target.
           return target && IMAGE_EXTENSIONS.has(target.extension.toLowerCase()) ? this.plugin.app.vault.getResourcePath(target) : null
         }, (destination) => this.plugin.resolveWiki(destination, this.file?.path ?? '') !== null)]), carveEditorCommands, EditorView.lineWrapping,
+          EditorView.domEventHandlers({
+            paste: (event, view) => {
+              const data = event.clipboardData
+              const file = Array.from(data?.files ?? []).find((item) => item.type.startsWith('image/'))
+                ?? Array.from(data?.items ?? []).find((item) => item.type.startsWith('image/'))?.getAsFile()
+              if (!file) return false
+              event.preventDefault()
+              void this.insertImageFile(view, file, view.state.selection.main.from, pastedImageName(new Date()), view.state.selection.main.to)
+              return true
+            },
+          }),
           carveClipboardPaste(() => Platform.isMobile ? undefined : navigator.clipboard, () => this.plugin.settings.convertPastedHtml),
           // Ctrl/cmd-click on an include directive opens the file it names,
           // the same gesture Obsidian uses for a link.
@@ -341,6 +360,12 @@ export class CarveView extends TextFileView implements HoverParent {
             drop: (event, view) => {
               if (event.dataTransfer?.getData(INTERNAL_SOURCE_DRAG) === '1') return false
               const at = view.posAtCoords({ x: event.clientX, y: event.clientY })
+              const file = Array.from(event.dataTransfer?.files ?? []).find((item) => item.type.startsWith('image/') || IMAGE_EXTENSIONS.has(item.name.split('.').at(-1)?.toLowerCase() ?? ''))
+              if (file) {
+                event.preventDefault()
+                void this.insertImageFile(view, file, at ?? view.state.selection.main.head, file.name)
+                return true
+              }
               const source = view.state.doc.toString()
               const line = at === null ? null : view.state.doc.lineAt(at)
               const standalone = line !== null && !source.slice(line.from, at ?? line.from).trim() && !source.slice(at ?? line.to, line.to).trim()
@@ -429,6 +454,20 @@ export class CarveView extends TextFileView implements HoverParent {
     action('<>', 'Wrap selection in code fence', wrapCodeBlock)
     action('Callout', 'Wrap selection in a note callout', wrapCallout)
     action('―', 'Insert horizontal rule', insertHorizontalRule)
+  }
+
+  private async insertImageFile(view: EditorView, file: File, at: number, name: string, end = at): Promise<void> {
+    if (!this.file) return
+    try {
+      const sourcePath = this.file.path
+      const path = await this.app.fileManager.getAvailablePathForAttachment(name, sourcePath)
+      await this.app.vault.createBinary(path, await file.arrayBuffer())
+      if (this.editor !== view || this.file?.path !== sourcePath) return
+      const insert = imageSourceForPath(path)
+      const position = Math.min(at, view.state.doc.length)
+      view.dispatch({ changes: { from: position, to: Math.max(position, Math.min(end, view.state.doc.length)), insert }, selection: { anchor: position + insert.length } })
+      view.focus()
+    } catch (error) { new Notice(`Carve: could not save image: ${error instanceof Error ? error.message : String(error)}`) }
   }
 
   private wikiCompletions(context: CompletionContext): CompletionResult | null {
