@@ -77,9 +77,10 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
     if (first?.[0]?.trim() === '%%') {
       let end = position
       let content = first.slice(1)
+      // Blocks inside the comment stay hidden as their Carve source, one line comment per line.
+      const written = (item: TreeNode): string[] => write({ ...(parse('') as unknown as TreeNode), children: [item] } as unknown as Parameters<typeof write>[0]).replace(/\n+$/, '').split('\n')
       while (content.at(-1)?.trim() !== '%%' && end + 1 < nodes.length) {
-        const next = lines(nodes[end + 1])
-        if (!next) break
+        const next = lines(nodes[end + 1]) ?? written(nodes[end + 1])
         content = [...content, '', ...next]
         end++
       }
@@ -171,10 +172,20 @@ function transformInline(nodes: TreeNode[], options: Options, losses: string[]):
       continue
     }
     const value = node.value ?? ''
-    const pattern = /(!?)\[\[([^\]\n]+)\]\]/g
+    const pattern = /(!?)\[\[([^\]\n]+)\]\]|(?<=^|[\s(])#([^\s#.,;:!?()[\]{}'"]+)/gu
     let last = 0
     for (const match of value.matchAll(pattern)) {
       if (match.index > last) out.push(textNode(value.slice(last, match.index)))
+      if (match[3] !== undefined) {
+        const tag = parsedInline(`#${match[3]}`)
+        if (tag.type === 'tag' && tag.name === match[3]) out.push(tag)
+        else {
+          if (/^[^/]+\//.test(match[3]) && !/^\d+$/.test(match[3].split('/')[0])) losses.push(`nested tag #${match[3]} kept as text`)
+          out.push(textNode(match[0]))
+        }
+        last = match.index + match[0].length
+        continue
+      }
       const divider = match[2].indexOf('|')
       const path = divider < 0 ? match[2] : match[2].slice(0, divider)
       const alias = divider < 0 ? undefined : match[2].slice(divider + 1).replaceAll('\\|', '|')
@@ -234,7 +245,7 @@ function pairComments(nodes: TreeNode[]): TreeNode[] {
 
 export function markdownToCarve(source: string, options: Options = {}): Conversion {
   // The importer drops the backslash of `\[[` and `\[!`, so escaped Obsidian markers travel as unique tokens.
-  const escapes: Array<[string, string]> = ['\\[[', '\\[!'].map((escaped, index) => {
+  const escapes: Array<[string, string]> = ['\\[[', '\\[!', '\\]', '\\|'].map((escaped, index) => {
     let token = `CarveEscaped${index}x`
     while (source.includes(token)) token += 'x'
     return [token, escaped]

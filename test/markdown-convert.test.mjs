@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { parse } from '@markup-carve/carve'
 import { markdownToCarve, availableNotePath, currentConversionSource, folderLossLines, replaceConvertedNote } from '../dist-test/markdown-convert.js'
 
 test('resolves cross-folder wiki includes from the source note', () => {
@@ -82,7 +83,7 @@ test('preserves an inline comment spanning paragraph breaks', () => {
 
 test('retains the full wiki alias after an escaped pipe', () => {
   const result = markdownToCarve('[[Note|A\\|B]]')
-  assert.match(result.source, /:wiki\[Note\|A\|B\]/)
+  assert.match(result.source, /:wiki\[Note\|A\\?\|B\]/)
   assert.deepEqual(result.losses, [])
 })
 
@@ -415,4 +416,24 @@ test('escaped Obsidian markers stay literal', () => {
   assert.match(result.source, /a \\\[\[Note\]\] b/)
   assert.doesNotMatch(result.source, /:wiki\[|^:::/m)
   assert.match(result.source, /\\\[\[code\]\]/)
+})
+
+test('a comment around headings, lists and code stays hidden', () => {
+  const fence = '```'
+  const source = ['%%', '# Secret', '', '- a', '', fence, 'code', fence, '%%', '', 'visible', ''].join('\n')
+  const nodes = parse(markdownToCarve(source).source).children
+  assert.deepEqual(nodes.map((node) => node.type).filter((type) => type !== 'comment'), ['paragraph'])
+  assert.ok(nodes.some((node) => node.type === 'comment' && node.value.includes('Secret')))
+})
+
+test('Obsidian tags become Carve tags and nested tags are reported', () => {
+  const result = markdownToCarve('a #tag and #nested/x and `#code` b\n')
+  const children = parse(result.source).children[0].children
+  assert.ok(children.some((node) => node.type === 'tag' && node.name === 'tag'))
+  assert.ok(result.losses.some((loss) => loss.includes('#nested/x')))
+  assert.match(result.source, /`#code`/)
+})
+
+test('escaped brackets and pipes inside wiki links survive', () => {
+  assert.match(markdownToCarve('[[Note|A\\]B]]\n').source, /^:wiki\[Note\|A\\\]B\]/)
 })
