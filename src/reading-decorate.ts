@@ -64,7 +64,11 @@ export async function decorateRich(root: HTMLElement, renderers: RichRenderers, 
         const display = math.classList.contains('display')
         const authored = math.textContent ?? ''
         const tex = authored.replace(display ? /^\\\[|\\\]$/g : /^\\\(|\\\)$/g, '')
-        try { math.replaceWith(renderers.renderMath(tex, display)) } catch (error) { math.setAttribute('title', String(error)) }
+        try {
+          const typeset = renderers.renderMath(tex, display)
+          for (const name of ['data-source-line', 'data-carve-origin']) { const value = math.getAttribute(name); if (value) typeset.setAttribute(name, value) }
+          math.replaceWith(typeset)
+        } catch (error) { math.setAttribute('title', String(error)) }
       }
       // A failed typesetting pass leaves the math as TeX; diagrams below still render.
       try { await renderers.finishRenderMath() } catch { /* math stays as TeX */ }
@@ -82,7 +86,10 @@ export async function decorateRich(root: HTMLElement, renderers: RichRenderers, 
     try {
       const rendered = await mermaid.render(`carve-mermaid-${++mermaidSerial}`, code.textContent ?? '')
       if (!current()) return
-      const host = createFragment().createDiv({ cls: 'carve-mermaid' }); host.replaceChildren(parseTrustedHtml(rendered.svg, root.ownerDocument)); container?.replaceWith(host)
+      const host = createFragment().createDiv({ cls: 'carve-mermaid' }); host.replaceChildren(parseTrustedHtml(rendered.svg, root.ownerDocument))
+      // Live split maps the diagram back to its fence through the source line.
+      for (const name of ['data-source-line', 'data-carve-origin']) { const value = container?.getAttribute(name); if (value) host.setAttribute(name, value) }
+      container?.replaceWith(host)
     } catch (error) {
       if (!current()) return
       container?.classList.add('carve-visual-render-error'); container?.setAttribute('title', String(error))

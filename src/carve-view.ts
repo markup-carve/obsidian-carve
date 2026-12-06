@@ -28,6 +28,7 @@ import { pasteRanges, startPasteRange, stopPasteRange } from './source-paste-ran
 import { runSourceFold, sourceFolding } from './source-fold'
 import { sourceEditorSetup } from './source-setup'
 import { footnoteBody } from './footnote-hover'
+import { blockForLine, lineForClick, revealInPreview } from './split-sync'
 import { editorConfig } from './editor-config'
 import { vim } from '@replit/codemirror-vim'
 import { buildHtmlDocument, encodePathHref, freeHtmlPath, inlineExportImages, relativeHref, stripExportArtifacts } from './export-html'
@@ -462,6 +463,7 @@ export class CarveView extends TextFileView implements HoverParent {
               this.saveTimer = window.setTimeout(() => { this.requestSave(); this.saveTimer = null }, 250)
             }
             if (!livePreview) return
+            if (update.selectionSet && !update.docChanged) this.followCaret()
             const next = previewHoldUpdate(update, this.heldLine)
             this.heldLine = next.heldLine
             if (next.render) void this.renderPreview(livePreview)
@@ -575,11 +577,16 @@ export class CarveView extends TextFileView implements HoverParent {
       const editor = split.createDiv({ cls: 'carve-editor' })
       const preview = split.createDiv({ cls: ['carve-preview', 'markdown-rendered'] })
       preview.addEventListener('scroll', () => this.schedulePositionSave())
+      preview.addEventListener('click', (event) => this.caretFromPreview(event))
       this.splitPreview = preview
       this.createEditor(editor, preview)
+      // The render already consumes a pending heading link, so read it first.
+      const toHeading = this.pendingSubpath !== null
       await this.renderPreview(preview)
       this.restorePosition()
       this.restoreHeading()
+      // The restored preview offset belongs to the last session; the caret it restored decides what shows, unless a heading link did.
+      if (!toHeading) this.followCaret()
       return
     }
     const preview = this.contentEl.createDiv({ cls: ['carve-preview', 'markdown-rendered'] })
@@ -596,6 +603,27 @@ export class CarveView extends TextFileView implements HoverParent {
     await decorateRich(root, { loadMathJax, renderMath, finishRenderMath, loadMermaid }, 'carve-opaque ')
   }
 
+  /** Live split: bring the block holding the caret into the preview. */
+  private followCaret(): void {
+    if (this.mode !== 'split' || !this.splitPreview || !this.editor) return
+    const line = this.editor.state.doc.lineAt(this.editor.state.selection.main.head).number
+    const block = blockForLine(this.splitPreview, line)
+    if (block) revealInPreview(this.splitPreview, block)
+  }
+
+  /** Live split: a click on a preview block puts the caret at the start of its source line. */
+  private caretFromPreview(event: MouseEvent): void {
+    const editor = this.editor
+    if (this.mode !== 'split' || !editor || event.button !== 0 || !isDomInstance(event.target, Element)) return
+    // Selecting preview text to copy it must not move the caret.
+    if (!(this.splitPreview?.win.getSelection()?.isCollapsed ?? true)) return
+    const line = lineForClick(event.target)
+    if (line === null || line > editor.state.doc.lines) return
+    const at = editor.state.doc.line(line).from
+    editor.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: 'center' }) })
+    editor.focus()
+  }
+
   private async renderPreview(preview: HTMLElement): Promise<void> {
     this.heldLine = null
     this.previewReady = false
@@ -604,7 +632,8 @@ export class CarveView extends TextFileView implements HoverParent {
     // Read once: a render still awaiting includes must not pick up a later, held keystroke.
     const source = this.source
     const metadata = extractMetadata(source)
-    const expansion = await this.expand(source, this.file?.path, true)
+    const split = preview === this.splitPreview
+    const expansion = await this.expand(source, this.file?.path, true, split)
     // The watch set belongs to the render that is about to be shown. A render
     // overtaken while it awaited must not leave its own dependencies behind.
     if (serial !== this.renderSerial) return
@@ -615,7 +644,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const layout = preview.createDiv({ cls: 'carve-reading-layout' })
     if (expansion) this.drawDiagnostics(layout, expansion.diagnostics, expansion.suppressed)
     const article = layout.createEl('article', { cls: 'carve-document' })
-    article.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.settings.extensions, true), sanitizeHTMLToDom))
+    article.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.settings.extensions, true, split), sanitizeHTMLToDom))
     this.wireTasks(article)
     // The expanded path stamped origins from the tree, where the engine says
     // each node came from. The plain path has no tree, so the open file claims
@@ -642,6 +671,7 @@ export class CarveView extends TextFileView implements HoverParent {
     this.drawInspector(layout.createEl('aside', { cls: 'carve-inspector' }), metadata)
     preview.scrollTop = previousScroll
     this.previewReady = true
+    if (split) this.followCaret()
     this.restorePosition()
     this.restoreHeading()
   }
@@ -699,11 +729,11 @@ export class CarveView extends TextFileView implements HoverParent {
    * Expand includes for this document, or null when the feature is off, the
    * document carries no directive, or it has no path to resolve against.
    */
-  private async expand(source: string, path = this.file?.path, interactiveTasks = false): Promise<(Awaited<ReturnType<typeof renderCarveWithIncludes>>) | null> {
+  private async expand(source: string, path = this.file?.path, interactiveTasks = false, sourceLines = false): Promise<(Awaited<ReturnType<typeof renderCarveWithIncludes>>) | null> {
     if (!this.plugin.settings.includes.enabled || !path || !source.includes('{{')) return null
     const bundle = previewExtensions(this.plugin.settings.extensions)
     return renderCarveWithIncludes(source, { sourcePath: path, gateway: this.plugin.gateway, cache: this.plugin.includeCache,
-      renderOptions: { extensions: bundle.extensions, renderers: bundle.renderers }, transforms: bundle.transforms, interactiveTasks })
+      renderOptions: { extensions: bundle.extensions, renderers: bundle.renderers, sourceLines }, transforms: bundle.transforms, interactiveTasks })
   }
 
   /** `forPrint` keeps oversized images as app resource URLs, since the print frame cannot resolve vault-relative paths. */

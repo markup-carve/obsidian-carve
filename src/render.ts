@@ -15,22 +15,64 @@ export function previewExtensions(settings: ExtensionSettings = DEFAULT_EXTENSIO
   return withExtensions(wiki, standardExtensions(settings))
 }
 
-export function renderCarve(source: string, settings?: ExtensionSettings, interactiveTasks = false): string {
+/**
+ * A standalone image renders as a bare `<img>` that gets no generated
+ * `data-source-line` (0.2, U-287); an authored one stays (U-288), so Live split
+ * stamps the image's line itself. Nodes from an included file get none, and an
+ * authored value anywhere is dropped so only real lines map.
+ */
+export function stampImageLines(node: unknown): void {
+  stripSourceLines(node)
+  stampImages(node)
+}
+
+type LineNode = { type?: string; role?: string; children?: unknown[]; pos?: { startLine?: number; file?: string }; attrs?: { keyValues?: [string, string][] } }
+
+function eachChild(node: object, visit: (child: unknown) => void): void {
+  for (const value of Object.values(node as Record<string, unknown>)) if (Array.isArray(value)) for (const child of value) visit(child)
+}
+
+function stripSourceLines(node: unknown): void {
+  if (node === null || typeof node !== 'object') return
+  const record = node as LineNode
+  if (record.attrs?.keyValues?.some(([key]) => key === 'data-source-line')) {
+    record.attrs.keyValues = record.attrs.keyValues.filter(([key]) => key !== 'data-source-line')
+    // A 0.2 tree refuses an empty pair list and empty attrs (C2-A-032).
+    if (record.attrs.keyValues.length === 0) delete record.attrs.keyValues
+    if (Object.keys(record.attrs).length === 0) delete record.attrs
+  }
+  eachChild(record, stripSourceLines)
+}
+
+function stampImages(node: unknown): void {
+  if (node === null || typeof node !== 'object') return
+  const record = node as LineNode
+  const image = record.type === 'paragraph' && record.role === 'image' ? record.children?.[0] as LineNode | undefined : undefined
+  if (image?.type === 'image' && record.pos?.startLine && record.pos.file === undefined) {
+    image.attrs = image.attrs ?? {}
+    image.attrs.keyValues = [...(image.attrs.keyValues ?? []), ['data-source-line', String(record.pos.startLine)]]
+  }
+  eachChild(record, stampImages)
+}
+
+/** `sourceLines` writes `data-source-line` on every block, for Live split's caret sync. */
+export function renderCarve(source: string, settings?: ExtensionSettings, interactiveTasks = false, sourceLines = false): string {
   const rewritten = rewriteLegacyForRendering(source)
   const stamped = (extensions: NonNullable<Parameters<typeof parse>[1]>['extensions']): DocumentNode => {
     const tree = parse(rewritten, { positions: true, ...(extensions ? { extensions } : {}) })
     stampTaskOffsets(tree, new Map([[undefined, { original: source, rendered: rewritten }]]))
+    if (sourceLines) stampImageLines(tree)
     return tree
   }
   if (settings === undefined) {
-    const options = source.includes(':wiki[') ? RENDER_OPTIONS : { rawHtml: false } as const
-    return render(interactiveTasks ? stamped(source.includes(':wiki[') ? WIKI_EXTENSIONS : undefined) : rewritten, options)
+    const options = { ...(source.includes(':wiki[') ? RENDER_OPTIONS : { rawHtml: false } as const), sourceLines }
+    return render(interactiveTasks || sourceLines ? stamped(source.includes(':wiki[') ? WIKI_EXTENSIONS : undefined) : rewritten, options)
   }
   const bundle = previewExtensions(settings)
   const options = {
-    rawHtml: false, extensions: bundle.extensions, renderers: bundle.renderers,
+    rawHtml: false, extensions: bundle.extensions, renderers: bundle.renderers, sourceLines,
   } as const
-  const input = interactiveTasks ? stamped(bundle.extensions) : rewritten
+  const input = interactiveTasks || sourceLines ? stamped(bundle.extensions) : rewritten
   // These two transforms only read their named constructs. Skip the extra
   // document pass in an ordinary note; other transforms always run.
   const transforms = bundle.transforms ?? []

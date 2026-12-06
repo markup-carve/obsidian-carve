@@ -15,7 +15,7 @@
 import { includeDependencies, parseWithDiagnostics, render, renderWithDocumentTransforms, type Diagnostic, type DocumentNode, type DocumentTransform, type IncludeDependency, type IncludeRequest, type RenderOptions } from '@markup-carve/carve'
 import { byteToUtf16 } from './engine.js'
 import { stampTaskOffsets } from './task-preview.js'
-import { ORIGIN_ATTRIBUTE, RENDER_OPTIONS, WIKI_EXTENSIONS, isFolderRelativeDestination, rewriteLegacyForRendering } from './render.js'
+import { ORIGIN_ATTRIBUTE, RENDER_OPTIONS, WIKI_EXTENSIONS, isFolderRelativeDestination, rewriteLegacyForRendering, stampImageLines } from './render.js'
 
 /** The vault, narrowed to what expansion needs, so tests need no Obsidian. */
 export interface VaultGateway {
@@ -346,6 +346,7 @@ export async function renderCarveWithIncludes(source: string, options: PreviewEx
   const expansion = await expandForPreview(source, options)
   const renderOptions: PreviewRenderOptions = options.renderOptions ?? {}
   stampIncludeOrigins(expansion.doc)
+  if (renderOptions.sourceLines) stampImageLines(expansion.doc)
   if (options.interactiveTasks) {
     const sources = new Map<string | undefined, { original: string; rendered: string }>([[undefined, { original: source, rendered: rewriteLegacyForRendering(source) }]])
     for (const [path, original] of expansion.sourceSnapshots) sources.set(path, { original, rendered: rewriteLegacyForRendering(original, path.slice(0, path.lastIndexOf('/'))) })

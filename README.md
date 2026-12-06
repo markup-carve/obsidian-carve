@@ -55,7 +55,7 @@ The plugin registers `.crv` as its own view and provides four modes: A note open
 - Carve syntax colors in Source and Reading follow the vault's light or dark
   theme. Their palette is copied from carve-grammars commit `99715786` into
   `assets/syntax-palette.json` and generated into `styles.css`.
-- **Live split** keeps source and rendered output side by side. Task boxes in Reading and Live split can be clicked to update the note or an included file.
+- **Live split** keeps source and rendered output side by side. The preview follows the cursor, and clicking a preview block moves the cursor to its source. Task boxes in Reading and Live split can be clicked to update the note or an included file.
 - **Visual (experimental)** edits rendered prose and imports each change
   through Carve's safe HTML importer.
 
