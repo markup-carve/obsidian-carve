@@ -30,6 +30,7 @@ The plugin registers `.crv` as its own Obsidian view and provides four modes: A 
   selects the locale glyphs for smart quotation marks; `en` is the default.
   Graphviz, chart, and Vega Lite fences remain visible as code because the
   plugin does not ship a local renderer for them or load one from a network.
+  HTML exports show every tab and code group panel as a labeled section.
 - **Source** uses a full CodeMirror 6 editor with Carve highlighting, line
   numbers, search, history, selections, standard editing keys, and semantic
   Live Preview. Highlighting uses the same carve-grammars Prism grammar as the

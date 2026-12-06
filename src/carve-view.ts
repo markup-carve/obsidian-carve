@@ -17,7 +17,7 @@ import { createCarveLivePreview, refreshWikiLinks } from './live-preview'
 import { highlightCodeBlocks } from './highlight'
 import { carveEditorCommands, createLink, editTable, insertHorizontalRule, insertSimpleTable, setHeading, setLinePrefix, toggleCode, toggleEmphasis, toggleHighlight, toggleStrike, toggleStrong, wrapCallout, wrapCodeBlock } from './editor-commands'
 import { previewHoldUpdate } from './preview-hold'
-import { addCopyButtons, decorateRich, decorateCallouts, decorateSwitchers } from './reading-decorate'
+import { addCopyButtons, decorateRich, decorateCallouts, decorateSwitchers, staticSwitchers } from './reading-decorate'
 import { applyLinkEdits, type LinkEdit } from './rename-links'
 import { wikiCandidates, wikiContext, wikiInsertion } from './wiki-completion'
 import { isDomInstance, renderedFragment } from './dom-html'
@@ -412,8 +412,8 @@ export class CarveView extends TextFileView implements HoverParent {
     article.append(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.settings.extensions), sanitizeHTMLToDom))
     if (!expansion) claimRenderedOrigins(article, this.file?.path ?? '')
     decorateCallouts(article, setIcon)
-    decorateSwitchers(article)
     await this.resolveEmbeds(article, this.file?.path ?? '', 0)
+    staticSwitchers(article)
     try { await decorateRich(article, { loadMathJax, renderMath: exportMath, finishRenderMath, loadMermaid }) } catch (error) { console.error('Carve: rich export', error) }
     highlightCodeBlocks(article, await this.plugin.prism(), sanitizeHTMLToDom)
     this.markUnresolved(article)

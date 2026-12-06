@@ -8,20 +8,49 @@ export interface RichRenderers {
 
 let mermaidSerial = 0
 const decoratedSwitchers = new WeakSet<HTMLElement>()
+let switcherSerial = 0
 
 /** Connect the standard CSS switchers to panels after Obsidian sanitizes their HTML. */
 export function decorateSwitchers(root: HTMLElement): void {
   for (const group of Array.from(root.querySelectorAll<HTMLElement>('.tabs, .code-group'))) {
     if (decoratedSwitchers.has(group)) continue
     const inputs = Array.from(group.querySelectorAll<HTMLInputElement>(':scope > input[type="radio"]'))
+    const labels = Array.from(group.querySelectorAll<HTMLLabelElement>(':scope > label'))
     const panels = Array.from(group.querySelectorAll<HTMLElement>(':scope > .tab-panel, :scope > .code-group-panel'))
     if (inputs.length !== panels.length) continue
+    const name = `carve-switcher-${++switcherSerial}`
+    for (const [index, input] of inputs.entries()) {
+      input.name = name
+      input.id = `${name}-${index}`
+      if (labels[index]) labels[index].htmlFor = input.id
+    }
     const select = (): void => { for (const [index, panel] of panels.entries()) panel.hidden = !inputs[index]?.checked }
     for (const input of inputs) input.addEventListener('change', select)
     decoratedSwitchers.add(group)
     select()
   }
   for (const spoiler of Array.from(root.querySelectorAll<HTMLElement>('span.spoiler'))) spoiler.tabIndex = 0
+}
+
+/** Export all panels as labeled sections; a saved HTML file has no Obsidian listeners. */
+export function staticSwitchers(root: HTMLElement): void {
+  for (const group of Array.from(root.querySelectorAll<HTMLElement>('.tabs, .code-group'))) {
+    const inputs = Array.from(group.querySelectorAll<HTMLInputElement>(':scope > input[type="radio"]'))
+    const labels = Array.from(group.querySelectorAll<HTMLLabelElement>(':scope > label'))
+    const panels = Array.from(group.querySelectorAll<HTMLElement>(':scope > .tab-panel, :scope > .code-group-panel'))
+    if (inputs.length !== panels.length || labels.length !== panels.length) continue
+    for (const [index, panel] of panels.entries()) {
+      const label = labels[index]
+      if (!label) continue
+      const heading = root.ownerDocument.createElement('h3')
+      heading.className = group.classList.contains('tabs') ? 'tabs-label' : 'code-group-label'
+      heading.replaceChildren(...Array.from(label.childNodes))
+      panel.prepend(heading)
+      panel.hidden = false
+      inputs[index]?.remove()
+      label.remove()
+    }
+  }
 }
 
 export async function decorateRich(root: HTMLElement, renderers: RichRenderers, scope = '', current: () => boolean = () => true): Promise<void> {

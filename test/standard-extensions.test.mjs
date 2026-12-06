@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Window } from 'happy-dom'
 import { renderCarve, previewExtensions } from '../dist-test/render.js'
 import { renderCarveWithIncludes } from '../dist-test/includes.js'
-import { decorateSwitchers, decorateRich } from '../dist-test/reading-decorate.js'
+import { decorateSwitchers, decorateRich, staticSwitchers } from '../dist-test/reading-decorate.js'
 import { DEFAULT_EXTENSIONS } from '../dist-test/standard-extensions.js'
 import { sourceToVisualDocument } from '../dist-test/wysiwyg.js'
 
@@ -62,4 +62,26 @@ test('switcher panels and Mermaid fences work after HTML is inserted', async () 
   assert.equal(panels[1].hidden, false)
   await decorateRich(root, { loadMathJax: async () => {}, renderMath: () => root, finishRenderMath: async () => {}, loadMermaid: async () => ({ render: async () => ({ svg: '<svg></svg>' }) }) })
   assert.ok(root.querySelector('.carve-mermaid svg'))
+})
+
+test('switcher controls are unique across notes and static output shows every panel', () => {
+  const window = new Window()
+  for (const [source, panelClass] of [[samples[3][1], 'tab-panel'], [samples[4][1], 'code-group-panel']]) {
+    const first = window.document.createElement('article')
+    const second = window.document.createElement('article')
+    first.innerHTML = renderCarve(source, DEFAULT_EXTENSIONS)
+    second.innerHTML = renderCarve(source, DEFAULT_EXTENSIONS)
+    decorateSwitchers(first)
+    decorateSwitchers(second)
+    const firstInput = first.querySelector('input[type="radio"]')
+    const secondInput = second.querySelector('input[type="radio"]')
+    assert.notEqual(firstInput.id, secondInput.id)
+    assert.notEqual(firstInput.name, secondInput.name)
+    assert.equal(first.querySelector('label').htmlFor, firstInput.id)
+    assert.equal(second.querySelector('label').htmlFor, secondInput.id)
+    staticSwitchers(first)
+    assert.equal(first.querySelectorAll('input[type="radio"]').length, 0)
+    assert.equal(first.querySelectorAll(`.${panelClass} h3`).length, 2)
+    assert.equal(first.querySelectorAll(`.${panelClass}[hidden]`).length, 0)
+  }
 })
