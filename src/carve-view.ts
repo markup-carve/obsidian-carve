@@ -31,6 +31,7 @@ import { type ReviewEdit } from './review'
 import { mountVisualEditor } from './visual-view'
 import { drawDiagnostics, drawInspector } from './view-helpers'
 import { INTERNAL_SOURCE_DRAG, includePathForWikiTarget, wikiDropSource } from './wiki-convert'
+import { clampSelection, readPosition, type CarvePosition } from './navigation-state'
 
 import type CarvePlugin from './main.js'
 import { showIssueNotice } from './view-helpers.js'
@@ -91,6 +92,12 @@ export class CarveView extends TextFileView implements HoverParent {
   visualCleanup: (() => void) | null = null
   private watched = new Set<string>()
   private splitPreview: HTMLElement | null = null
+  private savedPosition: CarvePosition | null = null
+  private pendingPosition: CarvePosition | null = null
+  private pendingSubpath: string | null = null
+  private restoringState = false
+  private previewReady = false
+  private positionTimer: number | null = null
   /** Zero-based cursor line whose bare list marker holds back the split preview. */
   private heldLine: number | null = null
   /** Where the reader last clicked in the reading view, for the include gesture. */
@@ -117,9 +124,9 @@ export class CarveView extends TextFileView implements HoverParent {
     this.registerEvent(this.app.metadataCache.on('resolved', () => { if (this.mode !== 'visual') { if (this.resolveTimer !== null) window.clearTimeout(this.resolveTimer); this.resolveTimer = window.setTimeout(() => { this.resolveTimer = null; this.refreshLinks() }, 120) } }))
   }
 
-  async onClose(): Promise<void> { if (this.resolveTimer !== null) window.clearTimeout(this.resolveTimer); this.hoverPopover?.unload(); this.destroyEditor() }
+  async onClose(): Promise<void> { if (this.resolveTimer !== null) window.clearTimeout(this.resolveTimer); if (this.positionTimer !== null) window.clearTimeout(this.positionTimer); this.hoverPopover?.unload(); this.destroyEditor() }
   // The mode is part of getState(), so the layout is saved for it to survive a restart.
-  setMode(mode: CarveViewMode): void { if (mode !== this.mode) { this.mode = mode; this.app.workspace.requestSaveLayout(); void this.draw(); this.plugin.refreshReview() } }
+  setMode(mode: CarveViewMode): void { if (mode !== this.mode) { this.pendingPosition = this.position(); this.mode = mode; this.app.workspace.requestSaveLayout(); void this.draw(); this.plugin.refreshReview() } }
   /**
    * Re-render without touching an open editor's selection or undo history.
    * In split mode only the preview pane is redrawn, because `draw()` destroys
@@ -140,6 +147,10 @@ export class CarveView extends TextFileView implements HoverParent {
     if (aside && this.inspectorMetadata) { aside.empty(); this.drawInspector(aside, this.inspectorMetadata) }
   }
   getMode(): CarveViewMode { return this.mode }
+  private schedulePositionSave(): void {
+    if (this.positionTimer !== null) window.clearTimeout(this.positionTimer)
+    this.positionTimer = window.setTimeout(() => { this.positionTimer = null; this.app.workspace.requestSaveLayout() }, 500)
+  }
   setIssues(issues: Diagnostic[]): void {
     this.issues = issues
     const count = issues.length
@@ -148,11 +159,83 @@ export class CarveView extends TextFileView implements HoverParent {
     this.issueAction.setAttribute('aria-label', `${count} Carve issue${count === 1 ? '' : 's'}`)
     this.issueAction.show()
   }
-  getState(): Record<string, unknown> { return { ...super.getState(), mode: this.mode } }
+  private position(): CarvePosition | null {
+    const main = this.editor?.state.selection.main
+    const preview = this.contentEl.querySelector<HTMLElement>('.carve-preview')
+    if (!main && !preview) return this.savedPosition
+    const top = this.editorTopPosition()
+    return { anchor: main?.anchor ?? this.savedPosition?.anchor ?? 0, head: main?.head ?? this.savedPosition?.head ?? 0, editorScroll: this.editorScroller()?.scrollTop ?? this.savedPosition?.editorScroll ?? 0, ...(top === null ? {} : { editorTop: top }), previewScroll: preview?.scrollTop ?? this.savedPosition?.previewScroll ?? 0 }
+  }
+  // The editor grows with its content inside the `.carve-editor` wrapper, so the wrapper is what scrolls, not CodeMirror's own scroller.
+  private editorScroller(): HTMLElement | null {
+    if (!this.editor) return null
+    const wrapper = this.editor.dom.closest<HTMLElement>('.carve-editor')
+    return wrapper && wrapper.scrollHeight > wrapper.clientHeight ? wrapper : this.editor.scrollDOM
+  }
+
+  private editorTopPosition(): number | null {
+    const scroller = this.editorScroller()
+    if (!this.editor || !scroller) return null
+    const box = scroller.getBoundingClientRect()
+    const content = this.editor.contentDOM.getBoundingClientRect()
+    return this.editor.posAtCoords({ x: content.left + 4, y: Math.max(box.top, content.top) + 2 })
+  }
+
+  private restorePosition(): void {
+    const position = this.pendingPosition
+    if (!position || this.pendingSubpath) return
+    if (this.contentEl.querySelector('.carve-preview') && !this.previewReady) return
+    if (this.editor) {
+      const { anchor, head } = clampSelection(position.anchor, position.head, this.editor.state.doc.length)
+      this.editor.dispatch({ selection: { anchor, head } })
+      // Lines below the rendered viewport have estimated heights, so a stored pixel offset lands short; the first visible line does not.
+      if (position.editorTop !== undefined) this.editor.dispatch({ effects: EditorView.scrollIntoView(Math.min(position.editorTop, this.editor.state.doc.length), { y: 'start' }) })
+      else { const scroller = this.editorScroller(); if (scroller) scroller.scrollTop = Math.max(0, position.editorScroll) }
+    }
+    const preview = this.contentEl.querySelector<HTMLElement>('.carve-preview')
+    if (preview) preview.scrollTop = Math.max(0, position.previewScroll)
+    this.savedPosition = position
+    this.pendingPosition = null
+  }
+  private restoreHeading(): void {
+    if (!this.pendingSubpath) return
+    const heading = safeDecodeURIComponent(this.pendingSubpath.replace(/^#/, ''))
+    const preview = this.contentEl.querySelector<HTMLElement>('.carve-preview')
+    if (preview && !this.previewReady) return
+    const metadata = preview ? this.inspectorMetadata : extractMetadata(this.getViewData())
+    const index = metadata?.headings.findIndex((item) => item.id === heading || item.text === heading) ?? -1
+    if (preview) {
+      const headings = preview.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')
+      const element = Array.from(headings).find((item) => item.id === heading) ?? (index >= 0 ? headings[index] : null)
+      element?.scrollIntoView({ block: 'start' })
+      if (element) this.pendingSubpath = null
+    } else if (this.editor && index >= 0 && metadata) {
+      const line = Math.min(metadata.headings[index].line, this.editor.state.doc.lines)
+      this.editor.dispatch({ selection: { anchor: this.editor.state.doc.line(line).from }, scrollIntoView: true })
+      this.pendingSubpath = null
+    }
+  }
+  getState(): Record<string, unknown> { return { ...super.getState(), mode: this.mode, position: this.position() } }
   async setState(state: unknown, result: import('obsidian').ViewStateResult): Promise<void> {
-    const mode = (state as { mode?: unknown } | null)?.mode
+    const saved = state as { mode?: unknown; position?: unknown } | null
+    const mode = saved?.mode
     if (mode === 'preview' || mode === 'source' || mode === 'split' || mode === 'visual') this.mode = mode
-    await super.setState(state, result)
+    this.pendingSubpath = null
+    this.savedPosition = readPosition(saved?.position)
+    this.pendingPosition = this.savedPosition
+    this.restoringState = true
+    try { await super.setState(state, result) } finally { this.restoringState = false }
+    this.restorePosition()
+    this.restoreHeading()
+  }
+  getEphemeralState(): Record<string, unknown> { return { ...super.getEphemeralState(), position: this.position() } }
+  setEphemeralState(state: unknown): void {
+    super.setEphemeralState(state)
+    const saved = state as { position?: unknown; subpath?: unknown } | null
+    this.pendingSubpath = typeof saved?.subpath === 'string' && saved.subpath.length > 0 ? saved.subpath : null
+    this.pendingPosition = this.pendingSubpath ? null : readPosition(saved?.position)
+    this.restorePosition()
+    this.restoreHeading()
   }
   focusSource(): void { this.editor?.focus() }
   placeCaret(offset: number): void { this.editor?.dispatch({ selection: { anchor: offset }, scrollIntoView: true }); this.editor?.focus() }
@@ -194,6 +277,7 @@ export class CarveView extends TextFileView implements HoverParent {
   clear(): void { this.source = ''; this.destroyEditor(); this.contentEl.empty() }
 
   private destroyEditor(): void {
+    if (!this.restoringState) this.savedPosition = this.position()
     if (this.saveTimer !== null) { window.clearTimeout(this.saveTimer); this.requestSave() }
     this.saveTimer = null
     this.editor?.destroy()
@@ -206,6 +290,15 @@ export class CarveView extends TextFileView implements HoverParent {
     const status = parent.createDiv({ cls: 'carve-source-status', attr: { role: 'status', 'aria-live': 'polite' } })
     const host = parent.createDiv({ cls: 'carve-source-editor' })
     host.addEventListener('pointerover', (event) => this.hoverLink(event))
+    host.addEventListener('click', (event) => {
+      const element = isDomInstance(event.target, Element) ? event.target : null
+      const link = element?.closest<HTMLElement>('.carve-live-wikilink')
+      const target = link?.dataset.carveTarget
+      if (!target) return
+      event.preventDefault()
+      event.stopPropagation()
+      void this.plugin.openWikiLink(target, this.file?.path ?? '', event.ctrlKey || event.metaKey)
+    })
     const lintDelay = new Compartment()
     const lintSource = (view: EditorView) => {
       const source = view.state.doc.toString()
@@ -276,6 +369,7 @@ export class CarveView extends TextFileView implements HoverParent {
           }),
           EditorView.contentAttributes.of({ 'aria-label': 'Carve source' }),
           EditorView.updateListener.of((update) => {
+            if (update.selectionSet) this.schedulePositionSave()
             if (update.docChanged) {
               this.source = update.state.doc.toString()
               this.plugin.scheduleStatus()
@@ -295,6 +389,8 @@ export class CarveView extends TextFileView implements HoverParent {
           })],
       }),
     })
+    this.editor.scrollDOM.addEventListener('scroll', () => this.schedulePositionSave())
+    this.editor.dom.closest('.carve-editor')?.addEventListener('scroll', () => this.schedulePositionSave())
     const action = (label: string, title: string, command: (view: EditorView) => boolean): void => {
       const button = toolbar.createEl('button', { text: label, attr: { type: 'button', title, 'aria-label': title } })
       button.addEventListener('mousedown', (event) => {
@@ -358,23 +454,32 @@ export class CarveView extends TextFileView implements HoverParent {
   }
 
   async draw(): Promise<void> {
+    if (!this.restoringState && !this.pendingPosition) this.pendingPosition = this.position()
     this.heldLine = null
+    this.previewReady = false
     this.destroyEditor()
     this.splitPreview = null
     this.contentEl.empty()
     this.contentEl.className = `view-content carve-view carve-mode-${this.mode}`
-    if (this.mode === 'source') { this.createEditor(this.contentEl.createDiv({ cls: 'carve-editor' })); return }
+    if (this.mode === 'source') { this.createEditor(this.contentEl.createDiv({ cls: 'carve-editor' })); this.restorePosition(); this.restoreHeading(); return }
     if (this.mode === 'visual') { this.createVisualEditor(); return }
     if (this.mode === 'split') {
       const split = this.contentEl.createDiv({ cls: 'carve-split' })
       const editor = split.createDiv({ cls: 'carve-editor' })
       const preview = split.createDiv({ cls: ['carve-preview', 'markdown-rendered'] })
+      preview.addEventListener('scroll', () => this.schedulePositionSave())
       this.splitPreview = preview
       this.createEditor(editor, preview)
       await this.renderPreview(preview)
+      this.restorePosition()
+      this.restoreHeading()
       return
     }
-    await this.renderPreview(this.contentEl.createDiv({ cls: ['carve-preview', 'markdown-rendered'] }))
+    const preview = this.contentEl.createDiv({ cls: ['carve-preview', 'markdown-rendered'] })
+    preview.addEventListener('scroll', () => this.schedulePositionSave())
+    await this.renderPreview(preview)
+    this.restorePosition()
+    this.restoreHeading()
   }
 
   private createVisualEditor(): void { mountVisualEditor(this) }
@@ -386,7 +491,9 @@ export class CarveView extends TextFileView implements HoverParent {
 
   private async renderPreview(preview: HTMLElement): Promise<void> {
     this.heldLine = null
+    this.previewReady = false
     const serial = ++this.renderSerial
+    const previousScroll = preview.scrollTop
     // Read once: a render still awaiting includes must not pick up a later, held keystroke.
     const source = this.source
     const metadata = extractMetadata(source)
@@ -426,6 +533,10 @@ export class CarveView extends TextFileView implements HoverParent {
     if (expansion) metadata.headings = headingsFromDocument(expansion.doc)
     this.inspectorMetadata = metadata
     this.drawInspector(layout.createEl('aside', { cls: 'carve-inspector' }), metadata)
+    preview.scrollTop = previousScroll
+    this.previewReady = true
+    this.restorePosition()
+    this.restoreHeading()
   }
 
   private wireTasks(article: HTMLElement): void {
@@ -794,10 +905,14 @@ export class CarveView extends TextFileView implements HoverParent {
       const href = anchor.getAttribute('href')
       if (!href || /^(?:https?:|mailto:|#)/.test(href)) return
       event.preventDefault()
+      event.stopPropagation()
       // Content pulled in from another file resolves against THAT file: an
       // included child and an embedded note both carry their own origin.
       const origin = anchor.getAttribute(ORIGIN_ATTRIBUTE)
-      void this.app.workspace.openLinkText(withCrvExtension(safeDecodeURIComponent(href)), origin ?? this.file?.path ?? '', false)
+      const sourcePath = origin ?? this.file?.path ?? ''
+      const newTab = event.ctrlKey || event.metaKey
+      if (anchor.classList.contains('carve-wikilink')) void this.plugin.openWikiLink(href, sourcePath, newTab)
+      else void this.app.workspace.openLinkText(withCrvExtension(safeDecodeURIComponent(href)), sourcePath, newTab)
     })
   }
 

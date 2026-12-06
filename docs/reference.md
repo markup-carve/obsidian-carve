@@ -242,6 +242,7 @@ keeping link text, titles, attributes, queries, and fragments intact.
   resolves next to the linking note, then from the vault root, then by a
   basename only one Carve file has. `:wiki[/folder/Note]` names a path from the
   vault root only.
+- Clicking an unresolved `:wiki[Note]` or legacy `[[Note]]` in Reading, Live split, or Source Live Preview creates `Note.crv` in Obsidian's new-note folder and opens Source mode. A target containing a folder creates the note relative to the linking file; a leading `/` starts at the vault root. Missing folders are created, the configured Carve template applies, and Ctrl/Cmd-click opens a new tab. Links with another extension keep Obsidian's behavior.
 - Rename a note from its tab title or from the inline title above the
   document in the Reading view and Live split, as in Markdown. Obsidian's
   "Show inline title" setting hides the inline title.
@@ -253,6 +254,7 @@ keeping link text, titles, attributes, queries, and fragments intact.
   Reading, Live split, embed titles, and Source Live Preview links.
 - Missing wikilink targets have Obsidian's unresolved link class in Reading,
   Live split, and Source Live Preview.
+- Source and Live split remember the main cursor and editor scroll position. Reading and Live split remember preview scroll position. Both kinds of position return when the tab reopens or navigation history restores the note; heading links still go to their heading.
 - A standalone `![[Note]]` is written as `{{ Note.crv }}` when the target resolves there; a target elsewhere uses its vault-root path. A heading embed is
   written as `{{ Note.crv#id }}` when the target heading or authored block id
   resolves. An embed inside a sentence or with an unresolved target uses `:wiki[Note]{embed}`. Includes have

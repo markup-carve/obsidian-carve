@@ -47,7 +47,7 @@ Carve lists vault files to resolve links, complete wikilinks, find backlinks, up
 
 ## Editing modes
 
-The plugin registers `.crv` as its own view and provides four modes: A note opens in Source mode, ready to type in like a Markdown note; Settings, Carve, **Default view** picks another mode, and a tab that was open before keeps its own.
+The plugin registers `.crv` as its own view and provides four modes: A note opens in Source mode, ready to type in like a Markdown note; Settings, Carve, **Default view** picks another mode, and a tab that was open before keeps its own. Carve tabs remember the source cursor and scroll position, and the Reading or Live split preview scroll position, across reopenings and navigation history.
 
 - **Reading** renders the document with `@markup-carve/carve` and highlights
   code blocks, `carve` fences included, with Obsidian's Prism.
@@ -89,6 +89,7 @@ Run **Carve: Create new note** to create a `.crv` note in Obsidian's new-note fo
 - `:wiki[Note]` and `:wiki[Note|label]` navigate between vault notes. An embed
   on its own line is written as `{{ Note.crv }}` or `{{ Note.crv#id }}`. Inside
   a sentence it uses `:wiki[Note]{embed}`. Old `[[Note]]` and `![[Note]]` remain readable.
+- Clicking a missing `:wiki[Note]` or `[[Note]]` creates a `.crv` note in Obsidian's new-note folder and opens it in Source mode. A path target such as `:wiki[folder/Note]` creates the note beside the linking file; `:wiki[/folder/Note]` starts at the vault root. The Carve template applies, and Ctrl/Cmd-click opens a new tab.
 - Source completion and drops write includes for standalone legacy embeds; other links use `:wiki[...]`.
 - Run **Carve: Convert wiki links to :wiki (current note)** or **(whole vault)**
   to migrate old links. The command reports U-423, U-424, include, inline embed,
