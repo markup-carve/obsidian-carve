@@ -203,7 +203,7 @@ export class CarveView extends TextFileView implements HoverParent {
           // Only images get a picture; a note embed keeps its badge, which carries the hover target.
           return target && IMAGE_EXTENSIONS.has(target.extension.toLowerCase()) ? this.plugin.app.vault.getResourcePath(target) : null
         }, (destination) => this.plugin.resolveWiki(destination, this.file?.path ?? '') !== null)]), carveEditorCommands, EditorView.lineWrapping,
-          ...(Platform.isMobile ? [] : [carveClipboardPaste(() => navigator.clipboard)]),
+          carveClipboardPaste(() => Platform.isMobile ? undefined : navigator.clipboard, () => this.plugin.settings.convertPastedHtml),
           // Ctrl/cmd-click on an include directive opens the file it names,
           // the same gesture Obsidian uses for a link.
           EditorView.domEventHandlers({

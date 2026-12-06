@@ -438,9 +438,11 @@ On desktop, `Carve: Copy as a single document` writes two things:
   `{{ /book/sub/child.crv }}` and still names the same file after a paste into
   another folder. Across vaults it names whatever sits at that path.
 
-Pasting into the Source or Live split editor inserts the author's document when
-the clipboard carries one, and the plain text otherwise. The Visual editor
-still pastes plain text or HTML.
+Pasting into Source or Live split inserts the author's document when the
+clipboard carries one. Otherwise, HTML from web pages and documents becomes
+Carve source. Code-only HTML and Ctrl/Cmd+Shift+V paste plain text. Turn off
+**Convert pasted HTML** in settings to paste plain text by default. The Visual
+editor still accepts plain text and HTML.
 
 On mobile the clipboard carries plain text only, so the copy writes the
 flattened text and a paste inserts plain text. If the desktop clipboard refuses

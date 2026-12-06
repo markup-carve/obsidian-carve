@@ -1,4 +1,5 @@
-import { encodeTree, importDocument, parse } from '@markup-carve/carve'
+import { encodeTree, parse } from '@markup-carve/carve'
+import { importHtmlSource } from './html-import.js'
 import { byteToUtf16, mappedNodes } from './engine.js'
 import { frontmatterOf, withCrvExtension } from './metadata.js'
 import { renderCarve } from './render.js'
@@ -236,7 +237,7 @@ interface HtmlConversion { value: string; report: { diagnostics: unknown[] } }
 
 /** The HTML importer with raw HTML off, the 0.2 spelling of 0.1's safe mode. */
 function htmlToCarve(html: string): HtmlConversion {
-  const imported = importDocument(html, { from: 'html', rawHtml: false })
+  const imported = importHtmlSource(html)
   return { value: imported.source, report: { diagnostics: imported.diagnostics } }
 }
 

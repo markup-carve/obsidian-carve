@@ -6,6 +6,10 @@
 
 - Renaming a file also updates ordinary links, reference definitions and images that point at it. They kept the old path and broke.
 
+### Added
+
+- Convert rich HTML pasted into Source and Live split to Carve, with a setting to paste plain text instead.
+
 ## 0.2.1 (2026-12-06)
 
 Wiki links follow Carve 0.2, new notes can start from a template, and Visual mode, Source mode and review get a round of fixes.
