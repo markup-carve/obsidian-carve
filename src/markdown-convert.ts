@@ -157,16 +157,32 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
             if (found >= 0) cursor = found + 1
             return found
           }
-          if (parts[0]?.type === 'text') lineOf(parts[0].value ?? '')
-          for (let split = 2; split < parts.length; split += 2) {
-            if (parts[split - 1]?.type !== 'soft_break' || parts[split]?.type !== 'text') continue
-            const value = parts[split].value ?? ''
-            const at = lineOf(value)
-            if (at < 0 || depth(region[at]) !== 1) continue
-            nested.children![0] = { ...paragraph, children: parts.slice(0, split - 1) }
-            body.splice(index + 1, 0, { type: 'paragraph', children: parts.slice(split) })
-            break
+          // Group the paragraph's lines by the quote depth they were written at: depth 1 is callout body, deeper stays nested.
+          const lines: TreeNode[][] = [[]]
+          for (const part of parts) { if (part.type === 'soft_break') lines.push([]); else lines.at(-1)!.push(part) }
+          let current = 2
+          const depths = lines.map((line) => {
+            if (line.length === 1 && line[0].type === 'text') { const at = lineOf(line[0].value ?? ''); if (at >= 0) current = depth(region[at]) >= 2 ? 2 : 1 }
+            return current
+          })
+          if (depths.every((value) => value === 2)) continue
+          const join = (group: TreeNode[][]): TreeNode[] => group.flatMap((line, at) => at ? [{ type: 'soft_break' }, ...line] : line)
+          const pieces: TreeNode[] = []
+          for (let start = 0; start < lines.length;) {
+            let end = start
+            while (end + 1 < lines.length && depths[end + 1] === depths[start]) end++
+            const paragraphNode = { ...paragraph, children: join(lines.slice(start, end + 1)) }
+            pieces.push(depths[start] === 2 ? { ...nested, children: [paragraphNode] } : paragraphNode)
+            start = end + 1
           }
+          const rest = nested.children!.slice(1)
+          if (rest.length) {
+            const last = pieces.at(-1)!
+            if (last.type === 'block_quote') last.children = [...last.children!, ...rest]
+            else pieces.push({ ...nested, children: rest })
+          }
+          body.splice(index, 1, ...pieces)
+          index += pieces.length - 1
         }
         output.push({ type: 'admonition', kind: supportedKinds.has(kind) ? kind : 'note', ...(title.length ? { title } : {}), children: transformBlocks(body, options, losses, source) })
         continue
@@ -188,8 +204,8 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
         if (node.type === 'paragraph' && children.length === 1 && children[0].type === 'inline_extension' && (children[0].attrs as { keyValues?: string[][] } | undefined)?.keyValues?.some(([key]) => key === 'embed')) {
           const target = children[0].children?.map((part) => part.type === 'tag' ? `#${String(part.name)}` : part.value ?? '').join('') ?? ''
           const [path, section] = target.split('#', 2)
-          // An unresolved `.md` embed stays a wiki embed: an include would read a future Markdown file as Carve.
-          const missingMarkdown = /\.md$/i.test(path) && !options.resolvePath?.(path)
+          // An unresolved embed stays a wiki embed: an include would fix a target that may later be a Markdown note.
+          const missingMarkdown = Boolean(options.resolvePath) && !options.resolvePath!(path)
           if (missingMarkdown) losses.push(`embed of ${path} not found; kept as a wiki embed`)
           if (!section && !missingMarkdown && !target.includes('|') && options.resolve?.(path) !== 'markdown') {
             const resolved = options.resolvePath?.(path)

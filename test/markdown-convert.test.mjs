@@ -602,3 +602,16 @@ test('an unresolved Markdown embed stays a wiki embed and is reported', () => {
   assert.doesNotMatch(result.source, /\{\{/)
   assert.ok(result.losses.some((loss) => loss.includes('Missing.md')))
 })
+
+test('callout lines that alternate between nested and outer depth keep their depth', () => {
+  const callout = parse(markdownToCarve('> [!note]\n> > B\n> A\n> > C\n').source).children[0]
+  const kinds = callout.children.map((node) => node.type)
+  assert.deepEqual(kinds, ['block_quote', 'paragraph', 'block_quote'])
+  assert.match(JSON.stringify(callout.children[2]), /C/)
+})
+
+test('an unresolved extensionless embed stays a wiki embed', () => {
+  const result = markdownToCarve('![[Missing]]\n', { sourcePath: 'A.md', resolve: () => null, resolvePath: () => null })
+  assert.doesNotMatch(result.source, /\{\{/)
+  assert.ok(result.losses.some((loss) => loss.includes('Missing')))
+})
