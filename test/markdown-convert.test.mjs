@@ -450,3 +450,20 @@ test('image embeds keep the file Obsidian resolved', () => {
   assert.equal(markdownToCarve('![[Assets/photo.png]]\n', options).source, '![photo.png](/Assets/photo.png)\n')
   assert.equal(markdownToCarve('![[pic.png]]\n', options).source, '![pic.png](sub/pic.png)\n')
 })
+
+test('a comment that closes inside a heading hides the heading and reports it', () => {
+  const result = markdownToCarve('Before %%\n\n# Hidden %%\n\nafter\n')
+  assert.deepEqual(parse(result.source).children.map((node) => node.type).filter((type) => type !== 'comment'), ['paragraph', 'paragraph'])
+  assert.equal(result.losses.length, 1)
+})
+
+test('explicit .md links to notes converted in the same batch point at the Carve copies', () => {
+  const options = { sourcePath: 'A.md', resolve: (target) => target.startsWith('B') ? 'carve' : 'markdown', resolvePath: (target) => target }
+  assert.equal(markdownToCarve('[[B.md]] and [B](B.md) and [[C.md]]\n', options).source, ':wiki[B.crv] and [B](B.crv) and :wiki[C.md]\n')
+})
+
+test('hyphenated custom callout types convert and report the fallback kind', () => {
+  const result = markdownToCarve('> [!custom-type] Title\n> body\n')
+  assert.match(result.source, /^::: note "Title"/)
+  assert.ok(result.losses.some((loss) => loss.includes('custom-type')))
+})

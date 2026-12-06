@@ -61,7 +61,18 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
       const markerCount = (items: TreeNode[]): number => items.reduce((count, item) => count + (item.type === 'text' ? (item.value?.match(/%%/g)?.length ?? 0) : 0), 0)
       if (markerCount(node.children) % 2) {
         let end = position + 1
-        while (end < nodes.length && !(nodes[end].type === 'paragraph' && markerCount(nodes[end].children ?? []) % 2)) end++
+        const odd = (item: TreeNode): boolean => item.type === 'paragraph' ? markerCount(item.children ?? []) % 2 === 1 : (writtenLines(item).join('\n').match(/%%/g)?.length ?? 0) % 2 === 1
+        while (end < nodes.length && !odd(nodes[end])) end++
+        if (end < nodes.length && nodes[end].type !== 'paragraph') {
+          // The comment closes inside a heading, list or quote: hide that whole block rather than expose part of it.
+          const [before, hiddenStart] = splitAtMarker(node.children, 'last')
+          const hidden = [...inlineLines(hiddenStart), '', ...nodes.slice(position + 1, end + 1).flatMap((item) => [...writtenLines(item), ''])].slice(0, -1)
+          losses.push(`text after a comment that ends inside a ${nodes[end].type.replace('_', ' ')} kept in the comment`)
+          if (before.length) output.push({ type: 'paragraph', children: transformInline(trimInline(before), options, losses) })
+          output.push(...hidden.map((line) => ({ type: 'comment', form: 'line', value: line })))
+          position = end
+          continue
+        }
         if (end < nodes.length) {
           const between = nodes.slice(position + 1, end)
           if (between.every((item) => item.type === 'paragraph')) {
@@ -103,7 +114,7 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
     }
     if (node.type === 'block_quote' && node.children?.[0]?.type === 'paragraph') {
       const first = node.children[0]
-      const marker = /^\[!([a-z]+)\]([-+])?(?:[ \t]+([^\n]*))?/i.exec(first.children?.[0]?.value ?? '')
+      const marker = /^\[!([a-z][\w-]*)\]([-+])?(?:[ \t]+([^\n]*))?/i.exec(first.children?.[0]?.value ?? '')
       if (marker) {
         if (marker[2]) losses.push('callout fold state dropped')
         const kind = marker[1].toLowerCase()
@@ -203,6 +214,12 @@ function transformInline(nodes: TreeNode[], options: Options, losses: string[]):
         out.push({ ...node, href: prefix + encodeURIComponent(name) + (href.includes('#') ? href.slice(href.indexOf('#')) : '') })
         continue
       }
+      // A Markdown note converted in the same batch is linked as its Carve copy.
+      if (/\.md$/i.test(path) && options.resolve?.(path) === 'carve') {
+        const hrefPath = href.split('#', 1)[0]
+        out.push({ ...node, href: hrefPath.replace(/\.md$/i, '.crv') + href.slice(hrefPath.length) })
+        continue
+      }
     }
     if (node.type !== 'text') {
       if (node.children && !['code_span', 'raw_inline', 'verbatim', 'math_inline', 'link', 'image', 'inline_extension'].includes(node.type)) out.push({ ...node, children: transformInline(node.children, options, losses) })
@@ -248,6 +265,7 @@ function transformInline(nodes: TreeNode[], options: Options, losses: string[]):
             const name = options.targetPath?.split('/').at(-1) ?? options.sourcePath.split('/').at(-1)!.replace(/\.md$/i, '.crv')
             explicit = target.slice(0, target.lastIndexOf('/') + 1) + name + path.slice(target.length)
           } else if (options.resolve?.(target) === 'markdown' && !/\.md$/i.test(target)) explicit = target + '.md' + path.slice(target.length)
+          else if (/\.md$/i.test(target) && options.resolve?.(target) === 'carve') explicit = target.replace(/\.md$/i, '.crv') + path.slice(target.length)
         }
         const self = Boolean(options.sourcePath) && options.resolvePath?.(target) === options.sourcePath
         if (match[1] && !self && options.resolve?.(target) === 'markdown') {
