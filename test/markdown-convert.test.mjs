@@ -525,3 +525,8 @@ test('a callout marker inside a code block does not shift the real callout', () 
   const quote = callout.children.find((node) => node.type === 'block_quote')
   assert.doesNotMatch(JSON.stringify(quote), /After/)
 })
+
+test('dotted note names convert as notes, not attachments', () => {
+  const options = { sourcePath: 'A.md', resolve: () => 'carve', resolvePath: (target) => target === 'Guide.v1' ? 'Guide.v1.md' : null }
+  assert.equal(markdownToCarve('[[Guide.v1]] and ![[Guide.v1]]\n', options).source, ':wiki[Guide.v1.crv] and :wiki[Guide.v1.crv]{embed}\n')
+})

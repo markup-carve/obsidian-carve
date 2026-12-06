@@ -263,7 +263,9 @@ function transformInline(nodes: TreeNode[], options: Options, losses: string[]):
       const path = divider < 0 ? match[2] : match[2].slice(0, divider)
       const alias = divider < 0 ? undefined : match[2].slice(divider + 1).replaceAll('\\|', '|')
       const target = path.split('#', 1)[0]
-      if (match[1] && /\.[^./]+$/.test(target) && !/\.(?:crv|md)$/i.test(target)) {
+      // A dotted note name such as `Guide.v1` looks like an attachment until the vault says it is a note.
+      const note = /\.md$/i.test(options.resolvePath?.(target) ?? '')
+      if (match[1] && !note && /\.[^./]+$/.test(target) && !/\.(?:crv|md)$/i.test(target)) {
         const name = target.split('/').at(-1)!
         const size = alias?.match(/^(\d+)(?:x(\d+))?$/)
         // Carve resolves a bare path against the note's folder, Obsidian against the vault, so write what Obsidian found.
@@ -284,6 +286,7 @@ function transformInline(nodes: TreeNode[], options: Options, losses: string[]):
             explicit = target.slice(0, target.lastIndexOf('/') + 1) + name + path.slice(target.length)
           } else if (options.resolve?.(target) === 'markdown' && !/\.md$/i.test(target)) explicit = target + '.md' + path.slice(target.length)
           else if (/\.md$/i.test(target) && options.resolve?.(target) === 'carve') explicit = target.replace(/\.md$/i, '.crv') + path.slice(target.length)
+          else if (note && /\.[^./]+$/.test(target) && options.resolve?.(target) === 'carve') explicit = target + '.crv' + path.slice(target.length)
         }
         const self = Boolean(options.sourcePath) && options.resolvePath?.(target) === options.sourcePath
         if (match[1] && !self && options.resolve?.(target) === 'markdown') {
