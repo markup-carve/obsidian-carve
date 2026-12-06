@@ -615,3 +615,14 @@ test('an unresolved extensionless embed stays a wiki embed', () => {
   assert.doesNotMatch(result.source, /\{\{/)
   assert.ok(result.losses.some((loss) => loss.includes('Missing')))
 })
+
+test('a comment with a line break before a list converts without a writer error', () => {
+  const nodes = parse(markdownToCarve('a %%\ncontinued\n\n- item\n\n%% after\n').source).children
+  assert.ok(!nodes.some((node) => node.type === 'list'))
+  assert.ok(nodes.some((node) => node.type === 'paragraph' && JSON.stringify(node).includes('after')))
+})
+
+test('a dotted name that resolves to a Carve note gets its extension', () => {
+  const options = { sourcePath: 'A.md', resolve: () => 'carve', resolvePath: (target) => target === 'Guide.v1' ? 'Guide.v1.crv' : null }
+  assert.equal(markdownToCarve('[[Guide.v1]]\n', options).source, ':wiki[Guide.v1.crv]\n')
+})

@@ -234,7 +234,9 @@ const inlineLines = (parts: TreeNode[]): string[] => {
   return trimmed.length ? writeNodes([{ type: 'paragraph', children: trimmed }]).split('\n') : []
 }
 function trimInline(parts: TreeNode[]): TreeNode[] {
-  const out = parts.filter((part, index) => !(part.type === 'soft_break' && (index === 0 || index === parts.length - 1)))
+  const out = parts.filter((part) => part.type !== 'text' || part.value)
+  while (out[0]?.type === 'soft_break') out.shift()
+  while (out.at(-1)?.type === 'soft_break') out.pop()
   if (out[0]?.type === 'text') out[0] = textNode((out[0].value ?? '').replace(/^\s+/, ''))
   const last = out.length - 1
   if (out[last]?.type === 'text') out[last] = textNode((out[last].value ?? '').replace(/\s+$/, ''))
@@ -324,7 +326,7 @@ function transformInline(nodes: TreeNode[], options: Options, losses: string[]):
             explicit = target.slice(0, target.lastIndexOf('/') + 1) + name + path.slice(target.length)
           } else if (options.resolve?.(target) === 'markdown' && !/\.md$/i.test(target)) explicit = target + '.md' + path.slice(target.length)
           else if (/\.md$/i.test(target) && options.resolve?.(target) === 'carve') explicit = target.replace(/\.md$/i, '.crv') + path.slice(target.length)
-          else if (note && /\.[^./]+$/.test(target) && options.resolve?.(target) === 'carve') explicit = target + '.crv' + path.slice(target.length)
+          else if (/\.[^./]+$/.test(target) && !/\.(?:crv|md)$/i.test(target) && (/\.crv$/i.test(resolved ?? '') || (note && options.resolve?.(target) === 'carve'))) explicit = target + '.crv' + path.slice(target.length)
         }
         const self = Boolean(options.sourcePath) && options.resolvePath?.(target) === options.sourcePath
         if (match[1] && !self && options.resolve?.(target) === 'markdown') {
