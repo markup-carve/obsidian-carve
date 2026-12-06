@@ -851,8 +851,8 @@ export class CarveView extends TextFileView implements HoverParent {
     let copied: 'carve' | 'plain'
     try {
       copied = await writeCarveClipboard(navigator.clipboard, payload, { rich: !Platform.isMobile, ClipboardItem: window.ClipboardItem })
-    } catch { new Notice('Carve: the clipboard refused the flattened activeDocument.'); return }
-    const lead = copied === 'plain' && !Platform.isMobile ? 'Copied as a single document, as plain text only.' : 'Copied as a single activeDocument.'
+    } catch { new Notice('Carve: the clipboard refused the flattened document.'); return }
+    const lead = copied === 'plain' && !Platform.isMobile ? 'Copied as a single document, as plain text only.' : 'Copied as a single document.'
     new Notice(flattenSummary(result, lead))
   }
 
@@ -867,7 +867,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const source = this.file?.path
     if (!source) return
     const destination = flattenedPath(source, (path) => this.plugin.gateway.mtime(path) !== null)
-    if (destination === null) { new Notice('Carve: no free name left for a flattened copy of this activeDocument.'); return }
+    if (destination === null) { new Notice('Carve: no free name left for a flattened copy of this document.'); return }
     const result = await this.flatten()
     if (!result) return
     try { await this.app.vault.create(destination, result.text) } catch { new Notice(`Carve: could not write ${destination}.`); return }
@@ -890,7 +890,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const source = this.file?.path
     if (!source) return
     const folder = bundlePath(source, (path) => this.plugin.exists(path))
-    if (folder === null) { new Notice('Carve: no free name left for a bundle of this activeDocument.'); return }
+    if (folder === null) { new Notice('Carve: no free name left for a bundle of this document.'); return }
     const plan = await planBundle(this.getViewData(), { sourcePath: source, gateway: this.plugin.gateway, cache: this.plugin.includeCache })
     try {
       await this.plugin.makeFolder(folder)
