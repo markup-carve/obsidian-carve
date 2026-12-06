@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- Clicking a missing Carve wiki link creates a Carve note with the configured template. (#166)
+- Carve notes restore their cursor and scroll positions when reopened or reached through history. (#167)
+
 ### Fixes
 
 - In a narrow pane, such as beside an open sidebar or in a split, the inspector moves below the note instead of overlapping it. The layout switched only by window width.

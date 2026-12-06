@@ -15,6 +15,7 @@ import { changeAt, collectReviewItems, reviewEdit, reviewAllSource, replyEdit, s
 import { CarveSearchModal, linkCandidates, showIssueNotice } from './view-helpers'
 import { CarveSettingTab, isViewMode } from './settings'
 import { convertLegacyWiki, convertLegacyWikiEdits, includePathForWikiTarget, preferChangedWikiBuffer } from './wiki-convert'
+import { missingWikiPath } from './navigation-state'
 
 import { CARVE_VIEW_TYPE, CarveView, type CarveViewMode } from './carve-view'
 export { CARVE_VIEW_TYPE, CarveView, type CarveViewMode } from './carve-view'
@@ -219,15 +220,37 @@ export default class CarvePlugin extends Plugin {
     let number = 0
     let path: string
     do { path = normalizePath(`${parent.path}/${number ? `Untitled ${number}` : 'Untitled'}.crv`); number++ } while (this.exists(path))
+    await this.createNoteAt(path, false)
+  }
+  private async createNoteAt(path: string, newTab: boolean): Promise<void> {
     const created = (moment as unknown as () => { format(pattern: string): string })()
     const title = path.slice(path.lastIndexOf('/') + 1).replace(/\.crv$/i, '')
     const template = await this.readTemplate()
     const result = template === null ? { text: '', cursor: null, unknown: [] } : applyTemplate(template, { title, formatDate: (pattern) => created.format(pattern) })
     if (result.unknown.length) new Notice(`Carve: unknown template placeholder ${result.unknown.map((name) => `:tpl[${name}]`).join(', ')}`)
+    const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
+    if (folder) {
+      let current = ''
+      for (const part of folder.split('/')) { current = current ? `${current}/${part}` : part; await this.makeFolder(current) }
+    }
     const file = await this.app.vault.create(path, result.text)
-    const leaf = this.app.workspace.getLeaf(false)
+    const leaf = this.app.workspace.getLeaf(newTab)
     await leaf.setViewState({ type: CARVE_VIEW_TYPE, state: { file: file.path, mode: 'source' }, active: true })
     if (leaf.view instanceof CarveView) leaf.view.placeCaret(result.cursor ?? result.text.length)
+  }
+  openWikiLink(target: string, sourcePath: string, newTab: boolean): Promise<void> {
+    const clean = safeDecodeURIComponent(target)
+    if (clean.startsWith('#')) return this.app.workspace.openLinkText(clean, sourcePath, newTab)
+    const existing = this.resolveWiki(clean, sourcePath)
+    const parent = this.app.fileManager.getNewFileParent(sourcePath).path
+    const path = missingWikiPath(clean, sourcePath, parent)
+    if (existing || !path) return this.app.workspace.openLinkText(withCrvExtension(clean), sourcePath, newTab)
+    this.noteQueue = this.noteQueue.then(async () => {
+      const current = this.resolveWiki(clean, sourcePath)
+      if (current) { await this.app.workspace.openLinkText(withCrvExtension(clean), sourcePath, newTab); return }
+      await this.createNoteAt(path, newTab)
+    }).catch((error: unknown) => { console.error('Carve: create linked note', error); new Notice('Carve: could not create the linked note.') })
+    return this.noteQueue
   }
   private newNoteParent(): TFolder {
     const folder = this.settings.newNoteFolder.trim()
