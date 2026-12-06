@@ -535,3 +535,14 @@ test('an extensionless embed of an image converts to that image', () => {
   const options = { sourcePath: 'Notes/A.md', resolvePath: (target) => target === 'photo' ? 'Attachments/photo.png' : null }
   assert.equal(markdownToCarve('![[photo]]\n', options).source, '![photo.png](/Attachments/photo.png)\n')
 })
+
+test('a comment opened in a heading hides the blocks after it', () => {
+  const nodes = parse(markdownToCarve('# Heading %%\n\nsecret\n\n%%\n').source).children
+  assert.equal(nodes[0].type, 'heading')
+  assert.ok(!nodes.some((node) => node.type === 'paragraph' && JSON.stringify(node).includes('secret')))
+})
+
+test('a comment that closes on its own line after a list writes no empty paragraph', () => {
+  const nodes = parse(markdownToCarve('a %%\n\n- secret\n\n%%\n').source).children
+  assert.deepEqual(nodes.map((node) => node.type).filter((type) => type !== 'comment'), ['paragraph'])
+})

@@ -57,7 +57,9 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
   const output: TreeNode[] = []
   for (let position = 0; position < nodes.length; position++) {
     const node = nodes[position]
-    if (node.type === 'paragraph' && node.children && (node.children[0]?.value ?? '').trim() !== '%%') {
+    if ((node.type === 'paragraph' || node.type === 'heading') && node.children && (node.children[0]?.value ?? '').trim() !== '%%') {
+      // The text before the comment keeps its block: a heading stays a heading.
+      const opener = (children: TreeNode[]): TreeNode => node.type === 'heading' ? { ...node, children } : { type: 'paragraph', children }
       const markerCount = (items: TreeNode[]): number => items.reduce((count, item) => count + (item.type === 'text' ? (item.value?.match(/%%/g)?.length ?? 0) : 0), 0)
       if (markerCount(node.children) % 2) {
         let end = position + 1
@@ -68,14 +70,14 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
           const [before, hiddenStart] = splitAtMarker(node.children, 'last')
           const hidden = [...inlineLines(hiddenStart), '', ...nodes.slice(position + 1, end + 1).flatMap((item) => [...writtenLines(item), ''])].slice(0, -1)
           losses.push(`text after a comment that ends inside a ${nodes[end].type.replace('_', ' ')} kept in the comment`)
-          if (before.length) output.push({ type: 'paragraph', children: transformInline(trimInline(before), options, losses) })
+          if (trimInline(before).length) output.push(opener(transformInline(trimInline(before), options, losses)))
           output.push(...hidden.map((line) => ({ type: 'comment', form: 'line', value: line })))
           position = end
           continue
         }
         if (end < nodes.length) {
           const between = nodes.slice(position + 1, end)
-          if (between.every((item) => item.type === 'paragraph')) {
+          if (node.type === 'paragraph' && between.every((item) => item.type === 'paragraph')) {
             let parts = node.children.slice()
             for (const item of [...between, nodes[end]]) parts = [...parts, textNode('\n\n'), ...item.children!]
             const converted = transformInline(parts, options, losses)
@@ -85,9 +87,9 @@ function transformBlocks(nodes: TreeNode[], options: Options, losses: string[], 
             const [before, hiddenStart] = splitAtMarker(node.children, 'last')
             const [hiddenEnd, after] = splitAtMarker(nodes[end].children!, 'first')
             const hidden = [...inlineLines(hiddenStart), '', ...between.flatMap((item) => [...writtenLines(item), '']), ...inlineLines(hiddenEnd)]
-            if (before.length) output.push({ type: 'paragraph', children: transformInline(trimInline(before), options, losses) })
+            if (trimInline(before).length) output.push(opener(transformInline(trimInline(before), options, losses)))
             output.push(...hidden.map((line) => ({ type: 'comment', form: 'line', value: line })))
-            if (after.length) output.push({ type: 'paragraph', children: transformInline(trimInline(after), options, losses) })
+            if (trimInline(after).length) output.push({ type: 'paragraph', children: transformInline(trimInline(after), options, losses) })
           }
           position = end
           continue
