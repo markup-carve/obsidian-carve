@@ -109,6 +109,7 @@ Run **Carve: Create new note** to create a `.crv` note in Obsidian's new-note fo
   through Obsidian's Page preview (its "Carve" source setting can drop the
   modifier), Carve targets in the plugin's own preview. Missing targets use the theme's
   unresolved link styling in Reading, Live split, and Source Live Preview.
+- Hover a footnote reference in Reading or Live split to read the footnote.
 - Frontmatter appears in the plugin's Properties inspector.
 - Tags and headings feed the plugin's Tags and Outline inspectors.
 - The Backlinks inspector includes links from Carve and Markdown notes.

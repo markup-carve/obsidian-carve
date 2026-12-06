@@ -271,6 +271,8 @@ keeping link text, titles, attributes, queries, and fragments intact.
   in Obsidian's Page preview (its "Carve" source setting can drop the
   modifier), Carve targets in the plugin's own preview. The same behavior applies to
   Reading, Live split, embed titles, and Source Live Preview links.
+- Hovering a footnote reference in Reading or Live split shows the footnote's
+  text in a popover, without the modifier key.
 - Missing wikilink targets have Obsidian's unresolved link class in Reading,
   Live split, and Source Live Preview.
 - Source and Live split remember the main cursor and editor scroll position. Reading and Live split remember preview scroll position. Both kinds of position return when the tab reopens or navigation history restores the note; heading links still go to their heading.
