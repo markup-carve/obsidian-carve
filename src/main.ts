@@ -107,8 +107,8 @@ export default class CarvePlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => { if (file instanceof TFolder) { menu.addItem((item) => item.setTitle('New Carve note').setIcon('file-plus').onClick(() => void this.createCarveNote(file))); menu.addItem((item) => item.setTitle('Convert Markdown notes to Carve').setIcon('file-symlink').onClick(() => void this.convertMarkdownFolder(file))) } }))
     this.registerReviewCommands()
     this.addCommand({ id: 'new-note', name: 'Create new note', callback: () => void this.createCarveNote(this.newNoteParent()) })
-    this.addCommand({ id: 'convert-markdown-note', name: 'Convert Markdown note to Carve', checkCallback: (checking) => { const file = this.app.workspace.getActiveFile(); if (file?.extension !== 'md') return false; if (!checking) void this.convertMarkdownNote(file, false); return true } })
-    this.addCommand({ id: 'replace-markdown-note', name: 'Replace Markdown note with Carve', checkCallback: (checking) => { const file = this.app.workspace.getActiveFile(); if (file?.extension !== 'md') return false; if (!checking) new ReviewConfirmModal(this.app, `Replace ${file.path} with a Carve note?`, () => void this.convertMarkdownNote(file, true)).open(); return true } })
+    this.addCommand({ id: 'convert-markdown-note', name: 'Convert Markdown note', checkCallback: (checking) => { const file = this.app.workspace.getActiveFile(); if (file?.extension !== 'md') return false; if (!checking) void this.convertMarkdownNote(file, false); return true } })
+    this.addCommand({ id: 'replace-markdown-note', name: 'Convert and replace Markdown note', checkCallback: (checking) => { const file = this.app.workspace.getActiveFile(); if (file?.extension !== 'md') return false; if (!checking) new ReviewConfirmModal(this.app, `Replace ${file.path} with a Carve note?`, () => void this.convertMarkdownNote(file, true)).open(); return true } })
     for (const [id, name, mode] of [['reading-view', 'Open reading view', 'preview'], ['source-view', 'Open source view', 'source'], ['split-view', 'Open live split view', 'split'], ['visual-view', 'Open experimental visual editor', 'visual']] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view) return false; if (!checking) view.setMode(mode); return true } })
     this.addCommand({ id: 'show-parse-issues', name: 'Show parse issues', checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view || (view.getMode() !== 'source' && view.getMode() !== 'split')) return false; return checking || view.showParseIssues() } })
     this.addCommand({ id: 'format-document', name: 'Format document', checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view?.file || (view.getMode() !== 'source' && view.getMode() !== 'split')) return false; if (!checking) view.formatDocument(); return true } })
@@ -311,8 +311,14 @@ export default class CarvePlugin extends Plugin {
       try { created.push(await this.app.vault.create(item.path, item.result.source)) }
       catch (error) {
         console.error(`Carve: could not create ${item.path}`, error)
-        for (const file of created) await this.app.vault.trash(file, true)
-        new Notice(`Carve: could not create ${item.path}; the ${created.length} notes created before it were moved to the trash.`)
+        const left: string[] = []
+        for (const file of created) {
+          const removed = await this.app.fileManager.trashFile(file).catch((trashError: unknown) => { console.error(`Carve: could not remove ${file.path}`, trashError); return false })
+          if (!removed) left.push(file.path)
+        }
+        new Notice(left.length
+          ? `Carve: could not create ${item.path}; these notes created before it could not be removed: ${left.join(', ')}.`
+          : `Carve: could not create ${item.path}; the ${created.length} notes created before it were removed.`)
         return
       }
     }

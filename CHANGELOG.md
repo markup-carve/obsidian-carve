@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixes
+
+- When a folder conversion fails partway, the notes it already created go where Obsidian's "Deleted files" setting says, instead of always to the system trash. (#208)
+- The Markdown conversion commands are now **Carve: Convert Markdown note** and **Carve: Convert and replace Markdown note**, without the plugin name repeated. (#208)
+
 ## 0.2.3 (2026-12-06)
 
 Markdown notes convert to Carve, the Source toolbar writes Carve 0.2 syntax and covers every inline mark, and images paste in as attachments.
