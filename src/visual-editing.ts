@@ -42,16 +42,16 @@ export function applyVisualInputRule(surface: HTMLElement, selection: Selection 
     block.textContent = text.slice(task[0].length); block.prepend(checkbox); placeCaretAtEnd(block); return true
   }
   if (!/^(?:P|DIV)$/.test(block.tagName)) return false
-  const heading = /^(#{1,6})\s/.exec(text)
+  const heading = /^(={1,6}|#{1,6})\s/.exec(text)
   if (heading) {
     const replacement = createEl(`h${heading[1].length}` as keyof HTMLElementTagNameMap)
     replacement.textContent = text.slice(heading[0].length)
     if (!replacement.textContent) replacement.append(createEl('br'))
     block.replaceWith(replacement); placeCaretAtStart(replacement); return true
   }
-  const list = /^(?:[-*] |1[.)] )$/.exec(text)
+  const list = /^(?:[-*] |1[.)] |\. )$/.exec(text)
   if (list) {
-    const parent = createEl(list[0].startsWith('1') ? 'ol' : 'ul')
+    const parent = createEl(/^[1.]/.test(list[0]) ? 'ol' : 'ul')
     const item = createEl('li'); item.append(createEl('br')); parent.append(item)
     block.replaceWith(parent); placeCaretAtStart(item); return true
   }
@@ -59,7 +59,7 @@ export function applyVisualInputRule(surface: HTMLElement, selection: Selection 
     const quote = createEl('blockquote'); quote.append(createEl('br'))
     block.replaceWith(quote); placeCaretAtStart(quote); return true
   }
-  if (text === '--- ') {
+  if (text === '*** ' || text === '--- ') {
     const rule = createEl('hr'); const paragraph = createEl('p'); paragraph.append(createEl('br'))
     block.replaceWith(rule, paragraph); placeCaretAtStart(paragraph); return true
   }

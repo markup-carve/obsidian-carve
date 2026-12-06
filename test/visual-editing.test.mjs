@@ -44,7 +44,7 @@ test('a typed `+` is the continuation marker, not a bullet, so it opens no list'
 })
 
 test('horizontal-rule and code-fence input rules create visual blocks', () => {
-  for (const [source, expected] of [['--- ', '<hr><p><br></p>'], ['``` ', '<pre><br></pre>']]) {
+  for (const [source, expected] of [['*** ', '<hr><p><br></p>'], ['--- ', '<hr><p><br></p>'], ['``` ', '<pre><br></pre>']]) {
     const surface = document.createElement('article'); const paragraph = document.createElement('p'); paragraph.textContent = source; surface.append(paragraph); document.body.append(surface)
     assert.equal(applyVisualInputRule(surface, selectTextNode(paragraph, source.length)), true)
     assert.equal(surface.innerHTML, expected)

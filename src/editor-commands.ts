@@ -29,8 +29,9 @@ export function inlineFormatEdit(source: string, from: number, to: number, open:
 
 export function headingEdit(source: string, lineFrom: number, lineTo: number, level: 0 | 1 | 2 | 3 | 4 | 5 | 6): FormatEdit {
   const line = source.slice(lineFrom, lineTo)
-  const marker = /^(#{1,6})[ \t]+/.exec(line)?.[0] ?? ''
-  const insert = level === 0 ? '' : `${'#'.repeat(level)} `
+  // `#` headings still parse, so the toolbar replaces them with Carve's canonical `=` marker.
+  const marker = /^(?:={1,6}|#{1,6})[ \t]+/.exec(line)?.[0] ?? ''
+  const insert = level === 0 ? '' : `${'='.repeat(level)} `
   return { changes: [{ from: lineFrom, to: lineFrom + marker.length, insert }], anchor: lineFrom + insert.length, head: lineFrom + insert.length }
 }
 
@@ -98,12 +99,47 @@ export function simpleTableEdit(source: string, at: number, direction: TableDire
 export type LinePrefix = 'bullet' | 'ordered' | 'task' | 'quote'
 export function linePrefixEdit(source: string, lineFrom: number, lineTo: number, kind: LinePrefix): FormatEdit {
   const line = source.slice(lineFrom, lineTo)
-  const prefixes: Record<LinePrefix, RegExp> = { bullet: /^[-*] [ \t]*/, ordered: /^(?:(?:\.|[0-9]+[.)]|(?:[A-Za-z]|[ivxlcdm]+|[IVXLCDM]+)\)) |(?:[A-Za-z]|[ivxlcdm]+|[IVXLCDM]+)\. {2})[ \t]*/, task: /^[-*] [ \t]*\[[ xX_>?/!-]\] [ \t]*/, quote: /^>[ \t]+/ }
-  const insertions: Record<LinePrefix, string> = { bullet: '- ', ordered: '1. ', task: '- [ ] ', quote: '> ' }
+  const prefixes: Record<LinePrefix, RegExp> = { bullet: /^[-*] [ \t]*/, ordered: /^(?:(?:\.|[0-9]+[.)]|(?:[A-Za-z]|[ivxlcdm]+|[IVXLCDM]+)\)) |(?:[A-Za-z]|[ivxlcdm]+|[IVXLCDM]+)\. {2})[ \t]*/, task: /^[-*] [ \t]*\[[ xX_>?/!-]\] [ \t]*/, quote: /^>(?:[ \t]+|$)/ }
+  const insertions: Record<LinePrefix, string> = { bullet: '- ', ordered: '. ', task: '- [ ] ', quote: '> ' }
   const own = prefixes[kind].exec(line)?.[0] ?? ''
-  const any = /^(?:[-*] [ \t]*(?:\[[ xX_>?/!-]\] [ \t]*)?|>[ \t]+)/.exec(line)?.[0] ?? ''
+  const any = /^(?:[-*] [ \t]*(?:\[[ xX_>?/!-]\] [ \t]*)?|>(?:[ \t]+|$))/.exec(line)?.[0] ?? ''
   const insert = own ? '' : insertions[kind]
   return { changes: [{ from: lineFrom, to: lineFrom + (own ? own.length : any.length), insert }], anchor: lineFrom + insert.length, head: lineFrom + insert.length }
+}
+
+/** Toggles a prefix on every line the selection touches: off when all of them have it, else on where it is missing. */
+export function linePrefixEdits(source: string, from: number, to: number, kind: LinePrefix): FormatEdit {
+  const lines: Array<{ from: number; to: number }> = []
+  let start = source.lastIndexOf('\n', Math.max(0, from - 1)) + 1
+  // A selection ending at the start of a line does not take that line.
+  const last = to > from && source[to - 1] === '\n' ? to - 1 : to
+  while (start <= last) {
+    const end = source.indexOf('\n', start)
+    const lineTo = end < 0 ? source.length : end
+    lines.push({ from: start, to: lineTo })
+    if (end < 0) break
+    start = end + 1
+  }
+  const text = lines.filter((line) => source.slice(line.from, line.to).trim())
+  if (lines.length <= 1 || !text.length) {
+    const line = lines[0] ?? { from, to: from }
+    return linePrefixEdit(source, line.from, line.to, kind)
+  }
+  const has = (line: { from: number; to: number }): boolean => {
+    const edit = linePrefixEdit(source, line.from, line.to, kind)
+    return edit.changes[0].insert === ''
+  }
+  const removing = text.every(has)
+  // Blank lines inside a quote keep the quote going; lists skip them.
+  const targets = kind === 'quote' && !removing ? lines : text
+  const changes = targets.flatMap((line) => {
+    const blank = !source.slice(line.from, line.to).trim()
+    if (blank) return removing ? [] : [{ from: line.from, to: line.to, insert: '>' }]
+    if (has(line) !== removing) return []
+    return linePrefixEdit(source, line.from, line.to, kind).changes
+  })
+  const first = lines[0].from
+  return { changes, anchor: first, head: first }
 }
 
 export function fencedBlockEdit(source: string, from: number, to: number, language = ''): FormatEdit {
@@ -125,15 +161,15 @@ function applyInline(open: string, close = open): Command {
 export function setHeading(view: EditorView, level: 0 | 1 | 2 | 3 | 4 | 5 | 6): boolean {
   const line = view.state.doc.lineAt(view.state.selection.main.head)
   const edit = headingEdit(view.state.doc.toString(), line.from, line.to, level)
-  view.dispatch({ changes: edit.changes, scrollIntoView: true })
+  view.dispatch({ changes: edit.changes, selection: keptCaret(view, edit.changes), scrollIntoView: true })
   return true
 }
 
 export const toggleStrong = applyInline('*')
 export const toggleEmphasis = applyInline('/')
-export const toggleStrike = applyInline('~')
+export const toggleStrike = applyInline('{~', '~}')
 export const toggleCode = applyInline('`')
-export const toggleHighlight = applyInline('=')
+export const toggleHighlight = applyInline('{=', '=}')
 export const createLink: Command = (view): boolean => {
   const selection = view.state.selection.main
   const edit = linkFormatEdit(view.state.doc.toString(), selection.from, selection.to)
@@ -144,14 +180,16 @@ export const createLink: Command = (view): boolean => {
 export function editTable(view: EditorView, direction: TableDirection): boolean {
   const edit = simpleTableEdit(view.state.doc.toString(), view.state.selection.main.head, direction)
   if (!edit) return false
-  view.dispatch({ changes: edit.changes, scrollIntoView: true })
+  view.dispatch({ changes: edit.changes, selection: keptCaret(view, edit.changes), scrollIntoView: true })
   return true
 }
 
 export function setLinePrefix(view: EditorView, kind: LinePrefix): boolean {
-  const line = view.state.doc.lineAt(view.state.selection.main.head)
-  const edit = linePrefixEdit(view.state.doc.toString(), line.from, line.to, kind)
-  view.dispatch({ changes: edit.changes, scrollIntoView: true })
+  const selection = view.state.selection.main
+  const edit = linePrefixEdits(view.state.doc.toString(), selection.from, selection.to, kind)
+  const mapped = view.state.changes(edit.changes)
+  const range = selection.empty ? EditorSelection.single(mapped.mapPos(selection.head, 1)) : EditorSelection.single(mapped.mapPos(selection.anchor, selection.anchor <= selection.head ? -1 : 1), mapped.mapPos(selection.head, selection.anchor <= selection.head ? 1 : -1))
+  view.dispatch({ changes: edit.changes, selection: range, scrollIntoView: true })
   return true
 }
 
@@ -162,16 +200,34 @@ export const wrapCodeBlock: Command = (view): boolean => {
   return true
 }
 
+export function horizontalRuleEdit(source: string, at: number): FormatEdit {
+  const lineFrom = source.lastIndexOf('\n', Math.max(0, at - 1)) + 1
+  const end = source.indexOf('\n', at)
+  const lineTo = end < 0 ? source.length : end
+  const split = source.slice(lineFrom, lineTo).trim() ? lineTo : lineFrom
+  // A rule needs blank lines around it, or Carve reads it as part of the paragraph.
+  const from = source.slice(0, split).replace(/\n*$/, '').length
+  const to = source.length - source.slice(split).replace(/^\n*/, '').length
+  const insert = `${from ? '\n\n' : ''}***\n${to < source.length ? '\n' : ''}`
+  const caret = from + insert.indexOf('***') + 3
+  return { changes: [{ from, to, insert }], anchor: caret, head: caret }
+}
+
 export const insertHorizontalRule: Command = (view): boolean => {
-  const line = view.state.doc.lineAt(view.state.selection.main.head)
-  view.dispatch({ changes: { from: line.from, to: line.to, insert: '***' }, scrollIntoView: true })
+  const edit = horizontalRuleEdit(view.state.doc.toString(), view.state.selection.main.head)
+  view.dispatch({ changes: edit.changes, selection: EditorSelection.cursor(edit.head), scrollIntoView: true })
   return true
+}
+
+/** The caret after a line edit: text it was in keeps it, an edited marker puts it after the new one. */
+function keptCaret(view: EditorView, changes: FormatEdit["changes"]): EditorSelection {
+  return EditorSelection.single(view.state.changes(changes).mapPos(view.state.selection.main.head, 1))
 }
 
 export const insertSimpleTable: Command = (view): boolean => {
   const selection = view.state.selection.main
-  const table = '| Header | Header |\n|  |  |'
-  view.dispatch({ changes: { from: selection.from, to: selection.to, insert: table }, selection: EditorSelection.cursor(selection.from + 2), scrollIntoView: true })
+  const table = '|= Header |= Header |\n|  |  |'
+  view.dispatch({ changes: { from: selection.from, to: selection.to, insert: table }, selection: EditorSelection.single(selection.from + 3, selection.from + 9), scrollIntoView: true })
   return true
 }
 

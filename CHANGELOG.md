@@ -40,6 +40,7 @@ Wiki links follow Carve 0.2, new notes can start from a template, and Visual mod
 
 ### Fixes
 
+- The Source toolbar writes Carve 0.2 syntax: `= Heading`, `{~strike~}`, `{=highlight=}`, `. ` numbered items and a `|=` header row in new tables. It wrote Markdown's `#`, `~`, `=`, `1. ` and a `|---|` row, which Carve renders as text or as a row of dashes. The heading, list and quote buttons keep the caret where it was, the list and quote buttons toggle every line of a selection, and the horizontal rule goes below the current line instead of replacing it. Visual mode also turns a typed `= ` into a heading and `*** ` into a rule. (#203)
 - Visual mode shows the quick table tools under the selected cell. They appeared offset by the sidebar width and the view header. Their position is now set through CSS properties instead of inline styles, as Obsidian's plugin guidelines ask. (#186)
 - Review panel: quote an author name with a pipe, write multi-line replies on one line, and refuse a reply that Carve would read as attributes. (#182)
 - Enter at the end of a list item in Source mode inserts the new item on that line. The edit started inside the next item's hidden markers: on a document with tasks the caret jumped into the next task, and a hidden marker spanning the new line made CodeMirror throw, after which typed text showed on screen but was neither kept nor saved. Live Preview also drops any hidden range an edit stretches across a line break. (#128)
