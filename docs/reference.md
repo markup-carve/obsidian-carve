@@ -51,7 +51,9 @@ The plugin registers `.crv` as its own Obsidian view and provides four modes: A 
   and list items with children. The command palette offers **Fold all**,
   **Unfold all**, **Fold all headings**, and **Toggle fold** without preset hotkeys.
 - **Live split** keeps the CodeMirror source and rendered document side by side
-  and refreshes the preview as you type. Its source pane deliberately remains a
+  and refreshes the preview as you type. The preview scrolls to the block that
+  holds the cursor, and clicking a block in the preview puts the cursor at the
+  start of its source line; content from included files is not mapped. Its source pane deliberately remains a
   conventional highlighted editor because the adjacent pane supplies the
   visual feedback. While the cursor line holds only a list marker (`- `, `1.`,
   `- [ ]`, also inside a quote, never in a code block), the preview keeps its
