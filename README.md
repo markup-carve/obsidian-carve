@@ -81,7 +81,8 @@ Carve tabs reopen in their last view mode. In Source mode, Enter continues order
 lists and renumbers following items.
 
 Switch modes with the book, pencil, and columns icons or the matching
-`Carve: Open ... view` commands.
+`Carve: Open ... view` commands. On a phone one icon switches between Reading
+and the last editing mode, and the ⋮ menu lists every mode.
 
 See the [visual editing reference](docs/reference.md#features) for the complete
 toolbar, keyboard, table, paste, undo, and protected-node behavior.

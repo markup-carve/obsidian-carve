@@ -14,6 +14,7 @@
 
 ### Fixes
 
+- On a phone the view header shows one icon that switches between Reading and the last editing mode, instead of four mode icons that left the note title a few letters wide; the ⋮ menu lists every mode. (#222)
 - Opening a Carve note that is already open with another view mode, for example from a workspace layout or another plugin, now switches the view. Before, the mode changed but the old view stayed on screen.
 - A callout in the Reading view no longer ends with extra space under its last paragraph.
 - A Mermaid diagram wider than the Reading view column scales down to fit, instead of running into the outline beside it.

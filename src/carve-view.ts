@@ -4,7 +4,7 @@ import { EditorView } from '@codemirror/view'
 import { autocompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import { forEachDiagnostic, linter, openLintPanel } from '@codemirror/lint'
 import { parse, type Diagnostic } from '@markup-carve/carve'
-import { FuzzySuggestModal, HoverPopover, Modal, Notice, Platform, TFile, TextFileView, WorkspaceLeaf, setIcon, sanitizeHTMLToDom, finishRenderMath, loadMathJax, loadMermaid, normalizePath, prepareFuzzySearch, renderMath, type App, type HoverParent } from 'obsidian'
+import { FuzzySuggestModal, HoverPopover, Menu, Modal, Notice, Platform, TFile, TextFileView, WorkspaceLeaf, setIcon, sanitizeHTMLToDom, finishRenderMath, loadMathJax, loadMermaid, normalizePath, prepareFuzzySearch, renderMath, type App, type HoverParent } from 'obsidian'
 import { extractMetadata, frontmatterOf, headingsFromDocument, withCrvExtension, type CarveMetadata } from './metadata'
 import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, previewExtensions, renderCarve, safeDecodeURIComponent } from './render'
 import { directiveSiteAt, includeNavigation } from './include-navigation'
@@ -128,10 +128,14 @@ export class CarveView extends TextFileView implements HoverParent {
   async onOpen(): Promise<void> {
     // EditableFileView.onOpen makes the header title editable, so a rename works there as in Markdown.
     await super.onOpen()
-    this.addAction('book-open', 'Reading view', () => this.setMode('preview'))
-    this.addAction('pencil', 'Source view', () => this.setMode('source'))
-    this.addAction('columns-2', 'Live split view', () => this.setMode('split'))
-    this.addAction('paintbrush', 'Experimental visual editor', () => this.setMode('visual'))
+    // A phone header has room for the title and one toggle, as in Obsidian's own Markdown view; the other modes move to the view menu.
+    if (Platform.isPhone) { this.modeAction = this.addAction('pencil', 'Edit', () => this.setMode(this.mode === 'preview' ? this.editMode : 'preview')); this.syncModeAction() }
+    else {
+      this.addAction('book-open', 'Reading view', () => this.setMode('preview'))
+      this.addAction('pencil', 'Source view', () => this.setMode('source'))
+      this.addAction('columns-2', 'Live split view', () => this.setMode('split'))
+      this.addAction('paintbrush', 'Experimental visual editor', () => this.setMode('visual'))
+    }
     // Obsidian mobile hides the status bar, so the parse issue count moves into the view header there.
     if (Platform.isMobile) { this.issueAction = this.addAction('alert-triangle', 'Carve issues', () => showIssueNotice(this.issues)); this.issueAction.hide() }
     // Index writes include this view's own debounced saves. Redrawing an active
@@ -143,7 +147,26 @@ export class CarveView extends TextFileView implements HoverParent {
 
   async onClose(): Promise<void> { if (this.resolveTimer !== null) window.clearTimeout(this.resolveTimer); if (this.positionTimer !== null) window.clearTimeout(this.positionTimer); this.hoverPopover?.unload(); this.destroyEditor() }
   // The mode is part of getState(), so the layout is saved for it to survive a restart.
-  setMode(mode: CarveViewMode): void { if (mode !== this.mode) { this.pendingPosition = this.position(); this.mode = mode; this.app.workspace.requestSaveLayout(); void this.draw().then(() => this.plugin.refreshWordCount()); this.plugin.refreshReview() } }
+  setMode(mode: CarveViewMode): void { if (mode !== this.mode) { this.pendingPosition = this.position(); this.mode = mode; this.syncModeAction(); this.app.workspace.requestSaveLayout(); void this.draw().then(() => this.plugin.refreshWordCount()); this.plugin.refreshReview() } }
+
+  private modeAction: HTMLElement | null = null
+  /** The editing mode the phone toggle returns to from reading. */
+  private editMode: CarveViewMode = 'source'
+
+  private syncModeAction(): void {
+    if (this.mode !== 'preview') this.editMode = this.mode
+    if (!this.modeAction) return
+    const reading = this.mode === 'preview'
+    setIcon(this.modeAction, reading ? 'pencil' : 'book-open')
+    this.modeAction.setAttribute('aria-label', reading ? 'Edit' : 'Reading view')
+  }
+
+  onPaneMenu(menu: Menu, source: string): void {
+    super.onPaneMenu(menu, source)
+    if (!Platform.isPhone) return
+    const modes: [CarveViewMode, string, string][] = [['preview', 'Reading view', 'book-open'], ['source', 'Source view', 'pencil'], ['split', 'Live split view', 'columns-2'], ['visual', 'Experimental visual editor', 'paintbrush']]
+    for (const [mode, title, icon] of modes) menu.addItem((item) => item.setSection('view').setTitle(title).setIcon(icon).setChecked(this.mode === mode).onClick(() => this.setMode(mode)))
+  }
   /**
    * Re-render without touching an open editor's selection or undo history.
    * In split mode only the preview pane is redrawn, because `draw()` destroys
@@ -250,12 +273,14 @@ export class CarveView extends TextFileView implements HoverParent {
       this.pendingSubpath = null
     }
   }
-  getState(): Record<string, unknown> { return { ...super.getState(), mode: this.mode, position: this.position() } }
+  getState(): Record<string, unknown> { return { ...super.getState(), mode: this.mode, editMode: this.editMode, position: this.position() } }
   async setState(state: unknown, result: import('obsidian').ViewStateResult): Promise<void> {
-    const saved = state as { mode?: unknown; position?: unknown } | null
+    const saved = state as { mode?: unknown; editMode?: unknown; position?: unknown } | null
     const mode = saved?.mode
+    if (saved?.editMode === 'source' || saved?.editMode === 'split' || saved?.editMode === 'visual') this.editMode = saved.editMode
     const previous = this.mode, loads = this.loads
     if (mode === 'preview' || mode === 'source' || mode === 'split' || mode === 'visual') this.mode = mode
+    this.syncModeAction()
     this.pendingSubpath = null
     this.savedPosition = readPosition(saved?.position)
     this.pendingPosition = this.savedPosition
