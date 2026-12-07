@@ -478,5 +478,12 @@ body.carve-counting .status-bar-item.plugin-word-count {
 .carve-present .reveal code { font-family: var(--font-monospace); }
 .carve-present .reveal img, .carve-present .reveal svg { max-width: 100%; max-height: 70vh; }
 .carve-present .reveal .controls, .carve-present .reveal .progress { color: var(--interactive-accent); }
+/* The desktop status bar floats over the bottom right corner, where reveal puts its arrows. */
+body:not(.is-mobile) .carve-present:not(:fullscreen) .reveal .controls { bottom: calc(var(--r-controls-spacing, 12px) + 28px); }
+/* On a phone the navigation bar floats over the bottom edge instead. Full screen covers both. */
+body.is-phone .carve-present:not(:fullscreen) .reveal { --carve-present-navbar: calc(var(--navbar-height, 80px) + var(--navbar-bottom-offset, 0px)); }
+body.is-phone .carve-present:not(:fullscreen) .reveal .controls { bottom: calc(var(--r-controls-spacing, 12px) + var(--carve-present-navbar)); }
+body.is-phone .carve-present:not(:fullscreen) .reveal :is(.slide-number, .progress) { bottom: var(--carve-present-navbar); }
+.carve-present .reveal .slide-number a { text-decoration: none; color: inherit; }
 .carve-present .reveal .slide-number { right: auto; left: 8px; background: var(--background-modifier-hover); color: var(--text-muted); }
 .carve-present .copy-code-button { display: none; }

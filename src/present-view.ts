@@ -66,7 +66,7 @@ export class CarvePresentView extends ItemView {
     const sections = splitSlides(slides)
     slides.replaceChildren(...sections)
     if (!sections.length) { slides.createEl('section').createEl('p', { text: 'This note has no content to present.' }) }
-    const deck: InstanceType<typeof Reveal> = new Reveal(reveal, { keyboard: { 70: () => this.toggleFullscreen() }, embedded: true, hash: false, history: false, controls: true, progress: true, slideNumber: 'c/t', keyboardCondition: (): boolean => this.deck === deck && this.app.workspace.getActiveViewOfType(CarvePresentView) === this, width: 1280, height: 720, margin: 0.06 })
+    const deck: InstanceType<typeof Reveal> = new Reveal(reveal, { keyboard: { 70: () => this.toggleFullscreen() }, embedded: true, hash: false, history: false, controls: true, progress: true, slideNumber: 'c/t', keyboardCondition: (): boolean => this.deck === deck && this.app.workspace.getActiveViewOfType(CarvePresentView) === this, width: 1280, height: 720, margin: 0.06, scrollActivationWidth: 0 })
     await deck.initialize()
     if (run !== this.generation) return abandon(deck)
     // reveal resolves `#id` against the main window's document, which a popout does not share.
