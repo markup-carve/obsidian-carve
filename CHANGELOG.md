@@ -17,6 +17,7 @@
 - Opening a Carve note that is already open with another view mode, for example from a workspace layout or another plugin, now switches the view. Before, the mode changed but the old view stayed on screen.
 - A Mermaid diagram wider than the Reading view column scales down to fit, instead of running into the outline beside it.
 - Task lists in the Reading view: in a loose list (blank lines between items) the checkbox sits beside its text instead of on a line above it, task items in an ordered list keep their number, and a done item's strike starts at its text.
+- Source mode keeps a code fence's opening and closing lines as the top and bottom of the block and shows its language, instead of leaving blank lines, and lines up table columns. Before, a cell's width followed its own text, so columns drifted, most of all next to wiki links.
 - When a folder conversion fails partway, the notes it already created go where Obsidian's "Deleted files" setting says, instead of always to the system trash. (#208)
 - The Markdown conversion commands are now **Carve: Convert Markdown note** and **Carve: Convert and replace Markdown note**, without the plugin name repeated. (#208)
 

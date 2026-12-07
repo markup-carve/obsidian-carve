@@ -129,15 +129,33 @@
   user-select: none;
 }
 .carve-editor .carve-live-attribute-line { opacity: 0.9; }
-.carve-editor .carve-live-table-row { border-bottom: 1px solid var(--background-modifier-border); }
+.carve-editor .carve-live-table-row { border-bottom: 1px solid var(--background-modifier-border); font-family: var(--font-monospace); }
 .carve-editor .carve-live-table-cell,
-.carve-editor .carve-live-table-header { display: inline-block; min-width: 7em; padding: 0.15em 0.5em; }
-.carve-editor .carve-live-table-header { font-weight: 700; background: var(--background-secondary); }
+.carve-editor .carve-live-table-header { display: inline; padding: 0.15em 0; }
+.carve-editor .carve-live-table-pad,
+.carve-editor .carve-live-table-gap { display: inline-block; }
+.carve-editor .carve-live-table-gap { width: 2ch; }
+.carve-editor .carve-live-table-header { font-weight: 700; }
+.carve-editor .carve-live-table-row:has(.carve-live-table-header) { background: var(--background-secondary); }
+.carve-editor .carve-live-table-row :is(.carve-live-wikilink, .carve-live-code) { padding: 0; }
+/* Table pads count monospace columns, so smaller badges take the row's size there. */
+.carve-editor .carve-live-table-row :is(.carve-live-footnote-ref, .carve-live-raw-format, .carve-live-attribute) { font-size: inherit; margin: 0; padding: 0; border-width: 0; vertical-align: baseline; }
+.carve-editor .carve-live-table-row .carve-live-footnote-ref { vertical-align: super; line-height: 0; }
+.carve-editor .carve-live-table-row .carve-live-image,
+.carve-editor .carve-live-table-row .carve-live-image-preview {
+  width: 12ch;
+  max-width: 12ch;
+  box-sizing: border-box;
+}
+.carve-editor .carve-live-table-row .carve-live-image { overflow: hidden; white-space: nowrap; }
+.carve-editor .carve-live-table-row .carve-live-image-preview { height: auto; }
 .carve-editor .carve-live-code-block,
 .carve-editor .carve-live-code-block-content {
   font-family: var(--font-monospace);
   background: var(--background-secondary);
 }
+.carve-editor .carve-live-code-fence { color: var(--text-muted); }
+.carve-editor .carve-live-code-language { color: var(--text-muted); font-size: 0.8em; }
 .carve-editor .carve-live-image,
 .carve-editor .carve-live-container-label,
 .carve-editor .carve-live-footnote-def {
