@@ -287,6 +287,8 @@
   margin-block-start: calc((var(--line-height-normal, 1.5) * 1em - var(--checkbox-size, 1em)) / 2);
   margin-inline-end: calc(var(--checkbox-size, 1em) * .5);
 }
+/* An item with nothing but a comment still holds its box's height. */
+:is(.carve-preview, .carve-construct-preview) li.carve-task-item::after { content: ""; display: block; clear: inline-start; }
 :is(.carve-preview, .carve-construct-preview) ol > li.carve-task-item { list-style-type: inherit !important; padding-inline-start: calc(var(--checkbox-size, 1em) * 1.5); }
 :is(.carve-preview, .carve-construct-preview) ol > li.carve-task-item > input[type="checkbox"]:first-child { margin-inline-start: calc(var(--checkbox-size, 1em) * -1.5); }
 /* The visual editor drops the space after a task box (it collapses on an empty item), so the gap is a margin. */
