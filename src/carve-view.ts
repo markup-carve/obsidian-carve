@@ -698,11 +698,12 @@ export class CarveView extends TextFileView implements HoverParent {
   async present(): Promise<void> {
     const file = this.file
     if (!file) return
-    const source = this.source
     const leaf = this.app.workspace.getLeaf('tab')
     await leaf.setViewState({ type: CARVE_PRESENT_VIEW_TYPE, active: true, state: { title: file.basename } })
     if (!(leaf.view instanceof CarvePresentView)) return
-    await leaf.view.show(async (root) => {
+    await leaf.view.show(file.path, async (root, saved) => {
+      // The open buffer first, so unsaved edits count; a save may come from another pane, so then the file.
+      const source = !saved && this.file === file ? this.getViewData() : await this.app.vault.read(file)
       const expansion = await this.expand(source, file.path)
       const article = root.createEl('article', { cls: ['carve-document', 'markdown-rendered'] })
       article.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.settings.extensions), sanitizeHTMLToDom))

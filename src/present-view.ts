@@ -1,4 +1,4 @@
-import { ItemView, type ViewStateResult } from 'obsidian'
+import { ItemView, TFile, debounce, type ViewStateResult } from 'obsidian'
 import Reveal from 'reveal.js'
 import revealCss from 'reveal.js/reveal.css'
 import { splitSlides } from './slides'
@@ -16,6 +16,7 @@ export class CarvePresentView extends ItemView {
   private deck: InstanceType<typeof Reveal> | null = null
   private sheet: { doc: Document; sheet: CSSStyleSheet } | null = null
   private noteTitle = 'Slides'
+  private source: { path: string; fill: (root: HTMLElement, saved: boolean) => Promise<HTMLElement> } | null = null
 
   getViewType(): string { return CARVE_PRESENT_VIEW_TYPE }
   getDisplayText(): string { return `Present: ${this.noteTitle}` }
@@ -37,25 +38,37 @@ export class CarvePresentView extends ItemView {
    * `fill` renders the note into the element it is given, which is in the DOM
    * so diagrams can measure, and returns the article it rendered. The article
    * becomes reveal's `.slides` element, so the link handlers on it keep working.
+   * The slides render again when the note at `path` is saved; `saved` then asks for the file as saved.
    */
-  async show(fill: (root: HTMLElement) => Promise<HTMLElement>): Promise<number> {
+  async show(path: string, fill: (root: HTMLElement, saved: boolean) => Promise<HTMLElement>): Promise<number> {
+    this.source = { path, fill }
+    return this.render(true)
+  }
+
+  /** A save renders the new deck hidden beside the old one and swaps them, so the slide stays and nothing flashes. */
+  private async render(first: boolean): Promise<number> {
+    const source = this.source
+    if (!source) return 0
     const run = ++this.generation
-    this.destroyDeck()
+    if (first) { this.destroyDeck(); this.contentEl.empty() }
     this.ensureStyle()
-    this.contentEl.empty()
     this.contentEl.addClass('carve-present')
-    const reveal = this.contentEl.createDiv({ cls: ['reveal', 'carve-document', 'markdown-rendered'] })
-    const slides = await fill(reveal)
+    const reveal = this.contentEl.createDiv({ cls: ['reveal', 'carve-document', 'markdown-rendered', 'carve-present-pending'] })
+    const abandon = (deck?: InstanceType<typeof Reveal>): number => {
+      try { deck?.destroy() } catch (error) { console.error('Carve: present', error) }
+      reveal.remove()
+      return 0
+    }
+    const slides = await source.fill(reveal, !first)
     // Closed, or shown again, while the note rendered.
-    if (run !== this.generation) return 0
+    if (run !== this.generation) return abandon()
     slides.addClass('slides')
     const sections = splitSlides(slides)
     slides.replaceChildren(...sections)
     if (!sections.length) { slides.createEl('section').createEl('p', { text: 'This note has no content to present.' }) }
-    this.deck = new Reveal(reveal, { embedded: true, hash: false, history: false, controls: true, progress: true, slideNumber: 'c/t', keyboardCondition: () => this.app.workspace.getActiveViewOfType(CarvePresentView) === this, width: 1280, height: 720, margin: 0.06 })
-    const deck = this.deck
+    const deck: InstanceType<typeof Reveal> = new Reveal(reveal, { keyboard: { 70: () => this.toggleFullscreen() }, embedded: true, hash: false, history: false, controls: true, progress: true, slideNumber: 'c/t', keyboardCondition: (): boolean => this.deck === deck && this.app.workspace.getActiveViewOfType(CarvePresentView) === this, width: 1280, height: 720, margin: 0.06 })
     await deck.initialize()
-    if (run !== this.generation) { this.destroyDeck(); return 0 }
+    if (run !== this.generation) return abandon(deck)
     // reveal resolves `#id` against the main window's document, which a popout does not share.
     slides.addEventListener('click', (event) => {
       const link = (event.target as Element | null)?.closest?.('a[href^="#"]')
@@ -68,8 +81,17 @@ export class CarvePresentView extends ItemView {
       const { h, v } = deck.getIndices(slide)
       deck.slide(h, v)
     }, true)
+    const at = this.deck?.getIndices()
+    const focused = first || (this.app.workspace.getActiveViewOfType(CarvePresentView) === this && this.contentEl.contains(this.contentEl.doc.activeElement))
+    this.destroyDeck()
+    for (const previous of Array.from(this.contentEl.children)) if (previous !== reveal) previous.remove()
+    reveal.removeClass('carve-present-pending')
+    this.deck = deck
+    deck.layout()
+    if (at) deck.slide(Math.min(at.h, deck.getHorizontalSlides().length - 1), at.v)
     reveal.tabIndex = 0
-    reveal.focus()
+    // A save while editing in another pane must not pull the focus over.
+    if (focused) reveal.focus()
     this.listenForKeys()
     return sections.length
   }
@@ -80,6 +102,17 @@ export class CarvePresentView extends ItemView {
   onload(): void {
     // The tab can move to a popout window, which needs the stylesheet and its own key listener.
     this.registerEvent(this.app.workspace.on('layout-change', () => { if (!this.deck) return; this.ensureStyle(); this.listenForKeys() }))
+    const refresh = debounce(() => { void this.render(false) }, 300, true)
+    // Entering full screen in a popout resizes no main window, so reveal does not measure on its own.
+    this.registerDomEvent(this.contentEl, 'fullscreenchange', () => this.deck?.layout())
+    this.registerEvent(this.app.vault.on('modify', (file) => { if (file.path === this.source?.path) refresh() }))
+    this.registerEvent(this.app.vault.on('rename', (file, old) => {
+      if (old !== this.source?.path || !(file instanceof TFile)) return
+      this.source.path = file.path
+      this.noteTitle = file.basename
+      ;(this.leaf as unknown as { updateHeader?: () => void }).updateHeader?.()
+      ;(this as unknown as { titleEl?: HTMLElement }).titleEl?.setText(this.getDisplayText())
+    }))
   }
 
   private readonly keyDocuments = new WeakSet<Document>()
@@ -97,13 +130,19 @@ export class CarvePresentView extends ItemView {
       if (event.ctrlKey || event.metaKey || event.altKey) return
       const target = event.target as HTMLElement | null
       if (target?.closest?.('input, textarea, select, button, [contenteditable]:not([contenteditable="false"])')) return
-      const reveal = this.contentEl.querySelector<HTMLElement>('.reveal')
-      const actions: Record<string, () => void> = { ArrowRight: () => deck.next(), ArrowDown: () => deck.next(), PageDown: () => deck.next(), ' ': () => deck.next(), ArrowLeft: () => deck.prev(), ArrowUp: () => deck.prev(), PageUp: () => deck.prev(), Home: () => deck.slide(0), End: () => deck.slide(deck.getTotalSlides() - 1), Escape: () => deck.toggleOverview(), f: () => void reveal?.requestFullscreen(), F: () => void reveal?.requestFullscreen() }
+      const actions: Record<string, () => void> = { ArrowRight: () => deck.next(), ArrowDown: () => deck.next(), PageDown: () => deck.next(), ' ': () => deck.next(), ArrowLeft: () => deck.prev(), ArrowUp: () => deck.prev(), PageUp: () => deck.prev(), Home: () => deck.slide(0), End: () => deck.slide(deck.getTotalSlides() - 1), Escape: () => deck.toggleOverview(), f: () => this.toggleFullscreen(), F: () => this.toggleFullscreen() }
       const run = actions[event.key]
       if (!run) return
       event.preventDefault()
       run()
     })
+  }
+
+  /** The view's own element goes full screen, not the deck, which a save replaces. */
+  private toggleFullscreen(): void {
+    const doc = this.containerEl.doc
+    if (doc.fullscreenElement) void doc.exitFullscreen()
+    else void this.contentEl.requestFullscreen()
   }
 
   /** An adopted sheet, not a style element: it leaves with the view, also from a popout window. */
@@ -131,6 +170,7 @@ export class CarvePresentView extends ItemView {
 
   async onClose(): Promise<void> {
     this.generation++
+    this.source = null
     this.destroyDeck()
     this.removeStyle()
   }

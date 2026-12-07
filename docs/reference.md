@@ -530,8 +530,9 @@ attributes are removed from the exported copy.
   Breaks and headings inside a list, quote or div do not split. Arrow keys,
   Space and the on-screen arrows move between slides while the tab is active;
   `F` goes full screen and `Esc` shows the overview. The slides use the
-  theme's colors and fonts. They show the note as it was when the command ran,
-  so run it again after editing.
+  theme's colors and fonts. Saving the note redraws the slides and keeps the
+  current one; a change to an included note shows after the next run of the
+  command.
 
 The standalone page embeds its light stylesheet and contains no scripts. Math
 is written as MathML, which browsers render without MathJax or its fonts. Local
