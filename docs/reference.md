@@ -67,7 +67,9 @@ Carve tabs reopen in their last view mode. In Source mode, Enter continues Arabi
 numbered lists and renumbers following items at the same indent.
 
 Use the book, pencil, and columns icons in the view header, or the matching
-`Carve: Open … view` commands.
+`Carve: Open … view` commands. On a phone the header has one icon that switches
+between Reading and the last editing mode, so the note title has room; the
+view's ⋮ menu lists all four modes.
 
 Source and Live split follow three of Obsidian's editor settings: **Spellcheck**,
 **Vim key bindings** and **Readable line length**. Readable line length also
