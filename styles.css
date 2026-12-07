@@ -480,7 +480,6 @@ body.carve-counting .status-bar-item.plugin-word-count {
 }
 .carve-present .reveal:focus { outline: none; }
 .carve-present .reveal .slides { text-align: left; }
-.carve-present .reveal .slides section { height: 100%; }
 .carve-present .reveal h1, .carve-present .reveal h2, .carve-present .reveal h3 { color: var(--text-normal); font-family: var(--font-text); line-height: 1.15; margin: 0 0 .6em; }
 .carve-present .reveal h1 { font-size: 2.2em; }
 .carve-present .reveal h2 { font-size: 1.6em; }
