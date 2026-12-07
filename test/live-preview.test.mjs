@@ -395,10 +395,10 @@ test('a joined emoji counts as one wide glyph', () => {
   const shown = livePresentations(source, [])
   const padAt = (value) => shown.find((item) => item.kind === 'widget' && item.className === 'carve-live-table-pad' && item.at === source.indexOf(value) + value.length)?.style
   assert.equal(padAt(family), padAt('ab'))
-  const rocket = livePresentations('|= Header |\n| \u{1F680} |\n| ab |', [])
+  const rocket = livePresentations('|= Header |\n| \u{1F680} |\n| ab |\n| \u{1F1E9}\u{1F1EA} |', [])
   const pads = rocket.filter((item) => item.kind === 'widget' && item.className === 'carve-live-table-pad').map((item) => item.style)
-  assert.equal(pads.length, 2)
-  assert.equal(pads[0], pads[1])
+  assert.equal(pads.length, 3)
+  assert.equal(new Set(pads).size, 1)
 })
 
 test('table widget labels use displayed character widths', () => {
