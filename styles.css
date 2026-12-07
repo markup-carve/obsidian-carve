@@ -43,6 +43,8 @@
 .carve-include-diagnostics .carve-include-unresolved { color: var(--text-error); }
 .carve-document .admonition.callout { border-radius: var(--callout-radius); }
 .carve-document .callout-title-inner .admonition-title { margin: 0; font: inherit; }
+/* The last block keeps no margin of its own, so the padding alone closes the callout, as in a Markdown callout. */
+.carve-document .callout-content > :last-child { margin-bottom: 0; }
 .carve-visual-shell { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; background: var(--background-primary); }
 .carve-visual-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; padding: .45rem var(--file-margins); border-bottom: 1px solid var(--background-modifier-border); background: var(--background-secondary); }
 .carve-visual-toolbar button { min-width: 2rem; padding: .3rem .55rem; border: 1px solid transparent; border-radius: var(--button-radius); color: var(--text-muted); background: transparent; }

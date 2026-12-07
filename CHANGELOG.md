@@ -15,6 +15,7 @@
 ### Fixes
 
 - Opening a Carve note that is already open with another view mode, for example from a workspace layout or another plugin, now switches the view. Before, the mode changed but the old view stayed on screen.
+- A callout in the Reading view no longer ends with extra space under its last paragraph.
 - A Mermaid diagram wider than the Reading view column scales down to fit, instead of running into the outline beside it.
 - Task lists in the Reading view: in a loose list (blank lines between items) the checkbox sits beside its text instead of on a line above it, task items in an ordered list keep their number, and a done item's strike starts at its text.
 - Source mode keeps a code fence's opening and closing lines as the top and bottom of the block and shows its language, instead of leaving blank lines, and lines up table columns. Before, a cell's width followed its own text, so columns drifted, most of all next to wiki links.
