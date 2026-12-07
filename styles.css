@@ -440,3 +440,34 @@
 body.carve-counting .status-bar-item.plugin-word-count {
   display: none;
 }
+
+/* Carve: Present. reveal.js themes inline 500 KB of fonts each, so the deck takes Obsidian's colors and fonts instead. */
+.view-content.carve-present { padding: 0; overflow: hidden; }
+.carve-present .reveal {
+  height: 100%;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--font-text);
+  font-size: 34px;
+  line-height: 1.4;
+}
+.carve-present .reveal:focus { outline: none; }
+.carve-present .reveal .slides { text-align: left; }
+.carve-present .reveal .slides section { height: 100%; }
+.carve-present .reveal h1, .carve-present .reveal h2, .carve-present .reveal h3 { color: var(--text-normal); font-family: var(--font-text); line-height: 1.15; margin: 0 0 .6em; }
+.carve-present .reveal h1 { font-size: 2.2em; }
+.carve-present .reveal h2 { font-size: 1.6em; }
+.carve-present .reveal h3 { font-size: 1.25em; }
+.carve-present .reveal p, .carve-present .reveal li { margin: .3em 0; }
+.carve-present .reveal ul, .carve-present .reveal ol { display: block; margin-left: 1.2em; }
+.carve-present .reveal a { color: var(--link-color); }
+.carve-present .reveal table { margin: 0; border-collapse: collapse; font-size: .85em; }
+.carve-present .reveal th, .carve-present .reveal td { font-size: inherit; padding: .2em .6em; }
+/* Mermaid writes a pixel max-width; a slide gives the diagram its width instead. */
+.carve-present .reveal .carve-mermaid svg { width: 100%; max-width: 100% !important; height: auto; max-height: 60vh; }
+.carve-present .reveal pre { width: 100%; font-size: .55em; box-shadow: none; }
+.carve-present .reveal code { font-family: var(--font-monospace); }
+.carve-present .reveal img, .carve-present .reveal svg { max-width: 100%; max-height: 70vh; }
+.carve-present .reveal .controls, .carve-present .reveal .progress { color: var(--interactive-accent); }
+.carve-present .reveal .slide-number { background: var(--background-modifier-hover); color: var(--text-muted); }
+.carve-present .copy-code-button { display: none; }

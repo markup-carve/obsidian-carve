@@ -161,6 +161,7 @@ Eight commands prepare documents for use elsewhere:
 - **Copy as Markdown** copies a flattened note as Obsidian Markdown.
 - **Export as Markdown** writes `name.md` beside the note after confirming any losses or overwrite.
 - **Print or save as PDF** opens the system print dialog on desktop.
+- **Present as slides** shows the note as reveal.js slides in a new tab. A `***` break or a level-one heading starts the next slide.
 
 The [includes reference](docs/reference.md#includes) documents path rewriting,
 frontmatter handling, warnings, flattening, bundling, and copy/paste behavior.

@@ -22,6 +22,7 @@ import { convertLegacyWiki, convertLegacyWikiEdits, includePathForWikiTarget, pr
 import { missingWikiPath } from './navigation-state'
 
 import { CARVE_VIEW_TYPE, CarveView, type CarveViewMode } from './carve-view'
+import { CARVE_PRESENT_VIEW_TYPE, CarvePresentView } from './present-view'
 export { CARVE_VIEW_TYPE, CarveView, type CarveViewMode } from './carve-view'
 
 export const CARVE_REVIEW_TYPE = 'carve-review'
@@ -106,6 +107,7 @@ export default class CarvePlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('active-leaf-change', () => { this.scheduleStatus(); this.refreshReview() }))
     this.addSettingTab(new CarveSettingTab(this.app, this))
     this.registerView(CARVE_REVIEW_TYPE, (leaf) => new CarveReviewView(leaf, this))
+    this.registerView(CARVE_PRESENT_VIEW_TYPE, (leaf) => new CarvePresentView(leaf))
     this.registerView(CARVE_VIEW_TYPE, (leaf) => new CarveView(leaf, this)); this.registerExtensions(['crv'], CARVE_VIEW_TYPE); await this.index.start()
     this.registerEvent(this.app.vault.on('modify', (file: TAbstractFile) => this.invalidate(file.path)))
     this.registerEvent(this.app.vault.on('create', (file: TAbstractFile) => { this.invalidate(file.path); this.refreshLinks() }))
@@ -139,6 +141,7 @@ export default class CarvePlugin extends Plugin {
       ['copy-markdown', 'Copy as Markdown', (view: CarveView) => view.copyMarkdown()],
       ['export-markdown', 'Export as Markdown', (view: CarveView) => view.exportMarkdown()],
     ] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view?.file) return false; if (!checking) void run(view); return true } })
+    this.addCommand({ id: 'present', name: 'Present as slides', checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view?.file) return false; if (!checking) void view.present(); return true } })
     if (!Platform.isMobile) this.addCommand({ id: 'print', name: 'Print or save as PDF', checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view?.file) return false; if (!checking) void view.printHtml(); return true } })
     this.scheduleStatus()
   }

@@ -1,3 +1,4 @@
+import { CARVE_PRESENT_VIEW_TYPE, CarvePresentView } from './present-view'
 import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { autocompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
@@ -661,20 +662,7 @@ export class CarveView extends TextFileView implements HoverParent {
     // each node came from. The plain path has no tree, so the open file claims
     // every link - which is also what drops an origin the document wrote.
     if (!expansion) claimRenderedOrigins(article, this.file?.path ?? '')
-    decorateCallouts(article, setIcon)
-    decorateSwitchers(article)
-    this.resolveImages(article, this.file?.path ?? '')
-    await this.resolveEmbeds(article, this.file?.path ?? '', 0)
-    if (serial !== this.renderSerial) return
-    // A math or diagram failure keeps its source on screen and must not cost the inspector.
-    try { await decorateRich(article, { loadMathJax, renderMath, finishRenderMath, loadMermaid }, '', () => serial === this.renderSerial) } catch (error) { console.error('Carve: rich content', error) }
-    if (serial !== this.renderSerial) return
-    const prism = await this.plugin.prism()
-    if (serial !== this.renderSerial) return
-    highlightCodeBlocks(article, prism, sanitizeHTMLToDom)
-    addCopyButtons(article, setIcon, (text) => navigator.clipboard.writeText(text))
-    this.markUnresolved(article)
-    this.wireLinks(article)
+    if (!await this.decorateArticle(article, () => serial === this.renderSerial)) return
     // The outline pairs headings with rendered elements by index, so an
     // expanded document has to report the headings its children contributed.
     if (expansion) metadata.headings = headingsFromDocument(expansion.doc)
@@ -685,6 +673,45 @@ export class CarveView extends TextFileView implements HoverParent {
     if (split) this.followCaret()
     this.restorePosition()
     this.restoreHeading()
+  }
+
+  /** Callouts, images, embeds, math, diagrams, highlighting and links of a rendered note; false once `current` says the render is stale. */
+  private async decorateArticle(article: HTMLElement, current: () => boolean, path = this.file?.path ?? ''): Promise<boolean> {
+    decorateCallouts(article, setIcon)
+    decorateSwitchers(article)
+    this.resolveImages(article, path)
+    await this.resolveEmbeds(article, path, 0)
+    if (!current()) return false
+    // A math or diagram failure keeps its source on screen and must not cost the inspector.
+    try { await decorateRich(article, { loadMathJax, renderMath, finishRenderMath, loadMermaid }, '', current) } catch (error) { console.error('Carve: rich content', error) }
+    if (!current()) return false
+    const prism = await this.plugin.prism()
+    if (!current()) return false
+    highlightCodeBlocks(article, prism, sanitizeHTMLToDom)
+    addCopyButtons(article, setIcon, (text) => navigator.clipboard.writeText(text))
+    this.markUnresolved(article)
+    this.wireLinks(article)
+    return true
+  }
+
+  /** Opens the note as slides in a new tab (#168). */
+  async present(): Promise<void> {
+    const file = this.file
+    if (!file) return
+    const source = this.source
+    const leaf = this.app.workspace.getLeaf('tab')
+    await leaf.setViewState({ type: CARVE_PRESENT_VIEW_TYPE, active: true, state: { title: file.basename } })
+    if (!(leaf.view instanceof CarvePresentView)) return
+    await leaf.view.show(async (root) => {
+      const expansion = await this.expand(source, file.path)
+      const article = root.createEl('article', { cls: ['carve-document', 'markdown-rendered'] })
+      article.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.settings.extensions), sanitizeHTMLToDom))
+      if (!expansion) claimRenderedOrigins(article, file.path)
+      // Links the root note wrote carry no origin, and the slides outlive what this tab shows next.
+      else for (const link of Array.from(article.querySelectorAll(`a:not([${ORIGIN_ATTRIBUTE}])`))) link.setAttribute(ORIGIN_ATTRIBUTE, file.path)
+      await this.decorateArticle(article, () => true, file.path)
+      return article
+    })
   }
 
   private wireTasks(article: HTMLElement): void {

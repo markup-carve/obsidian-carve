@@ -11,6 +11,7 @@ const context = await esbuild.context({
   logLevel: 'info',
   sourcemap: production ? false : 'inline',
   treeShaking: true,
+  loader: { '.css': 'text' },
   outfile: 'main.js',
 })
 

@@ -523,6 +523,15 @@ attributes are removed from the exported copy.
   to YAML when they parse successfully.
 - `Carve: Print or save as PDF` opens the system print dialog, which offers
   PDF saving. This command appears on desktop only.
+- `Carve: Present as slides` opens the note as reveal.js slides in a new tab.
+  The note renders as in Reading view, with includes, embeds, math, diagrams
+  and callouts, and is then cut into slides the way reveal-carve cuts a deck:
+  a `***` thematic break ends a slide, and a level-one heading starts one.
+  Breaks and headings inside a list, quote or div do not split. Arrow keys,
+  Space and the on-screen arrows move between slides while the tab is active;
+  `F` goes full screen and `Esc` shows the overview. The slides use the
+  theme's colors and fonts. They show the note as it was when the command ran,
+  so run it again after editing.
 
 The standalone page embeds its light stylesheet and contains no scripts. Math
 is written as MathML, which browsers render without MathJax or its fonts. Local
