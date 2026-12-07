@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Carve: Present as slides** shows the note as reveal.js slides in a new tab, rendered as in Reading view; a `***` break or a level-one heading starts a slide. Saving the note redraws the slides on the current slide. (#168)
 - **Carve: Find broken links** lists wiki links whose target does not exist and opens the note at the link; **Carve: Find orphaned notes** lists Carve notes no other note links to, embeds or includes. (#163)
 - Hovering a footnote reference in the Reading view or Live split shows the footnote in a popover. (#160)
 - Drag a note or image from the file explorer into Source or Live split to insert a wiki link or a Carve image, instead of an `obsidian://` link. (#165)
