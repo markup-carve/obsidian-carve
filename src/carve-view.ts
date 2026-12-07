@@ -273,10 +273,11 @@ export class CarveView extends TextFileView implements HoverParent {
       this.pendingSubpath = null
     }
   }
-  getState(): Record<string, unknown> { return { ...super.getState(), mode: this.mode, position: this.position() } }
+  getState(): Record<string, unknown> { return { ...super.getState(), mode: this.mode, editMode: this.editMode, position: this.position() } }
   async setState(state: unknown, result: import('obsidian').ViewStateResult): Promise<void> {
-    const saved = state as { mode?: unknown; position?: unknown } | null
+    const saved = state as { mode?: unknown; editMode?: unknown; position?: unknown } | null
     const mode = saved?.mode
+    if (saved?.editMode === 'source' || saved?.editMode === 'split' || saved?.editMode === 'visual') this.editMode = saved.editMode
     const previous = this.mode, loads = this.loads
     if (mode === 'preview' || mode === 'source' || mode === 'split' || mode === 'visual') this.mode = mode
     this.syncModeAction()
