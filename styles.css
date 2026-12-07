@@ -279,6 +279,12 @@
 .carve-mermaid svg { max-width: 100%; height: auto; }
 :is(.carve-preview, .carve-visual-editor, .carve-construct-preview) li.carve-task-item { list-style-type: none; }
 :is(.carve-preview, .carve-visual-editor, .carve-construct-preview) li > input[type="checkbox"]:first-child { margin-inline-start: calc(var(--checkbox-size, 1em) * -1.5); opacity: 1; }
+/* A loose item wraps its text in a block `<p>`; the box floats so the text sits beside it (as in carve-css). */
+:is(.carve-preview, .carve-construct-preview) li.carve-task-item:has(> p) > input[type="checkbox"]:first-child {
+  float: inline-start;
+  margin-block-start: calc((var(--line-height-normal, 1.5) * 1em - var(--checkbox-size, 1em)) / 2);
+  margin-inline-end: calc(var(--checkbox-size, 1em) * .5);
+}
 /* The visual editor drops the space after a task box (it collapses on an empty item), so the gap is a margin. */
 .carve-visual-editor li > input[type="checkbox"]:first-child { margin-inline-end: .3em; }
 /* Done and cancelled items fade and strike their own text only. A decoration
