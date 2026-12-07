@@ -532,7 +532,8 @@ attributes are removed from the exported copy.
   `F` goes full screen and `Esc` shows the overview. The slides use the
   theme's colors and fonts. Saving the note redraws the slides and keeps the
   current one; a change to an included note shows after the next run of the
-  command.
+  command. Slides are 16:9, so on a phone they read best in
+  landscape.
 
 The standalone page embeds its light stylesheet and contains no scripts. Math
 is written as MathML, which browsers render without MathJax or its fonts. Local
