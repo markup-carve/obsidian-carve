@@ -10,7 +10,7 @@ export type LivePresentation =
   | { kind: 'line'; at: number; className: string }
   | { kind: 'hide'; from: number; to: number }
   | { kind: 'mark'; from: number; to: number; className: string }
-  | { kind: 'widget'; at: number; label: string; className: string; target?: string }
+  | { kind: 'widget'; at: number; label: string; className: string; target?: string; style?: string }
   | { kind: 'task'; at: number; state: string }
   | { kind: 'image'; at: number; destination: string; alt: string }
 
@@ -134,6 +134,7 @@ function tableLineCells(source: string, lineStart: number, lineEnd: number): { s
     const start = cellStart + (text.length - text.trimStart().length)
     const end = cellStart + text.trimEnd().length
     if (start < end) spans.push({ start: lineStart + start, end: lineStart + end })
+    else if (at < line.length) spans.push({ start: lineStart + cellStart, end: lineStart + cellStart })
   }
   for (let index = cellStart; index < line.length; index++) {
     const char = line[index]
@@ -152,13 +153,49 @@ function tableLineCells(source: string, lineStart: number, lineEnd: number): { s
   return spans
 }
 
+const combiningMark = /\p{M}/u
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+
+function codePointWidth(ch: string): number {
+  const point = ch.codePointAt(0)!
+  if (ch === '\t') return 4
+  if (combiningMark.test(ch) || (point >= 0x200b && point <= 0x200f) || point === 0x2060 || point === 0xfeff) return 0
+  if ((point >= 0x1100 && point <= 0x115f)
+    || (point >= 0x2e80 && point <= 0xa4cf && point !== 0x303f)
+    || (point >= 0xac00 && point <= 0xd7a3)
+    || (point >= 0xf900 && point <= 0xfaff)
+    || (point >= 0xfe30 && point <= 0xfe4f)
+    || (point >= 0xff00 && point <= 0xff60)
+    || (point >= 0xffe0 && point <= 0xffe6)
+    || (point >= 0x1f300 && point <= 0x1f64f)
+    || (point >= 0x1f900 && point <= 0x1f9ff)
+    || (point >= 0x20000 && point <= 0x3fffd)) return 2
+  return 1
+}
+
+/** Monospace columns, per grapheme: a joined emoji or a letter with its marks is one glyph. Tabs count 4. */
+function displayWidth(text: string): number {
+  let width = 0
+  for (const { segment } of graphemes.segment(text)) {
+    let widest = 0
+    for (const ch of segment) widest = Math.max(widest, codePointWidth(ch))
+    width += widest
+  }
+  return width
+}
+
+const tableWidthCache = new Map<string, number[]>()
+let tableWidthCacheMisses = 0
+export function liveTableWidthCacheMisses(): number { return tableWidthCacheMisses }
+
 /** Semantic presentation derived from carve-js's document-space source map. */
-export function livePresentations(
+function presentNodes(
   source: string,
   selections: readonly Pick<SelectionRange, 'from' | 'to'>[],
-  mapped?: readonly EditorMappedNode[],
-): LivePresentation[] {
-  const nodes = mapped ?? mappedNodes(source)
+  nodes: readonly EditorMappedNode[],
+  tableWidths?: ReadonlyMap<string, number[]>,
+  visibleRanges?: readonly { from: number; to: number }[],
+): { presentations: LivePresentation[]; widths: Map<string, number[]> } {
   const all: LivePresentation[] = []
   const byParent = childrenByParent(nodes)
   const textByAncestor = new Map<string, { start: number; end: number }>()
@@ -175,6 +212,23 @@ export function livePresentations(
   }
   const textBounds = (node: EditorMappedNode): { start: number; end: number } | null => {
     return textByAncestor.get(node.path) ?? null
+  }
+  const tableCells: { tablePath: string; column: number; start: number; end: number; header: boolean }[] = []
+  const nodesByPath = new Map(nodes.map((node) => [node.path, node]))
+  const cellContent = (cell: EditorMappedNode): { start: number; end: number } | null => {
+    return byParent.get(`${cell.path}/children`)?.find((child) => child.type === 'cell_paragraph') ?? textBounds(cell)
+  }
+  const tableWidgetClass = (node: EditorMappedNode): string | null => {
+    let path = node.path
+    while (path) {
+      path = path.slice(0, path.lastIndexOf('/'))
+      const cell = nodesByPath.get(path)
+      if (cell?.type !== 'table_cell') continue
+      const content = cellContent(cell)
+      if (content?.start !== node.start || content.end !== node.end) return null
+      return cell.node.header === true ? 'carve-live-table-header' : 'carve-live-table-cell'
+    }
+    return null
   }
   // A node under the cursor reveals its markers but keeps its line styling, so
   // a heading does not change size (and shift the text below) on click.
@@ -214,7 +268,10 @@ export function livePresentations(
         const fallback = wiki.fallback?.[0]
         const label = fallback?.type === 'text' ? fallback.value : target
         if (wiki.attrs?.keyValues?.some(([key]) => key === 'embed')) presentations.push({ kind: 'image', at: node.start, destination: target, alt: label })
-        else presentations.push({ kind: 'widget', at: node.start, label: `↗ ${label}`, className: 'carve-live-wikilink', target })
+        else {
+          const tableClass = tableWidgetClass(node)
+          presentations.push({ kind: 'widget', at: node.start, label: `↗ ${label}`, className: tableClass ? `carve-live-wikilink ${tableClass}` : 'carve-live-wikilink', target })
+        }
         presentations.push({ kind: 'hide', from: node.start, to: node.end })
       }
       continue
@@ -258,19 +315,29 @@ export function livePresentations(
       continue
     }
     if (node.type === 'table_head' || node.type === 'table_body' || node.type === 'table_foot') {
+      const tablePath = node.path.slice(0, node.path.lastIndexOf('/children/'))
       // A row with a cell spanning continuation lines has no source range in the
       // tree, nor has text joined across them, so its source lines split at their pipes.
       const rows = byParent.get(`${node.path}/children`)?.filter((candidate) => candidate.type === 'table_row') ?? []
+      let rowIndex = 0
       for (let lineStart = node.start; lineStart < node.end;) {
         const breakAt = source.indexOf('\n', lineStart)
         const lineEnd = breakAt < 0 || breakAt >= node.end ? node.end : breakAt
-        const spans = rows.some((row) => row.start <= lineStart && lineStart < row.end) ? [] : tableLineCells(source, lineStart, lineEnd)
-        if (spans.length && !active({ start: lineStart, end: lineEnd + 1 }, selections)) {
+        if (visibleRanges && !visibleRanges.some((range) => lineStart <= range.to && lineEnd >= range.from)) {
+          lineStart = lineEnd + 1
+          continue
+        }
+        while (rowIndex < rows.length && rows[rowIndex].end <= lineStart) rowIndex++
+        const row = rows[rowIndex]
+        const spans = row && row.start <= lineStart && lineStart < row.end ? [] : tableLineCells(source, lineStart, lineEnd)
+        if (spans.length && presentations === all && !active({ start: lineStart, end: lineEnd + 1 }, selections)) {
           presentations.push({ kind: 'line', at: lineStart, className: 'carve-live-table-row' })
           let cursor = lineStart
-          for (const span of spans) {
+          for (const [column, span] of spans.entries()) {
             if (cursor < span.start) presentations.push({ kind: 'hide', from: cursor, to: span.start })
-            presentations.push({ kind: 'mark', from: span.start, to: span.end, className: node.type === 'table_head' ? 'carve-live-table-header' : 'carve-live-table-cell' })
+            const header = node.type === 'table_head'
+            if (span.start < span.end) presentations.push({ kind: 'mark', from: span.start, to: span.end, className: header ? 'carve-live-table-header' : 'carve-live-table-cell' })
+            tableCells.push({ tablePath, column, start: span.start, end: span.end, header })
             cursor = span.end
           }
           if (cursor < lineEnd) presentations.push({ kind: 'hide', from: cursor, to: lineEnd })
@@ -280,17 +347,24 @@ export function livePresentations(
       continue
     }
     if (node.type === 'table_row') {
+      const sectionPath = node.path.slice(0, node.path.lastIndexOf('/children/'))
+      const tablePath = sectionPath.slice(0, sectionPath.lastIndexOf('/children/'))
       const cells = byParent.get(`${node.path}/children`)?.filter((candidate) => candidate.type === 'table_cell') ?? []
       if (!cells.length) continue
       presentations.push({ kind: 'line', at: node.start, className: 'carve-live-table-row' })
       let cursor = node.start
-      for (const cell of cells) {
+      for (const [column, cell] of cells.entries()) {
         if (cursor < cell.start) presentations.push({ kind: 'hide', from: cursor, to: cell.start })
-        const text = textBounds(cell)
+        const text = cellContent(cell)
         if (text) {
           if (cell.start < text.start) presentations.push({ kind: 'hide', from: cell.start, to: text.start })
-          presentations.push({ kind: 'mark', from: text.start, to: text.end, className: cell.node.header === true ? 'carve-live-table-header' : 'carve-live-table-cell' })
+          const header = cell.node.header === true
+          presentations.push({ kind: 'mark', from: text.start, to: text.end, className: header ? 'carve-live-table-header' : 'carve-live-table-cell' })
+          if (presentations === all) tableCells.push({ tablePath, column, start: text.start, end: text.end, header })
           if (text.end < cell.end) presentations.push({ kind: 'hide', from: text.end, to: cell.end })
+        } else {
+          if (presentations === all) tableCells.push({ tablePath, column, start: cell.start, end: cell.start, header: cell.node.header === true })
+          if (cell.start < cell.end) presentations.push({ kind: 'hide', from: cell.start, to: cell.end })
         }
         cursor = cell.end
       }
@@ -300,11 +374,32 @@ export function livePresentations(
     if (node.type === 'code_block') {
       const firstBreak = authored.indexOf('\n')
       const lastBreak = authored.lastIndexOf('\n')
-      if (firstBreak < 0 || lastBreak <= firstBreak || !/^`{3,}/.test(authored)) continue
-      presentations.push({ kind: 'hide', from: node.start, to: node.start + firstBreak + 1 })
-      presentations.push({ kind: 'line', at: node.start + firstBreak + 1, className: 'carve-live-code-block' })
-      presentations.push({ kind: 'mark', from: node.start + firstBreak + 1, to: node.start + lastBreak, className: 'carve-live-code-block-content' })
-      presentations.push({ kind: 'hide', from: node.start + lastBreak, to: node.end })
+      const openingFence = /^(`{3,}|~{3,})/.exec(authored)?.[0]
+      if (firstBreak < 0 || !openingFence) continue
+      const openingEnd = node.start + firstBreak
+      const closingStart = node.start + lastBreak + 1
+      const closingBreak = source.indexOf('\n', closingStart)
+      const closingEnd = closingBreak < 0 ? node.end : Math.min(node.end, closingBreak)
+      const closingMatch = /^((?:[ \t]*>)*[ \t]*)(`{3,}|~{3,})\s*$/.exec(source.slice(closingStart, closingEnd))
+      const closingFence = closingMatch !== null && closingMatch[2][0] === openingFence[0] && closingMatch[2].length >= openingFence.length
+      const closingRunStart = closingStart + (closingMatch?.[1].length ?? 0)
+      const contentEnd = closingFence ? node.start + lastBreak : node.end
+      const fenceClass = 'carve-live-code-block carve-live-code-fence'
+      const lineStart = (pos: number): number => source.lastIndexOf('\n', pos - 1) + 1
+      all.push({ kind: 'line', at: lineStart(node.start), className: fenceClass })
+      for (let at = openingEnd + 1; at < (closingFence ? closingStart : node.end);) {
+        all.push({ kind: 'line', at: lineStart(at), className: 'carve-live-code-block' })
+        const next = source.indexOf('\n', at)
+        at = next < 0 ? node.end : next + 1
+      }
+      if (closingFence) all.push({ kind: 'line', at: lineStart(closingStart), className: fenceClass })
+      if (!active({ start: node.start, end: openingEnd + 1 }, selections)) {
+        const label = authored.slice(openingFence.length, firstBreak).trim()
+        if (label) all.push({ kind: 'widget', at: node.start, label, className: 'carve-live-code-language' })
+        all.push({ kind: 'hide', from: node.start, to: openingEnd })
+      }
+      if (!revealed && openingEnd + 1 < contentEnd) all.push({ kind: 'mark', from: openingEnd + 1, to: contentEnd, className: 'carve-live-code-block-content' })
+      if (closingFence && !active({ start: closingRunStart, end: closingEnd }, selections)) all.push({ kind: 'hide', from: closingRunStart, to: closingEnd })
       continue
     }
     if (node.type === 'image') {
@@ -422,13 +517,89 @@ export function livePresentations(
     presentations.push({ kind: 'mark', from: node.start + 1, to: node.end - 1, className })
     presentations.push({ kind: 'hide', from: node.end - 1, to: node.end })
   }
-  return all
+  const hides = all.filter((item): item is Extract<LivePresentation, { kind: 'hide' }> => item.kind === 'hide')
+    .sort((a, b) => a.from - b.from || a.to - b.to)
+  const mergedHides: { from: number; to: number }[] = []
+  for (const hide of hides) {
+    const last = mergedHides.at(-1)
+    if (last && hide.from <= last.to) last.to = Math.max(last.to, hide.to)
+    else mergedHides.push({ from: hide.from, to: hide.to })
+  }
+  const widgets = all.filter((item): item is Extract<LivePresentation, { kind: 'widget' | 'image' }> => item.kind === 'widget' || item.kind === 'image')
+    .sort((a, b) => a.at - b.at)
+  const firstAtOrAfter = <T>(items: readonly T[], at: number, position: (item: T) => number): number => {
+    let low = 0
+    let high = items.length
+    while (low < high) {
+      const middle = (low + high) >>> 1
+      if (position(items[middle]) < at) low = middle + 1
+      else high = middle
+    }
+    return low
+  }
+  const widths = new Map<string, number[]>()
+  const displayedWidths = tableCells.map((cell) => {
+    let width = 0
+    let cursor = cell.start
+    for (let index = firstAtOrAfter(mergedHides, cell.start, (hide) => hide.to); index < mergedHides.length && mergedHides[index].from < cell.end; index++) {
+      const hide = mergedHides[index]
+      if (cursor < hide.from) width += displayWidth(source.slice(cursor, Math.min(cell.end, hide.from)))
+      cursor = Math.max(cursor, Math.min(cell.end, hide.to))
+    }
+    if (cursor < cell.end) width += displayWidth(source.slice(cursor, cell.end))
+    for (let index = firstAtOrAfter(widgets, cell.start, (widget) => widget.at); index < widgets.length && widgets[index].at < cell.end; index++) {
+      const widget = widgets[index]
+      width += widget.kind === 'image' ? 12 : displayWidth(widget.label)
+    }
+    const columns = widths.get(cell.tablePath) ?? []
+    columns[cell.column] = Math.max(columns[cell.column] ?? 7, width)
+    widths.set(cell.tablePath, columns)
+    return width
+  })
+  tableCells.forEach((cell, index) => {
+    const remaining = (tableWidths?.get(cell.tablePath)?.[cell.column] ?? widths.get(cell.tablePath)?.[cell.column] ?? 7) - displayedWidths[index]
+    if (remaining > 0) all.push({ kind: 'widget', at: cell.end, label: '', className: cell.header ? 'carve-live-table-pad carve-live-table-header' : 'carve-live-table-pad', style: `width: ${remaining}ch` })
+    all.push({ kind: 'widget', at: cell.end, label: '', className: 'carve-live-table-gap' })
+  })
+  return { presentations: all, widths }
+}
+
+export function livePresentations(
+  source: string,
+  selections: readonly Pick<SelectionRange, 'from' | 'to'>[],
+  mapped?: readonly EditorMappedNode[],
+  fullNodes?: readonly EditorMappedNode[],
+  visibleRanges?: readonly { from: number; to: number }[],
+): LivePresentation[] {
+  const nodes = mapped ?? mappedNodes(source)
+  const allNodes = fullNodes ?? nodes
+  const widths = new Map<string, number[]>()
+  for (const table of nodes) {
+    if (table.type !== 'table') continue
+    const key = source.slice(table.start, table.end)
+    let columns = tableWidthCache.get(key)
+    if (columns) {
+      tableWidthCache.delete(key)
+      tableWidthCache.set(key, columns)
+    } else {
+      const tableNodes = allNodes.filter((node) => node.path === table.path || node.path.startsWith(`${table.path}/`))
+      columns = presentNodes(source, [], tableNodes).widths.get(table.path) ?? []
+      tableWidthCacheMisses++
+      tableWidthCache.set(key, columns)
+      if (tableWidthCache.size > 32) {
+        const oldest = tableWidthCache.keys().next()
+        if (!oldest.done) tableWidthCache.delete(oldest.value)
+      }
+    }
+    widths.set(table.path, columns)
+  }
+  return presentNodes(source, selections, nodes, widths, visibleRanges).presentations
 }
 
 class MarkerWidget extends WidgetType {
-  constructor(private label: string, private className: string, private destination?: string, private resolved = true) { super() }
-  toDOM(): HTMLElement { const span = createSpan(); span.className = this.className; span.textContent = this.label; if (this.destination !== undefined) { span.dataset.carveTarget = this.destination; span.classList.add('internal-link'); span.classList.toggle('is-unresolved', !this.resolved) } return span }
-  eq(other: MarkerWidget): boolean { return this.label === other.label && this.className === other.className && this.destination === other.destination && this.resolved === other.resolved }
+  constructor(private label: string, private className: string, private destination?: string, private resolved = true, private style?: string) { super() }
+  toDOM(): HTMLElement { const span = createSpan(); span.className = this.className; span.textContent = this.label; if (this.style) span.setAttribute('style', this.style); if (this.destination !== undefined) { span.dataset.carveTarget = this.destination; span.classList.add('internal-link'); span.classList.toggle('is-unresolved', !this.resolved) } return span }
+  eq(other: MarkerWidget): boolean { return this.label === other.label && this.className === other.className && this.destination === other.destination && this.resolved === other.resolved && this.style === other.style }
 }
 
 /** The edit that toggles the task marker of the list item starting at `at`: `x` unchecks, any other state checks. */
@@ -623,8 +794,8 @@ export type ImageResolver = (destination: string) => string | null
 export type WikiResolver = (destination: string) => boolean
 export const refreshWikiLinks = StateEffect.define<void>()
 
-function decorations(source: string, nodes: readonly EditorMappedNode[], selections: readonly SelectionRange[], resolveImage?: ImageResolver, resolveWiki?: WikiResolver): DecorationSet {
-  const ranges = livePresentations(source, selections, nodes).flatMap((item) => {
+function decorations(source: string, nodes: readonly EditorMappedNode[], selections: readonly SelectionRange[], fullNodes: readonly EditorMappedNode[], visibleRanges: readonly { from: number; to: number }[], resolveImage?: ImageResolver, resolveWiki?: WikiResolver): DecorationSet {
+  const ranges = livePresentations(source, selections, nodes, fullNodes, visibleRanges).flatMap((item) => {
     if (item.kind === 'hide') {
       // ViewPlugin decorations cannot replace a line break. Keep each break in
       // place and hide only the marker text on either side of it.
@@ -638,7 +809,7 @@ function decorations(source: string, nodes: readonly EditorMappedNode[], selecti
       return hidden
     }
     if (item.kind === 'mark') return [Decoration.mark({ class: item.className }).range(item.from, item.to)]
-    if (item.kind === 'widget') { const target = item.target; return [Decoration.widget({ widget: new MarkerWidget(item.label, item.className, target, target ? resolveWiki?.(target) ?? true : true), side: -1 }).range(item.at)] }
+    if (item.kind === 'widget') { const target = item.target; return [Decoration.widget({ widget: new MarkerWidget(item.label, item.className, target, target ? resolveWiki?.(target) ?? true : true, item.style), side: -1 }).range(item.at)] }
     if (item.kind === 'task') return [Decoration.widget({ widget: new TaskWidget(item.state), side: -1 }).range(item.at)]
     if (item.kind === 'image') { const wiki = source.slice(item.at).startsWith('![[') || source.slice(item.at).startsWith(':wiki['); return [Decoration.widget({ widget: new ImageWidget(resolveImage?.(item.destination) ?? null, item.alt, wiki ? item.destination : undefined, wiki ? resolveWiki?.(item.destination) ?? true : true), side: -1 }).range(item.at)] }
     if (item.kind === 'line') return [Decoration.line({ class: item.className }).range(item.at)]
@@ -687,7 +858,7 @@ class LivePreviewState {
 
   private present(view: EditorView): DecorationSet {
     const parsed = this.parsed!
-    return decorations(parsed.source, nodesInRanges(parsed.nodes, view.visibleRanges), view.state.selection.ranges, this.resolveImage, this.resolveWiki)
+    return decorations(parsed.source, nodesInRanges(parsed.nodes, view.visibleRanges), view.state.selection.ranges, parsed.nodes, view.visibleRanges, this.resolveImage, this.resolveWiki)
   }
 
   private schedule(view: EditorView): void {

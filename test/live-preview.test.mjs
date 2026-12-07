@@ -3,7 +3,8 @@ import test from 'node:test'
 import { Window } from 'happy-dom'
 import { installObsidianDom } from './setup-dom.mjs'
 import { render as carveToHtml } from '@markup-carve/carve'
-import { LIVE_PREVIEW_IDLE_MS, LIVE_PREVIEW_MAX_SOURCE_LENGTH, LIVE_PREVIEW_WINDOW_MARGIN, LIVE_PREVIEW_WINDOW_THRESHOLD, createCarveLivePreview, livePresentations, livePreviewWindow, nodesInRanges, livePreviewDelay, liveTaskMarkers, taskBackspaceEdit, taskCaretTarget, taskToggle, refreshWikiLinks } from '../dist-test/live-preview.js'
+import { mappedNodes } from '../dist-test/engine.js'
+import { LIVE_PREVIEW_IDLE_MS, LIVE_PREVIEW_MAX_SOURCE_LENGTH, LIVE_PREVIEW_WINDOW_MARGIN, LIVE_PREVIEW_WINDOW_THRESHOLD, createCarveLivePreview, livePresentations, liveTableWidthCacheMisses, livePreviewWindow, nodesInRanges, livePreviewDelay, liveTaskMarkers, taskBackspaceEdit, taskCaretTarget, taskToggle, refreshWikiLinks } from '../dist-test/live-preview.js'
 
 test('typed ### heading becomes an H3 presentation outside the cursor', () => {
   assert.deepEqual(livePresentations('### Human heading', [{ from: 17, to: 17 }]), [
@@ -39,7 +40,15 @@ test('a continued table cell hides the wrap and pipe markers on each source line
   assert.ok(shown.some((item) => item.kind === 'mark' && source.slice(item.from, item.to) === '`y`'))
 })
 
-test('fenced blocks keep their line breaks when Live Preview hides markers', async () => {
+test('an empty continuation cell keeps the next cell in its header column', () => {
+  const source = '|= A |= Very long header |\n| | foo |\n+ | bar |'
+  const shown = livePresentations(source, [])
+  const fooEnd = source.indexOf('foo') + 3
+  assert.ok(shown.some((item) => item.kind === 'widget' && item.className === 'carve-live-table-pad' && item.at === fooEnd && item.style === 'width: 13ch'))
+  assert.ok(shown.some((item) => item.kind === 'widget' && item.className === 'carve-live-table-gap' && item.at === source.indexOf('| |') + 1))
+})
+
+test('fenced blocks and table widgets keep their line styling in the editor', async () => {
   const window = new Window()
   const saved = {}
   for (const name of ['window', 'document', 'navigator', 'MutationObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'Node', 'HTMLElement', 'createEl', 'createDiv', 'createSpan', 'activeDocument', 'activeWindow']) {
@@ -52,11 +61,17 @@ test('fenced blocks keep their line breaks when Live Preview hides markers', asy
     const { EditorState } = await import('@codemirror/state')
     const parent = window.document.createElement('div')
     window.document.body.appendChild(parent)
-    const doc = 'start\n\n```js\ncode\n```\n\n::: note\nbody\n:::\n'
+    const doc = 'start\n\n```js\ncode\n```\n\n::: note\nbody\n:::\n\n|= Owner |= Status |\n| :wiki[Lena Hoffmann] X | Done |\n| :wiki[Ravi Patel] | On track |'
     const view = new EditorView({ parent, state: EditorState.create({ doc, selection: { anchor: 0 }, extensions: [createCarveLivePreview()] }) })
     await new Promise((resolve) => setTimeout(resolve, LIVE_PREVIEW_IDLE_MS + 40))
     assert.match(parent.textContent, /code/)
     assert.match(parent.textContent, /body/)
+    assert.equal(parent.querySelectorAll('.cm-line.carve-live-code-block').length, 3)
+    assert.equal(parent.querySelectorAll('.cm-line.carve-live-code-fence').length, 2)
+    assert.equal(parent.querySelector('.carve-live-code-language')?.textContent, 'js')
+    assert.deepEqual([...parent.querySelectorAll('.carve-live-wikilink')].map((cell) => cell.getAttribute('style')), [null, null])
+    assert.ok(parent.querySelectorAll('.carve-live-table-pad').length > 0)
+    assert.equal(parent.querySelectorAll('[style*="min-width"]').length, 0)
     view.destroy()
   } finally {
     for (const name of Object.keys(saved)) {
@@ -306,19 +321,230 @@ test('table source becomes styled header and body cells', () => {
   assert.equal(shown.filter((item) => item.kind === 'line' && item.className === 'carve-live-table-row').length, 2)
   assert.equal(shown.filter((item) => item.kind === 'mark' && item.className === 'carve-live-table-header').length, 2)
   assert.equal(shown.filter((item) => item.kind === 'mark' && item.className === 'carve-live-table-cell').length, 2)
+  const empty = '|= A |= B |\n| | X |'
+  assert.ok(livePresentations(empty, []).some((item) => item.kind === 'widget' && item.className === 'carve-live-table-pad' && item.at === empty.indexOf('\n') + 2 && item.style === 'width: 7ch'))
 })
 
-test('fenced code hides fences but reveals them while editing the block', () => {
-  const source = '```js\ncode\n```'
-  assert.deepEqual(livePresentations(source, [{ from: source.length, to: source.length }]), [
-    { kind: 'hide', from: 0, to: 6 },
-    { kind: 'line', at: 6, className: 'carve-live-code-block' },
-    { kind: 'mark', from: 6, to: 10, className: 'carve-live-code-block-content' },
-    { kind: 'hide', from: 10, to: 14 },
+test('table columns share widths based on displayed wiki labels', () => {
+  const source = '|= Milestone |= Owner |= Status |\n| Private beta | :wiki[Lena Hoffmann] | Done |\n| Billing and plans | :wiki[Ravi Patel] | On track |'
+  const shown = livePresentations(source, [])
+  const cells = shown.filter((item) => item.kind === 'mark' && (item.className === 'carve-live-table-header' || item.className === 'carve-live-table-cell'))
+  assert.ok(cells.every((item) => item.style === undefined))
+  assert.ok(cells.some((item) => source.slice(item.from, item.to) === ':wiki[Lena Hoffmann]'))
+  assert.deepEqual(shown.filter((item) => item.kind === 'widget' && item.className.startsWith('carve-live-wikilink')).map((item) => [item.className, item.style]), [
+    ['carve-live-wikilink carve-live-table-cell', undefined],
+    ['carve-live-wikilink carve-live-table-cell', undefined],
   ])
-  assert.deepEqual(livePresentations(source, [{ from: 8, to: 8 }]), [
-    { kind: 'line', at: 6, className: 'carve-live-code-block' },
+  assert.deepEqual(shown.filter((item) => item.kind === 'widget' && item.className.startsWith('carve-live-table-pad')).map((item) => item.style), [
+    'width: 8ch', 'width: 10ch', 'width: 2ch',
+    'width: 5ch', 'width: 4ch', 'width: 3ch',
   ])
+  const active = livePresentations(source, [{ from: source.indexOf('Private beta'), to: source.indexOf('Private beta') }])
+  assert.equal(active.filter((item) => item.kind === 'mark' && item.className === 'carve-live-table-cell').length, 3)
+  const revealedStart = source.lastIndexOf('\n', source.indexOf('Private beta')) + 1
+  const revealedEnd = source.indexOf('\n', revealedStart)
+  assert.equal(active.filter((item) => item.kind === 'widget' && (item.className.startsWith('carve-live-table-pad') || item.className === 'carve-live-table-gap') && item.at >= revealedStart && item.at < revealedEnd).length, 0)
+})
+
+test('table pad widths stay fixed across visible ranges', () => {
+  const source = '|= A |= B |\n| short | small |\n| longest value | tiny |\n| mid | very long value |'
+  const full = mappedNodes(source)
+  const sharedStart = source.indexOf('| short')
+  const sharedEnd = source.indexOf('\n', sharedStart)
+  const ranges = [{ from: 0, to: sharedEnd }, { from: sharedStart, to: source.length }]
+  const pads = ranges.map((range) => livePresentations(source, [], nodesInRanges(full, [range]), full, [range])
+    .filter((item) => item.kind === 'widget' && item.className.startsWith('carve-live-table-pad') && item.at >= sharedStart && item.at <= sharedEnd)
+    .map((item) => [item.at, item.style]))
+  assert.deepEqual(pads[0], pads[1])
+  assert.deepEqual(pads[0].map((item) => item[1]), ['width: 8ch', 'width: 10ch'])
+  assert.equal(livePresentations(source, [], nodesInRanges(full, [ranges[0]]), full, [ranges[0]])
+    .some((item) => item.kind === 'widget' && item.at > sharedEnd), false)
+})
+
+test('selection-only re-presentation reuses cached table widths', () => {
+  const source = '|= Cache selection test |\n| short |\n| exceptionally long cell |\n| end |'
+  const nodes = mappedNodes(source)
+  const before = liveTableWidthCacheMisses()
+  const first = livePresentations(source, [{ from: source.indexOf('short'), to: source.indexOf('short') }], nodes)
+  const afterFirst = liveTableWidthCacheMisses()
+  const second = livePresentations(source, [{ from: source.indexOf('end'), to: source.indexOf('end') }], nodes)
+  const pads = (items) => items.filter((item) => item.kind === 'widget' && item.className.startsWith('carve-live-table-pad'))
+    .map((item) => [item.at, item.style])
+  assert.equal(afterFirst, before + 1)
+  assert.equal(liveTableWidthCacheMisses(), afterFirst)
+  const longRow = ([at]) => at > source.indexOf('exceptionally') && at < source.indexOf('end')
+  assert.deepEqual(pads(first).filter(longRow), pads(second).filter(longRow))
+  const changed = source.replace('exceptionally long cell', 'tiny')
+  livePresentations(changed, [], mappedNodes(changed))
+  assert.equal(liveTableWidthCacheMisses(), afterFirst + 1)
+})
+
+test('table widths count displayed columns for wide and combining characters', () => {
+  const source = '|= Header |\n| 汉 |\n| ab |\n| a\u0301 |\n| a |'
+  const shown = livePresentations(source, [])
+  const padAt = (value) => shown.find((item) => item.kind === 'widget' && item.className === 'carve-live-table-pad' && item.at === source.indexOf(value) + value.length)?.style
+  assert.equal(padAt('汉'), padAt('ab'))
+  assert.equal(padAt('汉'), 'width: 5ch')
+  assert.equal(padAt('a\u0301'), 'width: 6ch')
+  assert.equal(shown.find((item) => item.kind === 'widget' && item.className === 'carve-live-table-pad' && item.at === source.lastIndexOf('| a |') + 3)?.style, 'width: 6ch')
+})
+
+test('a joined emoji counts as one wide glyph', () => {
+  const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}'
+  const source = `|= Header |\n| ${family} |\n| ab |`
+  const shown = livePresentations(source, [])
+  const padAt = (value) => shown.find((item) => item.kind === 'widget' && item.className === 'carve-live-table-pad' && item.at === source.indexOf(value) + value.length)?.style
+  assert.equal(padAt(family), padAt('ab'))
+})
+
+test('table widget labels use displayed character widths', () => {
+  const source = '|= Label |\n| :wiki[汉] |\n| :wiki[ab] |'
+  const shown = livePresentations(source, [])
+  const pads = shown.filter((item) => item.kind === 'widget' && item.className === 'carve-live-table-pad').map((item) => item.style)
+  assert.deepEqual(pads, ['width: 3ch', 'width: 3ch'])
+})
+
+test('table images use a fixed width regardless of alt text', () => {
+  const headerPad = (alt) => livePresentations(`|= A |\n| ![${alt}](image.png) |`, [])
+    .find((item) => item.kind === 'widget' && item.className === 'carve-live-table-pad carve-live-table-header')?.style
+  assert.equal(headerPad('a'), 'width: 11ch')
+  assert.equal(headerPad('a long alternative text'), 'width: 11ch')
+})
+
+test('a revealed row still sets the width of rendered rows', () => {
+  const source = '|= A |\n| enormously long |\n| B |'
+  const active = livePresentations(source, [{ from: source.indexOf('enormously'), to: source.indexOf('enormously') }])
+  const pads = active.filter((item) => item.kind === 'widget' && item.className.startsWith('carve-live-table-pad'))
+  const gaps = active.filter((item) => item.kind === 'widget' && item.className === 'carve-live-table-gap')
+  assert.deepEqual(pads.map((item) => item.style), ['width: 14ch', 'width: 14ch'])
+  assert.equal(gaps.length, 2)
+})
+
+test('hidden inline markers do not increase table column widths', () => {
+  const source = '|= Name |= Link |\n| *bold* | [a](long-destination) |\n| longer text | alphabet |'
+  const shown = livePresentations(source, [])
+  const expectedWidths = [11, 8]
+  const rowEnds = []
+  let rowStart = 0
+  for (const line of source.split('\n')) {
+    const rowEnd = rowStart + line.length
+    const cells = shown.filter((item) => item.kind === 'mark' && item.className.startsWith('carve-live-table-') && item.from >= rowStart && item.to <= rowEnd)
+    assert.equal(cells.length, 2)
+    let characterColumn = 0
+    rowEnds.push(cells.map((cell, column) => {
+      const displayed = source.slice(cell.from, cell.to) === '*bold*' ? 4
+        : source.slice(cell.from, cell.to) === '[a](long-destination)' ? 1
+          : cell.to - cell.from
+      const pad = shown.find((item) => item.kind === 'widget' && item.className.startsWith('carve-live-table-pad') && item.at === cell.to)
+      const gap = shown.find((item) => item.kind === 'widget' && item.className === 'carve-live-table-gap' && item.at === cell.to)
+      assert.ok(gap)
+      assert.equal(displayed + (pad ? Number.parseInt(pad.style.slice(7), 10) : 0), expectedWidths[column])
+      characterColumn += displayed + (pad ? Number.parseInt(pad.style.slice(7), 10) : 0) + 1
+      return characterColumn
+    }))
+    rowStart = rowEnd + 1
+  }
+  assert.deepEqual(rowEnds, [[12, 21], [12, 21], [12, 21]])
+})
+
+test('a mixed wiki and text cell leaves every table row at the same character columns', () => {
+  const source = '|= Owner |= Status |\n| :wiki[Lena Hoffmann] X | Done |\n| Plain | Open |'
+  const shown = livePresentations(source, [])
+  const rowEnds = []
+  let rowStart = 0
+  for (const line of source.split('\n')) {
+    const rowEnd = rowStart + line.length
+    const cells = shown.filter((item) => item.kind === 'mark' && item.className.startsWith('carve-live-table-') && item.from >= rowStart && item.to <= rowEnd)
+    let column = 0
+    rowEnds.push(cells.map((cell) => {
+      const wiki = shown.find((item) => item.kind === 'widget' && item.className.startsWith('carve-live-wikilink') && item.at >= cell.from && item.at < cell.to)
+      const hiddenWiki = wiki && shown.find((item) => item.kind === 'hide' && item.from === wiki.at && item.to <= cell.to)
+      const content = wiki && hiddenWiki
+        ? source.slice(cell.from, wiki.at) + wiki.label + source.slice(hiddenWiki.to, cell.to)
+        : source.slice(cell.from, cell.to)
+      const pad = shown.find((item) => item.kind === 'widget' && item.className.startsWith('carve-live-table-pad') && item.at === cell.to)
+      const gap = shown.find((item) => item.kind === 'widget' && item.className === 'carve-live-table-gap' && item.at === cell.to)
+      assert.ok(gap)
+      column += content.length + (pad ? Number.parseInt(pad.style.slice(7), 10) : 0) + 1
+      return column
+    }))
+    rowStart = rowEnd + 1
+  }
+  assert.deepEqual(rowEnds, [[18, 26], [18, 26], [18, 26]])
+})
+
+test('fenced code keeps each line and shows a language label with attributes', () => {
+  const source = '```ts {#example}\nfirst\nsecond\n```'
+  const shown = livePresentations(source, [])
+  assert.deepEqual(shown.filter((item) => item.kind === 'line'), [
+    { kind: 'line', at: 0, className: 'carve-live-code-block carve-live-code-fence' },
+    { kind: 'line', at: source.indexOf('first'), className: 'carve-live-code-block' },
+    { kind: 'line', at: source.indexOf('second'), className: 'carve-live-code-block' },
+    { kind: 'line', at: source.lastIndexOf('```'), className: 'carve-live-code-block carve-live-code-fence' },
+  ])
+  assert.deepEqual(shown.filter((item) => item.kind === 'widget'), [
+    { kind: 'widget', at: 0, label: 'ts {#example}', className: 'carve-live-code-language' },
+  ])
+  assert.deepEqual(shown.filter((item) => item.kind === 'hide').map((item) => source.slice(item.from, item.to)), ['```ts {#example}', '```'])
+  assert.ok(shown.filter((item) => item.kind === 'hide').every((item) => !source.slice(item.from, item.to).includes('\n')))
+  assert.equal(livePresentations('```\ncode\n```', []).some((item) => item.kind === 'widget'), false)
+  assert.equal(livePresentations('```\n```', []).filter((item) => item.kind === 'line' && item.className.includes('carve-live-code-fence')).length, 2)
+})
+
+test('a blockquote fence styles each source line and keeps quote markers visible', () => {
+  const source = '> ```js\n> code\n> ```'
+  const shown = livePresentations(source, [])
+  assert.deepEqual(shown.filter((item) => item.kind === 'line' && item.className.startsWith('carve-live-code-block')), [
+    { kind: 'line', at: 0, className: 'carve-live-code-block carve-live-code-fence' },
+    { kind: 'line', at: source.indexOf('\n') + 1, className: 'carve-live-code-block' },
+    { kind: 'line', at: source.lastIndexOf('\n') + 1, className: 'carve-live-code-block carve-live-code-fence' },
+  ])
+  assert.deepEqual(shown.filter((item) => item.kind === 'hide').map((item) => [item.from, item.to]), [
+    [source.indexOf('```'), source.indexOf('\n')],
+    [source.lastIndexOf('```'), source.length],
+  ])
+})
+
+test('a list item fence styles each source line and keeps indentation visible', () => {
+  const source = '- item\n  ```js\n  code\n  ```'
+  const shown = livePresentations(source, [])
+  assert.deepEqual(shown.filter((item) => item.kind === 'line' && item.className.startsWith('carve-live-code-block')), [
+    { kind: 'line', at: source.indexOf('\n') + 1, className: 'carve-live-code-block carve-live-code-fence' },
+    { kind: 'line', at: source.indexOf('\n', source.indexOf('\n') + 1) + 1, className: 'carve-live-code-block' },
+    { kind: 'line', at: source.lastIndexOf('\n') + 1, className: 'carve-live-code-block carve-live-code-fence' },
+  ])
+  assert.deepEqual(shown.filter((item) => item.kind === 'hide' && item.from >= source.indexOf('```')).map((item) => [item.from, item.to]), [
+    [source.indexOf('```'), source.indexOf('\n', source.indexOf('```'))],
+    [source.lastIndexOf('```'), source.length],
+  ])
+})
+
+test('an unclosed code fence keeps its final line visible as content', () => {
+  for (const finalLine of ['second', '``', '~~~', '``` extra']) {
+    const source = `\`\`\`js\nfirst\n${finalLine}`
+    const shown = livePresentations(source, [])
+    assert.deepEqual(shown.filter((item) => item.kind === 'line'), [
+      { kind: 'line', at: 0, className: 'carve-live-code-block carve-live-code-fence' },
+      { kind: 'line', at: source.indexOf('first'), className: 'carve-live-code-block' },
+      { kind: 'line', at: source.lastIndexOf('\n') + 1, className: 'carve-live-code-block' },
+    ])
+    assert.ok(shown.some((item) => item.kind === 'mark' && item.from === source.indexOf('first') && item.to === source.length))
+    assert.ok(shown.every((item) => item.kind !== 'hide' || item.to <= source.indexOf('first')))
+  }
+  const closed = livePresentations('```js\nfirst\n  ```  ', [])
+  assert.equal(closed.filter((item) => item.kind === 'line' && item.className.includes('carve-live-code-fence')).length, 2)
+})
+
+test('a fence under the cursor reveals only that fence', () => {
+  const source = '```ts\nfirst\nsecond\n```'
+  const opening = livePresentations(source, [{ from: 2, to: 2 }])
+  assert.equal(opening.some((item) => item.kind === 'widget'), false)
+  assert.equal(opening.some((item) => item.kind === 'hide' && item.from === 0), false)
+  assert.ok(opening.some((item) => item.kind === 'hide' && item.from === source.lastIndexOf('```')))
+  const closing = livePresentations(source, [{ from: source.lastIndexOf('```'), to: source.lastIndexOf('```') }])
+  assert.ok(closing.some((item) => item.kind === 'widget' && item.label === 'ts'))
+  assert.equal(closing.some((item) => item.kind === 'hide' && item.from === source.lastIndexOf('```')), false)
+  assert.equal(closing.filter((item) => item.kind === 'line').length, 4)
 })
 
 test('attached attributes become a readable badge and reveal at the cursor', () => {
