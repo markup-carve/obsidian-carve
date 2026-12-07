@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Carve: Find broken links** lists wiki links whose target does not exist and opens the note at the link; **Carve: Find orphaned notes** lists Carve notes no other note links to, embeds or includes. (#163)
 - Hovering a footnote reference in the Reading view or Live split shows the footnote in a popover. (#160)
 - Drag a note or image from the file explorer into Source or Live split to insert a wiki link or a Carve image, instead of an `obsidian://` link. (#165)
 - In Live split the preview scrolls to the block holding the cursor, and clicking a preview block moves the cursor to its source line. (#133)

@@ -309,6 +309,16 @@ keeping link text, titles, attributes, queries, and fragments intact.
   Obsidian's own word count reads raw source, so it is hidden while a Carve
   note is active.
 - `Carve: Search files, headings, and tags` searches that index.
+- `Carve: Find broken links` lists every wiki link and embed in a Carve note
+  whose target the plugin cannot find, with the note and line. Choosing one
+  opens the note in Source view (or keeps Live split) with the cursor on the
+  link. A missing heading in an existing note does not count, and neither do
+  ordinary `[text](url)` links.
+- `Carve: Find orphaned notes` lists Carve notes that no other note links to,
+  embeds or includes. Wiki links, ordinary links to a note and `{{ include }}`
+  lines count, and so do links from Markdown notes that Obsidian resolves. A
+  note that links only to itself is still an orphan.
+- Both commands read open Carve notes as they are in the editor, saved or not.
 - Admonitions, embedded notes, tables, and the inspector use Obsidian theme
   variables and remain responsive on narrow/mobile layouts.
 

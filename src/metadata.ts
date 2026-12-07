@@ -2,12 +2,16 @@ import { NODE_TYPES, parse as parseCarve, type Block, type DocumentNode, type Fr
 import { parse as parseYaml } from 'yaml'
 import { parse as parseToml } from 'smol-toml'
 import { WIKI_EXTENSIONS, wikilinkMatches } from './render.js'
+import { mappedNodes } from './engine.js'
 
 export interface CarveHeading { level: number; text: string; line: number; id?: string }
-export interface CarveLink { target: string; label: string; embed: boolean }
+/** `offset` is the UTF-16 offset of the link in the source, `line` its 1-based line. */
+export interface CarveLink { target: string; label: string; embed: boolean; line: number; offset: number }
 export interface CarveMetadata {
   headings: CarveHeading[]
   links: CarveLink[]
+  references: string[]
+  includes: string[]
   tags: string[]
   properties: Record<string, unknown>
 }
@@ -76,6 +80,24 @@ function collectTags(node: unknown, tags: string[]): void {
   }
 }
 
+const lineAt = (source: string, offset: number): number => { let line = 1; for (let i = source.indexOf('\n'); i !== -1 && i < offset; i = source.indexOf('\n', i + 1)) line++; return line }
+
+/** Local link destinations, without `?query` or `#fragment`; URLs and same-note links stay out. Include paths are kept as written. */
+function collectReferences(source: string, document: DocumentNode): { references: string[]; includes: string[] } {
+  const references: string[] = [], includes: string[] = []
+  if (!source.includes('{{') && !source.includes('](') && !source.includes(']:')) return { references, includes }
+  for (const { type, node } of mappedNodes(source, document)) {
+    if (type === 'include') { if (typeof node.path === 'string' && node.path) includes.push(node.path); continue }
+    // A reference link carries its definition's destination, so an unused definition adds nothing.
+    const raw = type === 'link' ? node.href : undefined
+    if (typeof raw !== 'string') continue
+    const destination = raw.startsWith('<') && raw.endsWith('>') ? raw.slice(1, -1) : raw
+    const path = destination.split(/[?#]/, 1)[0] ?? ''
+    if (path && !/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(path)) references.push(path)
+  }
+  return { references, includes }
+}
+
 /** Tags and wikilinks come from the tree, so neither is indexed from code, comments or front matter. */
 export function extractMetadata(source: string): CarveMetadata {
   const document = parseCarve(source, { positions: true, extensions: WIKI_EXTENSIONS })
@@ -83,7 +105,7 @@ export function extractMetadata(source: string): CarveMetadata {
   const links: CarveLink[] = []
   for (const match of wikilinkMatches(source, document)) {
     const target = match.target.trim()
-    if (target) links.push({ target, label: match.alias.trim() || target, embed: match.embed })
+    if (target) links.push({ target, label: match.alias.trim() || target, embed: match.embed, line: lineAt(source, match.start), offset: match.start })
   }
   const tags: string[] = []
   collectTags(document.children, tags)
@@ -98,7 +120,7 @@ export function extractMetadata(source: string): CarveMetadata {
       else properties = { format: frontmatter.format, raw: frontmatter.value }
     } catch { properties = { format: frontmatter.format, raw: frontmatter.value, parseError: true } }
   }
-  return { headings, links, tags, properties }
+  return { headings, links, ...collectReferences(source, document), tags, properties }
 }
 
 export function withCrvExtension(target: string): string {
