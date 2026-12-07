@@ -130,6 +130,10 @@ Run **Carve: Create new note** to create a `.crv` note in Obsidian's new-note fo
   note is active.
 - A Carve index supports heading and tag search. Quick switcher lists `.crv`
   files by filename; it does not search their headings.
+- **Carve: Find broken links** lists wiki links in Carve notes whose target
+  does not exist; pick one to open the note at that line. **Carve: Find
+  orphaned notes** lists Carve notes that no other note links to, embeds or
+  includes.
 - Source and visual views use Obsidian theme variables and responsive layouts.
 
 Raw HTML stays disabled on the vault rendering path.

@@ -14,7 +14,8 @@ import { countSegments, formatCount, textSegments } from './word-count'
 import { DEFAULT_EXTENSIONS, type ExtensionSettings } from './standard-extensions'
 
 import { changeAt, collectReviewItems, reviewEdit, reviewAllSource, replyEdit, suggest, type ReviewItem } from './review'
-import { CarveSearchModal, linkCandidates, showIssueNotice } from './view-helpers'
+import { CarveSearchModal, LinkAuditModal, linkCandidates, showIssueNotice } from './view-helpers'
+import { brokenLinks, orphanedNotes } from './link-audit'
 import { toggleSuperscript, toggleSubscript, toggleComment, insertFootnote } from './editor-commands'
 import { CarveSettingTab, isViewMode } from './settings'
 import { convertLegacyWiki, convertLegacyWikiEdits, includePathForWikiTarget, preferChangedWikiBuffer } from './wiki-convert'
@@ -123,6 +124,8 @@ export default class CarvePlugin extends Plugin {
     for (const [id, name, action] of [['fold-all', 'Fold all', 'all'], ['unfold-all', 'Unfold all', 'unfold'], ['fold-headings', 'Fold all headings', 'headings'], ['toggle-fold', 'Toggle fold', 'toggle']] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view?.file || (view.getMode() !== 'source' && view.getMode() !== 'split')) return false; return checking || view.foldSource(action) } })
     this.addCommand({ id: 'open-include', name: 'Open the included file', checkCallback: (checking) => this.app.workspace.getActiveViewOfType(CarveView)?.openInclude(checking) ?? false })
     this.addCommand({ id: 'search', name: 'Search files, headings, and tags', callback: () => new CarveSearchModal(this).open() })
+    this.addCommand({ id: 'find-broken-links', name: 'Find broken links', callback: () => void this.findBrokenLinks() })
+    this.addCommand({ id: 'find-orphaned-notes', name: 'Find orphaned notes', callback: () => void this.findOrphanedNotes() })
     for (const [id, name, command] of [['superscript', 'Toggle superscript', toggleSuperscript], ['subscript', 'Toggle subscript', toggleSubscript], ['comment', 'Toggle comment', toggleComment], ['footnote', 'Insert footnote', insertFootnote]] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view || (view.getMode() !== 'source' && view.getMode() !== 'split')) return false; return checking || view.runSourceCommand(command) } })
     for (const [id, name, kind] of [['image', 'Insert image', 'image'], ['include', 'Include Carve note', 'include'], ['embed', 'Embed note', 'embed']] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view || (view.getMode() !== 'source' && view.getMode() !== 'split')) return false; return checking || view.pickSourceFile(kind) } })
     this.addCommand({ id: 'convert-wiki-note', name: 'Convert wiki links to :wiki (current note)', callback: () => void this.convertWikiLinks('note') })
@@ -502,7 +505,41 @@ export default class CarvePlugin extends Plugin {
     const clean = safeDecodeURIComponent(target.split('#', 1)[0] ?? '')
     return /\.[a-z0-9]+$/i.test(clean) && !/\.crv$/i.test(clean) ? this.app.metadataCache.getFirstLinkpathDest(clean, sourcePath) : this.resolveCarve(clean, sourcePath)
   }
-  async openCarve(path: string): Promise<void> { const file = this.app.vault.getAbstractFileByPath(normalizePath(path)); if (file instanceof TFile) await this.app.workspace.getLeaf(false).openFile(file) }
+  async openCarve(path: string, offset?: number): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(path))
+    if (!(file instanceof TFile)) return
+    if (offset !== undefined) {
+      // The offset comes from the buffer the audit read, which may be an unsaved one in another leaf.
+      const views = this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).filter((view): view is CarveView => view instanceof CarveView && view.file === file)
+      const open = preferChangedWikiBuffer(views, await this.app.vault.cachedRead(file))
+      if (open) { this.app.workspace.setActiveLeaf(open.leaf, { focus: true }); open.revealOffset(offset); return }
+    }
+    const leaf = this.app.workspace.getLeaf(false)
+    await leaf.openFile(file)
+    if (offset !== undefined && leaf.view instanceof CarveView) leaf.view.revealOffset(offset)
+  }
+  private resolvedPath = (target: string, sourcePath: string): string | null => this.resolveWiki(target, sourcePath)?.path ?? null
+  private async indexOpenNotes(): Promise<void> {
+    const open = new Map<TFile, CarveView[]>()
+    for (const leaf of this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE)) if (leaf.view instanceof CarveView && leaf.view.file) open.set(leaf.view.file, [...open.get(leaf.view.file) ?? [], leaf.view])
+    for (const [file, views] of open) { const view = preferChangedWikiBuffer(views, await this.app.vault.cachedRead(file)); if (view) this.index.update(file.path, view.getViewData()) }
+  }
+  private async findBrokenLinks(): Promise<void> {
+    await this.indexOpenNotes()
+    const broken = brokenLinks(this.index.all(), this.resolvedPath)
+    if (!broken.length) { new Notice('Carve: no broken links.'); return }
+    new LinkAuditModal(this, broken.map((link) => ({ path: link.path, offset: link.offset, text: link.target, note: `${link.path}:${link.line}${link.embed ? ' (embed)' : ''}` })), `${broken.length} broken link${broken.length === 1 ? '' : 's'}`).open()
+  }
+  private async findOrphanedNotes(): Promise<void> {
+    await this.indexOpenNotes()
+    const { resolvedLinks } = this.app.metadataCache
+    const indexed = this.index.all()
+    const fromOther = new Set(Object.entries(resolvedLinks).filter(([source]) => !indexed.has(source)).flatMap(([source, targets]) => Object.keys(targets).filter((target) => target !== source)))
+    const includePath = (target: string, sourcePath: string): string | null => { const path = resolveVaultPath(target, sourcePath); return path !== null && this.app.vault.getAbstractFileByPath(path) instanceof TFile ? path : null }
+    const orphans = orphanedNotes(this.index.all(), this.resolvedPath, includePath, (path) => fromOther.has(path))
+    if (!orphans.length) { new Notice('Carve: no orphaned notes.'); return }
+    new LinkAuditModal(this, orphans.map((path) => ({ path, text: path.split('/').at(-1)?.replace(/\.crv$/i, '') ?? path, note: path })), `${orphans.length} orphaned note${orphans.length === 1 ? '' : 's'}`).open()
+  }
   resolveCarve(target: string, sourcePath: string): TFile | null {
     const clean = safeDecodeURIComponent(target.split('#', 1)[0] ?? ''); const wanted = withCrvExtension(clean)
     for (const candidate of linkCandidates(wanted, sourcePath)) { const file = this.app.vault.getAbstractFileByPath(candidate); if (file instanceof TFile) return file }

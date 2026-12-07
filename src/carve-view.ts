@@ -275,6 +275,13 @@ export class CarveView extends TextFileView implements HoverParent {
     this.restoreHeading()
   }
   focusSource(): void { this.editor?.focus() }
+  /** Opens the editor at `offset`, switching Reading view and the Visual editor to Source view. */
+  revealOffset(offset: number): void {
+    if (this.mode !== 'source' && this.mode !== 'split') this.setMode('source')
+    this.pendingPosition = null
+    this.pendingSubpath = null
+    this.placeCaret(Math.min(offset, this.source.length))
+  }
   placeCaret(offset: number): void { this.editor?.dispatch({ selection: { anchor: offset }, scrollIntoView: true }); this.editor?.focus() }
   setViewData(data: string, clear: boolean): void { this.loads++; this.source = data; this.plugin.scheduleStatus(); this.plugin.refreshReview(); if (clear) this.contentEl.empty(); void this.draw() }
   getViewData(): string { return this.editor?.state.doc.toString() ?? this.source }

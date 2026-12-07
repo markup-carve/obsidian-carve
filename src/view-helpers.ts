@@ -16,6 +16,15 @@ export class CarveSearchModal extends FuzzySuggestModal<CarveSearchEntry> {
   onChooseItem(item: CarveSearchEntry): void { void this.plugin.openCarve(item.path) }
 }
 
+export interface AuditEntry { path: string; text: string; note: string; offset?: number }
+export class LinkAuditModal extends FuzzySuggestModal<AuditEntry> {
+  constructor(private plugin: CarvePlugin, private entries: AuditEntry[], placeholder: string) { super(plugin.app); this.setPlaceholder(placeholder) }
+  getItems(): AuditEntry[] { return this.entries }
+  getItemText(item: AuditEntry): string { return `${item.text} ${item.note}` }
+  renderSuggestion(match: FuzzyMatch<AuditEntry>, el: HTMLElement): void { el.createDiv({ text: match.item.text }); el.createDiv({ cls: 'suggestion-note', text: match.item.note }) }
+  onChooseItem(item: AuditEntry): void { void this.plugin.openCarve(item.path, item.offset) }
+}
+
 export function drawDiagnostics(parent: HTMLElement, diagnostics: readonly IncludeDiagnostic[], suppressed: number): void {
   if (!diagnostics.length) return
   const box = parent.createDiv({ cls: 'carve-include-diagnostics', attr: { role: 'status', 'aria-live': 'polite', 'aria-label': 'Include warnings' } })

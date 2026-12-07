@@ -16,6 +16,8 @@ export class CarveIndex extends Events {
 
   stop(): void { for (const ref of this.refs) this.app.vault.offref(ref); this.refs = []; this.entries.clear() }
   get(path: string): CarveMetadata | undefined { return this.entries.get(path) }
+  /** Indexes an open buffer that has not been saved yet. */
+  update(path: string, source: string): void { try { this.entries.set(path, extractMetadata(source)) } catch { /* keep the saved entry */ } }
   all(): ReadonlyMap<string, CarveMetadata> { return this.entries }
 
   backlinks(path: string): string[] {
