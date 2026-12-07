@@ -12,6 +12,7 @@
 
 ### Fixes
 
+- Opening a Carve note that is already open with another view mode, for example from a workspace layout or another plugin, now switches the view. Before, the mode changed but the old view stayed on screen.
 - When a folder conversion fails partway, the notes it already created go where Obsidian's "Deleted files" setting says, instead of always to the system trash. (#208)
 - The Markdown conversion commands are now **Carve: Convert Markdown note** and **Carve: Convert and replace Markdown note**, without the plugin name repeated. (#208)
 
