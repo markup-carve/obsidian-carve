@@ -167,8 +167,7 @@ function codePointWidth(ch: string): number {
     || (point >= 0xfe30 && point <= 0xfe4f)
     || (point >= 0xff00 && point <= 0xff60)
     || (point >= 0xffe0 && point <= 0xffe6)
-    || (point >= 0x1f300 && point <= 0x1f64f)
-    || (point >= 0x1f900 && point <= 0x1f9ff)
+    || (point >= 0x1f300 && point <= 0x1faff)
     || (point >= 0x20000 && point <= 0x3fffd)) return 2
   return 1
 }
