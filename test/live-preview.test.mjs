@@ -906,3 +906,12 @@ test('progress, blocked, and underscore task markers stay visible as tasks', () 
     assert.ok(presentation.some((part) => part.kind === 'hide' && part.from === 0 && part.to === 6), state)
   }
 })
+
+test('a long code block decorates only the lines in view', () => {
+  const body = Array.from({ length: 200 }, (_, index) => `line ${index}`).join('\n')
+  const source = '```js\n' + body + '\n```\n'
+  const from = source.indexOf('line 100'), to = source.indexOf('line 110')
+  const lines = livePresentations(source, [], undefined, undefined, [{ from, to }]).filter((item) => item.kind === 'line' && item.className === 'carve-live-code-block')
+  assert.ok(lines.length >= 10 && lines.length <= 12, String(lines.length))
+  assert.ok(lines.every((item) => item.at >= source.lastIndexOf('\n', from - 1) + 1 && item.at <= to))
+})

@@ -138,6 +138,8 @@
 .carve-editor .carve-live-table-header { font-weight: 700; }
 .carve-editor .carve-live-table-row:has(.carve-live-table-header) { background: var(--background-secondary); }
 .carve-editor .carve-live-table-row :is(.carve-live-wikilink, .carve-live-code) { padding: 0; }
+/* Table pads count monospace columns, so smaller badges take the row's size there. */
+.carve-editor .carve-live-table-row :is(.carve-live-footnote-ref, .carve-live-raw-format) { font-size: inherit; margin: 0; padding: 0; vertical-align: baseline; }
 .carve-editor .carve-live-table-row .carve-live-image,
 .carve-editor .carve-live-table-row .carve-live-image-preview {
   width: 12ch;

@@ -386,7 +386,13 @@ function presentNodes(
       const fenceClass = 'carve-live-code-block carve-live-code-fence'
       const lineStart = (pos: number): number => source.lastIndexOf('\n', pos - 1) + 1
       all.push({ kind: 'line', at: lineStart(node.start), className: fenceClass })
-      for (let at = openingEnd + 1; at < (closingFence ? closingStart : node.end);) {
+      // A long block decorates only the lines in view; caret moves rebuild these.
+      const contentStop = closingFence ? closingStart : node.end
+      for (let at = openingEnd + 1; at < contentStop;) {
+        const view = visibleRanges?.find((range) => range.to >= at)
+        if (visibleRanges && !view) break
+        if (view && view.from > at) at = Math.max(at, lineStart(Math.min(view.from, contentStop)))
+        if (at >= contentStop) break
         all.push({ kind: 'line', at: lineStart(at), className: 'carve-live-code-block' })
         const next = source.indexOf('\n', at)
         at = next < 0 ? node.end : next + 1
