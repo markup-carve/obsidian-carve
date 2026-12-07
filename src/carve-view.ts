@@ -111,6 +111,7 @@ export class CarveView extends TextFileView implements HoverParent {
   private pendingPosition: CarvePosition | null = null
   private pendingSubpath: string | null = null
   private restoringState = false
+  private loads = 0
   private previewReady = false
   private positionTimer: number | null = null
   /** Zero-based cursor line whose bare list marker holds back the split preview. */
@@ -252,12 +253,15 @@ export class CarveView extends TextFileView implements HoverParent {
   async setState(state: unknown, result: import('obsidian').ViewStateResult): Promise<void> {
     const saved = state as { mode?: unknown; position?: unknown } | null
     const mode = saved?.mode
+    const previous = this.mode, loads = this.loads
     if (mode === 'preview' || mode === 'source' || mode === 'split' || mode === 'visual') this.mode = mode
     this.pendingSubpath = null
     this.savedPosition = readPosition(saved?.position)
     this.pendingPosition = this.savedPosition
     this.restoringState = true
     try { await super.setState(state, result) } finally { this.restoringState = false }
+    // FileView skips the reload when the leaf already shows this file, so nothing redraws the new mode.
+    if (this.mode !== previous && this.loads === loads && this.file) { await this.draw(); this.plugin.refreshWordCount(); this.plugin.refreshReview() }
     this.restorePosition()
     this.restoreHeading()
   }
@@ -272,7 +276,7 @@ export class CarveView extends TextFileView implements HoverParent {
   }
   focusSource(): void { this.editor?.focus() }
   placeCaret(offset: number): void { this.editor?.dispatch({ selection: { anchor: offset }, scrollIntoView: true }); this.editor?.focus() }
-  setViewData(data: string, clear: boolean): void { this.source = data; this.plugin.scheduleStatus(); this.plugin.refreshReview(); if (clear) this.contentEl.empty(); void this.draw() }
+  setViewData(data: string, clear: boolean): void { this.loads++; this.source = data; this.plugin.scheduleStatus(); this.plugin.refreshReview(); if (clear) this.contentEl.empty(); void this.draw() }
   getViewData(): string { return this.editor?.state.doc.toString() ?? this.source }
   formatDocument(): void {
     if (!this.file || !this.editor || (this.mode !== 'source' && this.mode !== 'split')) return
