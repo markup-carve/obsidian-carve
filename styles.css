@@ -275,6 +275,8 @@
 @media (forced-colors: active) {
   :is(.carve-preview, .carve-visual-editor, .carve-construct-preview).markdown-rendered blockquote { border-color: CanvasText; }
 }
+/* The diagram renderer writes a fixed pixel width; a narrow pane scales the diagram down instead of letting it overflow. */
+.carve-mermaid svg { max-width: 100%; height: auto; }
 :is(.carve-preview, .carve-visual-editor, .carve-construct-preview) li.carve-task-item { list-style-type: none; }
 :is(.carve-preview, .carve-visual-editor, .carve-construct-preview) li > input[type="checkbox"]:first-child { margin-inline-start: calc(var(--checkbox-size, 1em) * -1.5); opacity: 1; }
 /* The visual editor drops the space after a task box (it collapses on an empty item), so the gap is a margin. */
