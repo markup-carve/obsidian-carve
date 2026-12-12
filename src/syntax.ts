@@ -173,8 +173,14 @@ class SourceTokenizer {
       const languageIndex = content.findIndex((part) => typeof part !== 'string' && part.type === 'language')
       const language = languageIndex < 0 ? undefined : content[languageIndex] as PrismToken
       if (language && typeof language.content === 'string') this.fenceGrammar = languageGrammar(this.prism, language.content.toLowerCase())
+      let inInfo = languageIndex >= 0
+      const lineStart = this.text.lastIndexOf('\n', this.at - this.offset - 1) + 1
+      const markerIndent = stream.type === 'code-block-on-marker-line' ? ' '.repeat(this.at - this.offset - lineStart) : ''
       for (const [index, part] of content.entries()) {
-        if (typeof part === 'string') this.walkCodeText(part, codeClass, this.fenceGrammar, languageIndex >= 0 && index === languageIndex + 1)
+        if (typeof part === 'string') {
+          this.walkCodeText(part, codeClass, this.fenceGrammar, inInfo && index > languageIndex, markerIndent)
+          if (/[\r\n]/.test(part)) inInfo = false
+        }
         else this.walk(part, codeClass)
       }
       if (content.some((part, index) => index > languageIndex && (typeof part === 'string' ? /\n[ \t]*`{3,}[ \t]*$/.test(part) : part.type === 'punctuation' && typeof part.content === 'string' && part.content.includes('```')))) this.fenceGrammar = undefined
@@ -220,7 +226,7 @@ class SourceTokenizer {
     this.at = sourceAt
   }
 
-  private walkCodeText(value: string, className: string, grammar: object | undefined, info = false): void {
+  private walkCodeText(value: string, className: string, grammar: object | undefined, info = false, indent = ''): void {
     if (info) {
       const newline = value.search(/[\r\n]/)
       if (newline < 0) { this.plain(value, className); return }
@@ -238,7 +244,8 @@ class SourceTokenizer {
     } else if (grammar) {
       const closer = /\n[ \t]*`{3,}[ \t]*$/.exec(value)
       const bodyEnd = closer ? closer.index + 1 : value.length
-      this.walkLanguage(this.prism.tokenize(value.slice(0, bodyEnd), grammar), className)
+      if (indent) this.walkDedented(value.slice(0, bodyEnd), className, grammar, indent)
+      else this.walkLanguage(this.prism.tokenize(value.slice(0, bodyEnd), grammar), className)
       if (closer) this.plain(value.slice(bodyEnd), className)
     } else this.plain(value, className)
   }
