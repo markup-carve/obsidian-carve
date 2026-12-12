@@ -65,7 +65,7 @@ function quoteCodeRanges(parts: PrismStream, start: number, prism: TokenizingPri
   if (!Array.isArray(parts)) return
   let at = start
   let grammar: object | undefined
-  let group: Array<{ token: PrismToken; from: number; text: string }> = []
+  let group: Array<{ token: PrismToken; from: number; text: string; prefix: number }> = []
   const flush = (): void => {
     if (!grammar || !group.length) { group = []; return }
     const joined = group.map((item) => item.text).join('\n')
@@ -76,7 +76,7 @@ function quoteCodeRanges(parts: PrismStream, start: number, prism: TokenizingPri
       const startInJoined = position
       const endInJoined = position + item.text.length
       while (rangeIndex < ranges.length && ranges[rangeIndex].to <= startInJoined) rangeIndex++
-      const mapped: TokenRange[] = []
+      const mapped: TokenRange[] = item.prefix ? [{ from: item.from - item.prefix, to: item.from, className: 'carve-tok-blockquote carve-tok-code-block' }] : []
       for (let index = rangeIndex; index < ranges.length && ranges[index].from < endInJoined; index++) {
         const range = ranges[index]
         mapped.push({
@@ -96,7 +96,10 @@ function quoteCodeRanges(parts: PrismStream, start: number, prism: TokenizingPri
       const content = part.content
       const language = Array.isArray(content) ? content.find((child): child is PrismToken => typeof child !== 'string' && child.type === 'language') : undefined
       if (language && typeof language.content === 'string') { flush(); grammar = languageGrammar(prism, language.content.toLowerCase()) }
-      else if (typeof content === 'string' && grammar) group.push({ token: part, from: at, text: content })
+      else if (typeof content === 'string' && grammar) {
+        const prefix = content.startsWith(' ') ? 1 : 0
+        group.push({ token: part, from: at + prefix, text: content.slice(prefix), prefix })
+      }
       else if (Array.isArray(content) && content.some((child) => typeof child !== 'string' && child.type === 'punctuation' && typeof child.content === 'string' && child.content.includes('```'))) { flush(); grammar = undefined }
     }
     at += part.length
@@ -112,85 +115,133 @@ function quoteCodeRanges(parts: PrismStream, start: number, prism: TokenizingPri
 export function carveTokenRanges(text: string, prism: TokenizingPrism, offset = 0): TokenRange[] {
   const grammar = prism.languages.carve
   if (grammar === undefined || grammar === null) return []
-  const ranges: TokenRange[] = []
-  let at = offset
-  let fenceGrammar: object | undefined
-  const quotedRanges = new WeakMap<PrismToken, TokenRange[]>()
-  const push = (from: number, to: number, className: string): void => { if (className && to > from) ranges.push({ from, to, className }) }
-  const plain = (value: string, className: string): void => {
+  return new SourceTokenizer(text, prism, offset).tokenize(grammar)
+}
+
+class SourceTokenizer {
+  private at: number
+  private fenceGrammar: object | undefined
+  private readonly ranges: TokenRange[] = []
+  private readonly quotedRanges = new WeakMap<PrismToken, TokenRange[]>()
+
+  constructor(private readonly text: string, private readonly prism: TokenizingPrism, private readonly offset: number) {
+    this.at = offset
+  }
+
+  tokenize(grammar: unknown): TokenRange[] {
+    this.walk(this.prism.tokenize(this.text, grammar), '')
+    return this.ranges
+  }
+
+  private push(from: number, to: number, className: string): void {
+    if (className && to > from) this.ranges.push({ from, to, className })
+  }
+
+  private plain(value: string, className: string): void {
     let index = 0
     if (!LITERAL.test(className)) {
       const wiki = className ? `${className} carve-tok-wikilink` : 'carve-tok-wikilink'
       for (const match of value.matchAll(WIKILINK)) {
-        push(at + index, at + match.index, className)
-        push(at + match.index, at + match.index + match[0].length, wiki)
+        this.push(this.at + index, this.at + match.index, className)
+        this.push(this.at + match.index, this.at + match.index + match[0].length, wiki)
         index = match.index + match[0].length
       }
     }
-    push(at + index, at + value.length, className)
-    at += value.length
+    this.push(this.at + index, this.at + value.length, className)
+    this.at += value.length
   }
-  const walk = (stream: PrismStream, className: string): void => {
-    if (typeof stream === 'string') return plain(stream, className)
-    if (Array.isArray(stream)) { for (const part of stream) walk(part, className); return }
+
+  private walk(stream: PrismStream, className: string): void {
+    if (typeof stream === 'string') { this.plain(stream, className); return }
+    if (Array.isArray(stream)) { for (const part of stream) this.walk(part, className); return }
     const own = classesOf(stream)
-    const wiki = stream.type === 'extension' && text.startsWith(':wiki[', at - offset) ? ' carve-tok-wikilink' : ''
-    if (isCodeBlock(stream)) {
-      const codeClass = `${className ? `${className} ` : ''}${own}`
-      const quoted = quotedRanges.get(stream)
-      if (quoted) { ranges.push(...quoted); at += stream.length; return }
-      if (typeof stream.content === 'string') {
-        walkCodeText(stream.content, codeClass, fenceGrammar)
-      } else if (Array.isArray(stream.content)) {
-        const languageIndex = stream.content.findIndex((part) => typeof part !== 'string' && part.type === 'language')
-        const language = languageIndex < 0 ? undefined : stream.content[languageIndex] as PrismToken
-        if (language && typeof language.content === 'string') fenceGrammar = languageGrammar(prism, language.content.toLowerCase())
-        for (const [index, part] of stream.content.entries()) {
-          if (typeof part === 'string') walkCodeText(part, codeClass, fenceGrammar, languageIndex >= 0 && index === languageIndex + 1)
-          else walk(part, codeClass)
-        }
-        if (stream.content.some((part, index) => index > languageIndex && (typeof part === 'string' ? /\n[ \t]*`{3,}[ \t]*$/.test(part) : part.type === 'punctuation' && typeof part.content === 'string' && part.content.includes('```')))) fenceGrammar = undefined
-      } else {
-        walk(stream.content, codeClass)
-      }
-      if (!className.includes('carve-tok-blockquote')) fenceGrammar = undefined
-      return
-    }
-    if (stream.type === 'blockquote') quoteCodeRanges(stream.content, at, prism, quotedRanges)
-    walk(stream.content, `${className ? `${className} ` : ''}${own}${wiki}`)
-    if (stream.type === 'blockquote') fenceGrammar = undefined
+    const wiki = stream.type === 'extension' && this.text.startsWith(':wiki[', this.at - this.offset) ? ' carve-tok-wikilink' : ''
+    if (isCodeBlock(stream)) { this.walkCodeBlock(stream, className, own); return }
+    if (stream.type === 'blockquote') quoteCodeRanges(stream.content, this.at, this.prism, this.quotedRanges)
+    this.walk(stream.content, `${className ? `${className} ` : ''}${own}${wiki}`)
+    if (stream.type === 'blockquote') this.fenceGrammar = undefined
   }
-  const walkLanguage = (stream: PrismStream, className: string): void => {
-    if (typeof stream === 'string') { push(at, at + stream.length, className); at += stream.length; return }
-    if (Array.isArray(stream)) { for (const part of stream) walkLanguage(part, className); return }
+
+  private walkCodeBlock(stream: PrismToken, className: string, own: string): void {
+    const codeClass = `${className ? `${className} ` : ''}${own}`
+    const quoted = this.quotedRanges.get(stream)
+    if (quoted) { this.ranges.push(...quoted); this.at += stream.length; return }
+    if (typeof stream.content === 'string') {
+      this.walkCodeText(stream.content, codeClass, this.fenceGrammar)
+    } else if (Array.isArray(stream.content)) {
+      const content = stream.content
+      const languageIndex = content.findIndex((part) => typeof part !== 'string' && part.type === 'language')
+      const language = languageIndex < 0 ? undefined : content[languageIndex] as PrismToken
+      if (language && typeof language.content === 'string') this.fenceGrammar = languageGrammar(this.prism, language.content.toLowerCase())
+      for (const [index, part] of content.entries()) {
+        if (typeof part === 'string') this.walkCodeText(part, codeClass, this.fenceGrammar, languageIndex >= 0 && index === languageIndex + 1)
+        else this.walk(part, codeClass)
+      }
+      if (content.some((part, index) => index > languageIndex && (typeof part === 'string' ? /\n[ \t]*`{3,}[ \t]*$/.test(part) : part.type === 'punctuation' && typeof part.content === 'string' && part.content.includes('```')))) this.fenceGrammar = undefined
+    } else {
+      this.walk(stream.content, codeClass)
+    }
+    if (!className.includes('carve-tok-blockquote')) this.fenceGrammar = undefined
+  }
+
+  private walkLanguage(stream: PrismStream, className: string): void {
+    if (typeof stream === 'string') { this.push(this.at, this.at + stream.length, className); this.at += stream.length; return }
+    if (Array.isArray(stream)) { for (const part of stream) this.walkLanguage(part, className); return }
     const aliases = stream.alias === undefined ? [] : Array.isArray(stream.alias) ? stream.alias : [stream.alias]
     const own = [stream.type, ...aliases].map((name) => `carve-lang-${name}`).join(' ')
-    walkLanguage(stream.content, `${className} ${own}`)
+    this.walkLanguage(stream.content, `${className} ${own}`)
   }
-  const walkCodeText = (value: string, className: string, grammar: object | undefined, info = false): void => {
-    if (info) {
-      const newline = value.indexOf('\n')
-      if (newline < 0) { plain(value, className); return }
-      plain(value.slice(0, newline + 1), className)
-      value = value.slice(newline + 1)
+
+  private walkDedented(value: string, className: string, grammar: object, indent: string): void {
+    const lines = value.match(/[^\r\n]*(?:\r\n|\r|\n|$)/g)?.filter(Boolean) ?? []
+    const pieces: Array<{ from: number; text: string; prefix: number; joinedFrom: number }> = []
+    let sourceAt = this.at
+    let joinedAt = 0
+    for (const line of lines) {
+      const prefix = indent && line.startsWith(indent) ? indent.length : 0
+      const content = line.slice(prefix)
+      pieces.push({ from: sourceAt + prefix, text: content, prefix, joinedFrom: joinedAt })
+      sourceAt += line.length
+      joinedAt += content.length
     }
-    const opener = /^([ \t]*`{3,}[ \t]*)([\w-]+)[^\n]*(\r?\n)/.exec(value)
+    const tokenRanges = languageRanges(pieces.map((piece) => piece.text).join(''), this.prism, grammar)
+    let rangeIndex = 0
+    for (const piece of pieces) {
+      if (piece.prefix) this.push(piece.from - piece.prefix, piece.from, className)
+      const end = piece.joinedFrom + piece.text.length
+      while (rangeIndex < tokenRanges.length && tokenRanges[rangeIndex].to <= piece.joinedFrom) rangeIndex++
+      for (let index = rangeIndex; index < tokenRanges.length && tokenRanges[index].from < end; index++) {
+        const range = tokenRanges[index]
+        this.push(piece.from + Math.max(range.from, piece.joinedFrom) - piece.joinedFrom,
+          piece.from + Math.min(range.to, end) - piece.joinedFrom,
+          `${className}${range.className ? ` ${range.className}` : ''}`)
+      }
+    }
+    this.at = sourceAt
+  }
+
+  private walkCodeText(value: string, className: string, grammar: object | undefined, info = false): void {
+    if (info) {
+      const newline = value.search(/[\r\n]/)
+      if (newline < 0) { this.plain(value, className); return }
+      const bodyStart = newline + (value[newline] === '\r' && value[newline + 1] === '\n' ? 2 : 1)
+      this.plain(value.slice(0, bodyStart), className)
+      value = value.slice(bodyStart)
+    }
+    const opener = /^([ \t]*`{3,}[ \t]*)([\w-]+)[^\r\n]*(\r\n|\r|\n)/.exec(value)
     if (opener) {
       const prefix = opener[0]
-      plain(prefix, className)
-      const bodyGrammar = languageGrammar(prism, opener[2].toLowerCase())
-      if (bodyGrammar) walkLanguage(prism.tokenize(value.slice(prefix.length), bodyGrammar), className)
-      else plain(value.slice(prefix.length), className)
+      this.plain(prefix, className)
+      const bodyGrammar = languageGrammar(this.prism, opener[2].toLowerCase())
+      if (bodyGrammar) this.walkDedented(value.slice(prefix.length), className, bodyGrammar, /^[ \t]*/.exec(opener[1])?.[0] ?? '')
+      else this.plain(value.slice(prefix.length), className)
     } else if (grammar) {
       const closer = /\n[ \t]*`{3,}[ \t]*$/.exec(value)
       const bodyEnd = closer ? closer.index + 1 : value.length
-      walkLanguage(prism.tokenize(value.slice(0, bodyEnd), grammar), className)
-      if (closer) plain(value.slice(bodyEnd), className)
-    }
-    else plain(value, className)
+      this.walkLanguage(this.prism.tokenize(value.slice(0, bodyEnd), grammar), className)
+      if (closer) this.plain(value.slice(bodyEnd), className)
+    } else this.plain(value, className)
   }
-  walk(prism.tokenize(text, grammar), '')
-  return ranges
 }
 
 /**
