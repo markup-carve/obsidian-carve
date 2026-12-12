@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { IncludeCache, MAX_CACHE_ENTRIES, classifyDiagnostics, expandForPreview, renderCarveWithIncludes, resolveVaultPath } from '../dist-test/includes.js'
 import { ORIGIN_ATTRIBUTE } from '../dist-test/render.js'
-import { render as carveToHtml, renderWithDocumentTransforms, tabsExtensions } from '@markup-carve/carve'
+import { render as carveToHtml, renderWithDocumentTransforms } from '@markup-carve/carve'
+import { tabs } from '@markup-carve/carve/extensions'
+
+const tabsExtensions = tabs().extensions
 
 // The 0.2 parse returns the resolved tree; there is no separate resolve step.
 const resolveDocument = (document) => document

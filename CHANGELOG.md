@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.4 (2026-12-12)
+
+Carve notes gain slide presentation, link audits, footnote previews, better phone controls and steadier Source editing. The plugin also runs against the published carve-js 0.2.1 engine.
 
 ### Added
 
@@ -15,13 +17,17 @@
 ### Fixes
 
 - On a phone the view header shows one icon that switches between Reading and the last editing mode, instead of four mode icons that left the note title a few letters wide; the ⋮ menu lists every mode. (#222)
-- Opening a Carve note that is already open with another view mode, for example from a workspace layout or another plugin, now switches the view. Before, the mode changed but the old view stayed on screen.
-- A callout in the Reading view no longer ends with extra space under its last paragraph.
-- A Mermaid diagram wider than the Reading view column scales down to fit, instead of running into the outline beside it.
-- Task lists in the Reading view: in a loose list (blank lines between items) the checkbox sits beside its text instead of on a line above it, task items in an ordered list keep their number, and a done item's strike starts at its text.
-- Source mode keeps a code fence's opening and closing lines as the top and bottom of the block and shows its language, instead of leaving blank lines, and lines up table columns. Before, a cell's width followed its own text, so columns drifted, most of all next to wiki links.
+- Opening a Carve note that is already open with another view mode, for example from a workspace layout or another plugin, now switches the view. Before, the mode changed but the old view stayed on screen. (#215)
+- A callout in the Reading view no longer ends with extra space under its last paragraph. (#225)
+- A Mermaid diagram wider than the Reading view column scales down to fit, instead of running into the outline beside it. (#219)
+- Task lists in the Reading view: in a loose list (blank lines between items) the checkbox sits beside its text instead of on a line above it, task items in an ordered list keep their number, and a done item's strike starts at its text. (#218)
+- Source mode keeps a code fence's opening and closing lines as the top and bottom of the block, highlights the fence language, and lines up table columns. Before, cells drifted, most of all next to wiki links. (#223, #230)
+- Presentation controls stay clear of desktop status bars and phone navigation, slides center vertically and fit above the phone navigation bar. (#220, #226, #227)
+- The plugin now loads with the published carve-js 0.2.1 API. Its renderer uses the new extension bundles and parse result, while Source Enter and Tab keep the published language server's compatible engine.
 - When a folder conversion fails partway, the notes it already created go where Obsidian's "Deleted files" setting says, instead of always to the system trash. (#208)
 - The Markdown conversion commands are now **Carve: Convert Markdown note** and **Carve: Convert and replace Markdown note**, without the plugin name repeated. (#208)
+
+**Full Changelog**: https://github.com/markup-carve/obsidian-carve/compare/0.2.3...0.2.4
 
 ## 0.2.3 (2026-12-06)
 

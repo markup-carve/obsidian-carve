@@ -797,7 +797,7 @@ export class CarveView extends TextFileView implements HoverParent {
     if (!this.plugin.settings.includes.enabled || !path || !source.includes('{{')) return null
     const bundle = previewExtensions(this.plugin.settings.extensions)
     return renderCarveWithIncludes(source, { sourcePath: path, gateway: this.plugin.gateway, cache: this.plugin.includeCache,
-      renderOptions: { extensions: bundle.extensions, renderers: bundle.renderers, sourceLines }, transforms: bundle.transforms, interactiveTasks })
+      renderOptions: { extensions: bundle.extensions, renderers: bundle.renderers, sourceLines }, interactiveTasks })
   }
 
   /** `forPrint` keeps oversized images as app resource URLs, since the print frame cannot resolve vault-relative paths. */

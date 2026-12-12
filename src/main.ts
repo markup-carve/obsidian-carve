@@ -158,7 +158,7 @@ export default class CarvePlugin extends Plugin {
     if (source !== this.parsedSource) {
       this.parsedSource = source
       const parsed = parseWithDiagnostics(source)
-      this.parsedDocument = parsed.document
+      this.parsedDocument = parsed.tree
       this.parsedIssues = parsed.diagnostics.filter((entry) => entry.channel === 'parse' && !entry.code.startsWith('include-'))
     }
     return this.parsedIssues

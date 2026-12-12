@@ -1,4 +1,4 @@
-import { parse, render, renderWithDocumentTransforms, type DocumentNode, type InlineExtensionNode } from '@markup-carve/carve'
+import { parse, render, type DocumentNode, type InlineExtensionNode } from '@markup-carve/carve'
 import { wikilinks, withExtensions } from '@markup-carve/carve/extensions'
 import { byteToUtf16, mappedNodes, type MappedNode } from './engine.js'
 import { DEFAULT_EXTENSIONS, standardExtensions, type ExtensionSettings } from './standard-extensions.js'
@@ -73,12 +73,7 @@ export function renderCarve(source: string, settings?: ExtensionSettings, intera
     rawHtml: false, extensions: bundle.extensions, renderers: bundle.renderers, sourceLines,
   } as const
   const input = interactiveTasks || sourceLines ? stamped(bundle.extensions) : rewritten
-  // These two transforms only read their named constructs. Skip the extra
-  // document pass in an ordinary note; other transforms always run.
-  const transforms = bundle.transforms ?? []
-  const hasWork = /term|glossary|cite|references|bibliography/i.test(rewritten)
-  if (!hasWork && transforms.every((entry) => entry.name === 'glossary' || entry.name === 'citations')) return render(input, options)
-  return renderWithDocumentTransforms(input, transforms, options).html
+  return render(input, options)
 }
 
 const LEGACY_WIKI = /(!?)\[\[([^\]|#]+)(#[^\]|]+)?(?:\|([^\]]+))?\]\]/g

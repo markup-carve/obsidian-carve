@@ -17,6 +17,16 @@ test('raw HTML is disabled on the plugin path', () => {
   assert.doesNotMatch(html, /<script>/)
 })
 
+test('the published engine renders a heading, table, symbols and a language fence through the plugin', () => {
+  const source = '= Release check\n\n|= Name |= Qty |\n| Apple | 2 |\n\n--> <==> <=>\n\n```js\nconst x = 1\n```\n'
+  const html = renderCarve(source)
+  assert.match(html, /<section id="Release-check">/)
+  assert.match(html, /<th scope="col">Name<\/th>/)
+  assert.match(html, /<td>Apple<\/td>/)
+  assert.match(html, /<p>→ ⇔ &lt;=&gt;<\/p>/)
+  assert.match(html, /<code class="language-js">const x = 1/)
+})
+
 test('wikilinks and embeds become safe Carve links with plugin markers', () => {
   const rewritten = rewriteWikiSyntax('See [[Guide|the guide]] and ![[Excerpt]].')
   assert.match(rewritten, /:wiki\[Guide\|the guide\]/)

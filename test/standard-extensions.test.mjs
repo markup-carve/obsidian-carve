@@ -28,7 +28,7 @@ for (const [name, source, expected] of samples) test(`${name} renders in ordinar
   const bundle = previewExtensions()
   const expanded = await renderCarveWithIncludes(source, {
     sourcePath: 'note.crv', gateway: { mtime: () => null, read: async () => '' },
-    renderOptions: { extensions: bundle.extensions, renderers: bundle.renderers }, transforms: bundle.transforms,
+    renderOptions: { extensions: bundle.extensions, renderers: bundle.renderers },
   })
   assert.equal(expanded.html, plain)
 })
