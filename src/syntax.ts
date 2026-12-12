@@ -81,17 +81,19 @@ export function carveTokenRanges(text: string, prism: TokenizingPrism, offset = 
         const languageIndex = stream.content.findIndex((part) => typeof part !== 'string' && part.type === 'language')
         const language = languageIndex < 0 ? undefined : stream.content[languageIndex] as PrismToken
         if (language && typeof language.content === 'string') fenceGrammar = languageGrammar(prism, language.content.toLowerCase())
-        for (const part of stream.content) {
-          if (typeof part === 'string') walkCodeText(part, codeClass, fenceGrammar)
+        for (const [index, part] of stream.content.entries()) {
+          if (typeof part === 'string') walkCodeText(part, codeClass, fenceGrammar, languageIndex >= 0 && index === languageIndex + 1)
           else walk(part, codeClass)
         }
         if (stream.content.some((part, index) => index > languageIndex && (typeof part === 'string' ? /\n[ \t]*`{3,}[ \t]*$/.test(part) : part.type === 'punctuation' && typeof part.content === 'string' && part.content.includes('```')))) fenceGrammar = undefined
       } else {
         walk(stream.content, codeClass)
       }
+      if (!className.includes('carve-tok-blockquote')) fenceGrammar = undefined
       return
     }
     walk(stream.content, `${className ? `${className} ` : ''}${own}${wiki}`)
+    if (stream.type === 'blockquote') fenceGrammar = undefined
   }
   const walkLanguage = (stream: PrismStream, className: string): void => {
     if (typeof stream === 'string') { push(at, at + stream.length, className); at += stream.length; return }
@@ -100,7 +102,13 @@ export function carveTokenRanges(text: string, prism: TokenizingPrism, offset = 
     const own = [stream.type, ...aliases].map((name) => `carve-lang-${name}`).join(' ')
     walkLanguage(stream.content, `${className} ${own}`)
   }
-  const walkCodeText = (value: string, className: string, grammar: object | undefined): void => {
+  const walkCodeText = (value: string, className: string, grammar: object | undefined, info = false): void => {
+    if (info) {
+      const newline = value.indexOf('\n')
+      if (newline < 0) { plain(value, className); return }
+      plain(value.slice(0, newline + 1), className)
+      value = value.slice(newline + 1)
+    }
     const opener = /^([ \t]*`{3,})([\w-]+)(\r?\n)/.exec(value)
     if (opener) {
       const prefix = opener[0]

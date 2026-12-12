@@ -80,6 +80,12 @@ test('Source highlights registered fence languages and leaves unknown bodies pla
   const consecutive = '```ts\nconst a = 1\n```   \n\n```\nconst b = 2\n```\n'
   assert.match(classesAt(consecutive, 'const'), /carve-lang-keyword/)
   assert.doesNotMatch(classesAt(consecutive, 'const', 1), /carve-lang-/)
+  const withInfo = '```ts {#x .foo} =abc\nconst x = 1\n```\n'
+  assert.doesNotMatch(classesAt(withInfo, '=abc'), /carve-lang-/)
+  assert.match(classesAt(withInfo, 'const'), /carve-lang-keyword/)
+  const separateLists = '- ```ts\n  const x = 1\n\n- ```\n  const y = 2\n  ```\n'
+  assert.match(classesAt(separateLists, 'const'), /carve-lang-keyword/)
+  assert.doesNotMatch(classesAt(separateLists, 'const', 1), /carve-lang-/)
 })
 
 test('a fence and a heading inside a quote or a list item keep their context', () => {
