@@ -415,6 +415,8 @@
 .carve-source-editor .carve-tok-code-block:is(.carve-lang-function, .carve-lang-class-name) { color: var(--code-function); }
 .carve-source-editor .carve-tok-code-block:is(.carve-lang-property, .carve-lang-attr-name) { color: var(--code-property); }
 .carve-source-editor .carve-tok-code-block:is(.carve-lang-operator, .carve-lang-punctuation) { color: var(--code-punctuation, var(--text-faint)); }
+.carve-source-editor .carve-tok-code-block:is(.carve-lang-tag, .carve-lang-selector) { color: var(--tag-color); }
+.carve-source-editor .carve-tok-code-block.carve-lang-attr-value { color: var(--code-string); }
 .carve-source-editor .carve-tok-list.carve-tok-punctuation { color: var(--carve-syntax-list); }
 .carve-source-editor .carve-tok-highlight.carve-tok-important { background: var(--highlight-background, var(--text-highlight-bg)); }
 .carve-source-editor .carve-tok-forced-strike { text-decoration: line-through; }

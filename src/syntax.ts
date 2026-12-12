@@ -174,7 +174,7 @@ export function carveTokenRanges(text: string, prism: TokenizingPrism, offset = 
       plain(value.slice(0, newline + 1), className)
       value = value.slice(newline + 1)
     }
-    const opener = /^([ \t]*`{3,})([\w-]+)[^\n]*(\r?\n)/.exec(value)
+    const opener = /^([ \t]*`{3,}[ \t]*)([\w-]+)[^\n]*(\r?\n)/.exec(value)
     if (opener) {
       const prefix = opener[0]
       plain(prefix, className)
