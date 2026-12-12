@@ -39,6 +39,10 @@ function languageGrammar(prism: TokenizingPrism, language: string): object | und
   return grammar !== null && typeof grammar === 'object' ? grammar : undefined
 }
 
+function isCodeBlock(token: PrismToken): boolean {
+  return token.type === 'code-block' || token.alias === 'code-block' || Array.isArray(token.alias) && token.alias.includes('code-block')
+}
+
 /**
  * One range per run of text, carrying the classes of every token around it,
  * so a bold run inside a quote keeps both colors. Offsets are relative to
@@ -69,19 +73,19 @@ export function carveTokenRanges(text: string, prism: TokenizingPrism, offset = 
     if (Array.isArray(stream)) { for (const part of stream) walk(part, className); return }
     const own = classesOf(stream)
     const wiki = stream.type === 'extension' && text.startsWith(':wiki[', at - offset) ? ' carve-tok-wikilink' : ''
-    if (stream.type === 'code-block') {
+    if (isCodeBlock(stream)) {
       const codeClass = `${className ? `${className} ` : ''}${own}`
       if (typeof stream.content === 'string') {
         walkCodeText(stream.content, codeClass, fenceGrammar)
       } else if (Array.isArray(stream.content)) {
-        const language = stream.content.find((part): part is PrismToken => typeof part !== 'string' && part.type === 'language')
+        const languageIndex = stream.content.findIndex((part) => typeof part !== 'string' && part.type === 'language')
+        const language = languageIndex < 0 ? undefined : stream.content[languageIndex] as PrismToken
         if (language && typeof language.content === 'string') fenceGrammar = languageGrammar(prism, language.content.toLowerCase())
         for (const part of stream.content) {
           if (typeof part === 'string') walkCodeText(part, codeClass, fenceGrammar)
           else walk(part, codeClass)
         }
-        const last = stream.content.at(-1)
-        if (last && typeof last !== 'string' && last.type === 'punctuation' && typeof last.content === 'string' && last.content.includes('```')) fenceGrammar = undefined
+        if (stream.content.some((part, index) => index > languageIndex && (typeof part === 'string' ? /\n[ \t]*`{3,}[ \t]*$/.test(part) : part.type === 'punctuation' && typeof part.content === 'string' && part.content.includes('```')))) fenceGrammar = undefined
       } else {
         walk(stream.content, codeClass)
       }
@@ -104,7 +108,12 @@ export function carveTokenRanges(text: string, prism: TokenizingPrism, offset = 
       const bodyGrammar = languageGrammar(prism, opener[2].toLowerCase())
       if (bodyGrammar) walkLanguage(prism.tokenize(value.slice(prefix.length), bodyGrammar), className)
       else plain(value.slice(prefix.length), className)
-    } else if (grammar) walkLanguage(prism.tokenize(value, grammar), className)
+    } else if (grammar) {
+      const closer = /\n[ \t]*`{3,}[ \t]*$/.exec(value)
+      const bodyEnd = closer ? closer.index + 1 : value.length
+      walkLanguage(prism.tokenize(value.slice(0, bodyEnd), grammar), className)
+      if (closer) plain(value.slice(bodyEnd), className)
+    }
     else plain(value, className)
   }
   walk(prism.tokenize(text, grammar), '')
