@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import Prism from 'prismjs'
+import 'prismjs/components/prism-typescript.js'
 import { Window } from 'happy-dom'
 import { installObsidianDom } from './setup-dom.mjs'
 installObsidianDom(new Window())
@@ -59,6 +60,47 @@ test('a shorter fence does not close a longer one', () => {
   const source = '```` js\n```\nstill code\n````\n\n*out*\n'
   has(source, 'still code', 'code-block')
   has(source, '*out*', 'bold')
+})
+
+test('Source highlights registered fence languages and leaves unknown bodies plain', () => {
+  const source = '```ts\nexport function add(a: number): number {\n  return a + 1\n}\n```\n'
+  assert.match(classesAt(source, 'export'), /carve-lang-keyword/)
+  assert.match(classesAt(source, 'add'), /carve-lang-function/)
+  has(source, '```', 'punctuation')
+  lacks(source, '```', 'keyword')
+  const unknown = '```unregistered-language\nexport function add() {}\n```\n'
+  has(unknown, 'export', 'code-block')
+  assert.doesNotMatch(classesAt(unknown, 'export'), /carve-lang-/)
+  const quote = '> ```ts\n> const x = 1\n> ```\n'
+  assert.match(classesAt(quote, 'const'), /carve-lang-keyword/)
+  const list = '- item\n\n  ```ts\n  const x = 1\n  ```\n'
+  assert.match(classesAt(list, 'const'), /carve-lang-keyword/)
+  assert.match(classesAt('```ts\nconst x = 1\n', 'const'), /carve-lang-keyword/)
+  assert.match(classesAt('- ```ts\n  const x = 1\n  ```\n', 'const'), /carve-lang-keyword/)
+  const consecutive = '```ts\nconst a = 1\n```   \n\n```\nconst b = 2\n```\n'
+  assert.match(classesAt(consecutive, 'const'), /carve-lang-keyword/)
+  assert.doesNotMatch(classesAt(consecutive, 'const', 1), /carve-lang-/)
+  const withInfo = '```ts {#x .foo} =abc\nconst x = 1\n```\n'
+  assert.doesNotMatch(classesAt(withInfo, '=abc'), /carve-lang-/)
+  assert.match(classesAt(withInfo, 'const'), /carve-lang-keyword/)
+  const separateLists = '- ```ts\n  const x = 1\n\n- ```\n  const y = 2\n  ```\n'
+  assert.match(classesAt(separateLists, 'const'), /carve-lang-keyword/)
+  assert.doesNotMatch(classesAt(separateLists, 'const', 1), /carve-lang-/)
+  const multilineQuote = '> ```ts\n> /* start\n> still comment */\n> const x = 1\n> ```\n'
+  assert.match(classesAt(multilineQuote, 'still comment'), /carve-lang-comment/)
+  assert.match(classesAt(multilineQuote, 'const'), /carve-lang-keyword/)
+  const listInfo = '- item\n\n  ```ts {#x .foo}\n  const x = 1\n  ```\n'
+  assert.match(classesAt(listInfo, 'const'), /carve-lang-keyword/)
+  assert.doesNotMatch(classesAt(listInfo, '#x'), /carve-lang-/)
+  assert.match(classesAt('- item\n\n  ``` ts\n  const x = 1\n  ```\n', 'const'), /carve-lang-keyword/)
+  assert.match(classesAt('> ```js\n> #!/usr/bin/env node\n> ```\n', '#!/usr/bin/env node'), /carve-lang-comment/)
+  assert.match(classesAt('- item\n\n  ```js\n  #!/usr/bin/env node\n  ```\n', '#!/usr/bin/env node'), /carve-lang-comment/)
+  assert.match(classesAt('```ts\rconst x = 1\r```\r', 'const'), /carve-lang-keyword/)
+  const titled = '```ts "Title" =true\nconst x = 1\n```\n'
+  assert.doesNotMatch(classesAt(titled, 'true'), /carve-lang-/)
+  assert.match(classesAt(titled, 'const'), /carve-lang-keyword/)
+  assert.match(classesAt('- ```js\n  #!/usr/bin/env node\n  ```\n', '#!/usr/bin/env node'), /carve-lang-comment/)
+  assert.match(classesAt('>   ```js\n>   #!/usr/bin/env node\n>   ```\n', '#!/usr/bin/env node'), /carve-lang-comment/)
 })
 
 test('a fence and a heading inside a quote or a list item keep their context', () => {
