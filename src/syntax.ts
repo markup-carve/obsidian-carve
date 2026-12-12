@@ -71,14 +71,21 @@ function quoteCodeRanges(parts: PrismStream, start: number, prism: TokenizingPri
     const joined = group.map((item) => item.text).join('\n')
     const ranges = languageRanges(joined, prism, grammar)
     let position = 0
+    let rangeIndex = 0
     for (const item of group) {
       const startInJoined = position
       const endInJoined = position + item.text.length
-      target.set(item.token, ranges.filter((range) => range.to > startInJoined && range.from < endInJoined).map((range) => ({
-        from: item.from + Math.max(range.from, startInJoined) - startInJoined,
-        to: item.from + Math.min(range.to, endInJoined) - startInJoined,
-        className: `carve-tok-blockquote carve-tok-code-block${range.className ? ` ${range.className}` : ''}`,
-      })))
+      while (rangeIndex < ranges.length && ranges[rangeIndex].to <= startInJoined) rangeIndex++
+      const mapped: TokenRange[] = []
+      for (let index = rangeIndex; index < ranges.length && ranges[index].from < endInJoined; index++) {
+        const range = ranges[index]
+        mapped.push({
+          from: item.from + Math.max(range.from, startInJoined) - startInJoined,
+          to: item.from + Math.min(range.to, endInJoined) - startInJoined,
+          className: `carve-tok-blockquote carve-tok-code-block${range.className ? ` ${range.className}` : ''}`,
+        })
+      }
+      target.set(item.token, mapped)
       position = endInJoined + 1
     }
     group = []
@@ -167,7 +174,7 @@ export function carveTokenRanges(text: string, prism: TokenizingPrism, offset = 
       plain(value.slice(0, newline + 1), className)
       value = value.slice(newline + 1)
     }
-    const opener = /^([ \t]*`{3,})([\w-]+)(\r?\n)/.exec(value)
+    const opener = /^([ \t]*`{3,})([\w-]+)[^\n]*(\r?\n)/.exec(value)
     if (opener) {
       const prefix = opener[0]
       plain(prefix, className)

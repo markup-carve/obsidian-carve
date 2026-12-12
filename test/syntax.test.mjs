@@ -89,6 +89,9 @@ test('Source highlights registered fence languages and leaves unknown bodies pla
   const multilineQuote = '> ```ts\n> /* start\n> still comment */\n> const x = 1\n> ```\n'
   assert.match(classesAt(multilineQuote, 'still comment'), /carve-lang-comment/)
   assert.match(classesAt(multilineQuote, 'const'), /carve-lang-keyword/)
+  const listInfo = '- item\n\n  ```ts {#x .foo}\n  const x = 1\n  ```\n'
+  assert.match(classesAt(listInfo, 'const'), /carve-lang-keyword/)
+  assert.doesNotMatch(classesAt(listInfo, '#x'), /carve-lang-/)
 })
 
 test('a fence and a heading inside a quote or a list item keep their context', () => {
