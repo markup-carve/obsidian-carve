@@ -43,6 +43,60 @@ function isCodeBlock(token: PrismToken): boolean {
   return token.type === 'code-block' || token.alias === 'code-block' || Array.isArray(token.alias) && token.alias.includes('code-block')
 }
 
+function languageRanges(text: string, prism: TokenizingPrism, grammar: object): TokenRange[] {
+  const ranges: TokenRange[] = []
+  let at = 0
+  const walk = (stream: PrismStream, classes: string): void => {
+    if (typeof stream === 'string') {
+      if (stream.length) ranges.push({ from: at, to: at + stream.length, className: classes })
+      at += stream.length
+    } else if (Array.isArray(stream)) {
+      for (const part of stream) walk(part, classes)
+    } else {
+      const aliases = stream.alias === undefined ? [] : Array.isArray(stream.alias) ? stream.alias : [stream.alias]
+      walk(stream.content, `${classes} ${[stream.type, ...aliases].map((name) => `carve-lang-${name}`).join(' ')}`.trim())
+    }
+  }
+  walk(prism.tokenize(text, grammar), '')
+  return ranges
+}
+
+function quoteCodeRanges(parts: PrismStream, start: number, prism: TokenizingPrism, target: WeakMap<PrismToken, TokenRange[]>): void {
+  if (!Array.isArray(parts)) return
+  let at = start
+  let grammar: object | undefined
+  let group: Array<{ token: PrismToken; from: number; text: string }> = []
+  const flush = (): void => {
+    if (!grammar || !group.length) { group = []; return }
+    const joined = group.map((item) => item.text).join('\n')
+    const ranges = languageRanges(joined, prism, grammar)
+    let position = 0
+    for (const item of group) {
+      const startInJoined = position
+      const endInJoined = position + item.text.length
+      target.set(item.token, ranges.filter((range) => range.to > startInJoined && range.from < endInJoined).map((range) => ({
+        from: item.from + Math.max(range.from, startInJoined) - startInJoined,
+        to: item.from + Math.min(range.to, endInJoined) - startInJoined,
+        className: `carve-tok-blockquote carve-tok-code-block${range.className ? ` ${range.className}` : ''}`,
+      })))
+      position = endInJoined + 1
+    }
+    group = []
+  }
+  for (const part of parts) {
+    if (typeof part === 'string') { at += part.length; continue }
+    if (isCodeBlock(part)) {
+      const content = part.content
+      const language = Array.isArray(content) ? content.find((child): child is PrismToken => typeof child !== 'string' && child.type === 'language') : undefined
+      if (language && typeof language.content === 'string') { flush(); grammar = languageGrammar(prism, language.content.toLowerCase()) }
+      else if (typeof content === 'string' && grammar) group.push({ token: part, from: at, text: content })
+      else if (Array.isArray(content) && content.some((child) => typeof child !== 'string' && child.type === 'punctuation' && typeof child.content === 'string' && child.content.includes('```'))) { flush(); grammar = undefined }
+    }
+    at += part.length
+  }
+  flush()
+}
+
 /**
  * One range per run of text, carrying the classes of every token around it,
  * so a bold run inside a quote keeps both colors. Offsets are relative to
@@ -54,6 +108,7 @@ export function carveTokenRanges(text: string, prism: TokenizingPrism, offset = 
   const ranges: TokenRange[] = []
   let at = offset
   let fenceGrammar: object | undefined
+  const quotedRanges = new WeakMap<PrismToken, TokenRange[]>()
   const push = (from: number, to: number, className: string): void => { if (className && to > from) ranges.push({ from, to, className }) }
   const plain = (value: string, className: string): void => {
     let index = 0
@@ -75,6 +130,8 @@ export function carveTokenRanges(text: string, prism: TokenizingPrism, offset = 
     const wiki = stream.type === 'extension' && text.startsWith(':wiki[', at - offset) ? ' carve-tok-wikilink' : ''
     if (isCodeBlock(stream)) {
       const codeClass = `${className ? `${className} ` : ''}${own}`
+      const quoted = quotedRanges.get(stream)
+      if (quoted) { ranges.push(...quoted); at += stream.length; return }
       if (typeof stream.content === 'string') {
         walkCodeText(stream.content, codeClass, fenceGrammar)
       } else if (Array.isArray(stream.content)) {
@@ -92,6 +149,7 @@ export function carveTokenRanges(text: string, prism: TokenizingPrism, offset = 
       if (!className.includes('carve-tok-blockquote')) fenceGrammar = undefined
       return
     }
+    if (stream.type === 'blockquote') quoteCodeRanges(stream.content, at, prism, quotedRanges)
     walk(stream.content, `${className ? `${className} ` : ''}${own}${wiki}`)
     if (stream.type === 'blockquote') fenceGrammar = undefined
   }
