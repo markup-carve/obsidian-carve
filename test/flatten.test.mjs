@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { render as carveToHtml, render as renderHtml, tabsExtensions } from '@markup-carve/carve'
+import { render as carveToHtml, render as renderHtml } from '@markup-carve/carve'
+import { tabs } from '@markup-carve/carve/extensions'
+
+const tabsExtensions = tabs().extensions
 
 // The 0.2 parse returns the resolved tree; there is no separate resolve step.
 const resolve = (document) => document

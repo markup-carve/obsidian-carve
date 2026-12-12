@@ -1,4 +1,4 @@
-import { parse, write } from '@markup-carve/carve'
+import { AST_VERSION, parse, write } from '@markup-carve/carve'
 import { importDocument } from '@markup-carve/carve/import'
 import { toMarkdown } from '@markup-carve/carve/export'
 import { includePathForWikiTarget } from './wiki-convert.js'
@@ -355,7 +355,7 @@ function pairComments(nodes: TreeNode[]): TreeNode[] {
       if (parts[i]) (open ?? result).push(textNode(parts[i]))
       if (i < parts.length - 1) {
         if (open) {
-          const value = open.map((part) => part.type === 'text' ? part.value : part.type === 'soft_break' ? '\n' : toMarkdown({ type: 'document', astVersion: '2.0', children: [{ type: 'paragraph', children: [part] }] } as Parameters<typeof toMarkdown>[0]).output.trim()).join('').trim()
+          const value = open.map((part) => part.type === 'text' ? part.value : part.type === 'soft_break' ? '\n' : toMarkdown({ type: 'document', astVersion: AST_VERSION, children: [{ type: 'paragraph', children: [part] }] } as Parameters<typeof toMarkdown>[0]).output.trim()).join('').trim()
           result.push({ type: 'comment', form: 'braced', value })
           open = null
         } else open = []
@@ -403,7 +403,7 @@ export function markdownToCarve(source: string, options: Options = {}): Conversi
   options = { ...options, calloutRegions }
   const imported = importDocument(protectedSource, { from: 'gfm', math: true, highlight: true, fencedDivs: true })
   const losses = imported.diagnostics.filter((entry) => entry.channel === 'render-loss' || entry.fidelity === 'degraded' || entry.fidelity === 'dropped').map((entry) => entry.message)
-  const document = imported.document as unknown as TreeNode
+  const document = imported.tree as unknown as TreeNode
   document.children = transformBlocks(document.children ?? [], options, losses, source)
   // Carve has no block ids in Obsidian's `^id` form, so a block reference loses its target.
   const prose = (nodes: TreeNode[]): string[] => nodes.flatMap((node) => node.type === 'text' ? [node.value ?? ''] : node.type === 'soft_break' ? ['\n'] : ['code_block', 'code_span', 'code', 'raw_block', 'raw_inline'].includes(node.type) ? [] : [...prose(node.children ?? []), '\n'])

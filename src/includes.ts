@@ -12,7 +12,7 @@
  * vault-relative and reaches the vault through the gateway, so the process
  * working directory is not merely rejected - it is unreachable.
  */
-import { includeDependencies, parseWithDiagnostics, render, renderWithDocumentTransforms, type Diagnostic, type DocumentNode, type DocumentTransform, type IncludeDependency, type IncludeRequest, type RenderOptions } from '@markup-carve/carve'
+import { includeDependencies, parseWithDiagnostics, render, renderWithDocumentTransforms, type Diagnostic, type DocumentNode, type NamedDocumentTransform, type IncludeDependency, type IncludeRequest, type RenderOptions } from '@markup-carve/carve'
 import { byteToUtf16 } from './engine.js'
 import { stampTaskOffsets } from './task-preview.js'
 import { ORIGIN_ATTRIBUTE, RENDER_OPTIONS, WIKI_EXTENSIONS, isFolderRelativeDestination, rewriteLegacyForRendering, stampImageLines } from './render.js'
@@ -89,7 +89,7 @@ export interface PreviewExpansionOptions {
   renderOptions?: PreviewRenderOptions
   /** Document transforms (C2-X-053) run on the expanded tree before it renders, as `renderWithDocumentTransforms` runs them. */
   interactiveTasks?: boolean
-  transforms?: readonly DocumentTransform[]
+  transforms?: readonly NamedDocumentTransform[]
 }
 
 /** Render options a preview may carry: everything but raw HTML and the include resolver. */
@@ -245,13 +245,13 @@ export async function expandForPreview(source: string, options: PreviewExpansion
     const resolver = ({ path, from }: IncludeRequest) => {
       const parent = from ?? sourcePath
       const vaultPath = resolveVaultPath(path, parent)
-      if (vaultPath === null) { denied.add(directiveKey(parent, path)); return { error: 'outside_root' as const } }
+      if (vaultPath === null) { denied.add(directiveKey(parent, path)); return { error: 'outside-root' as const } }
       attempted.add(vaultPath)
       if (unreadable.has(vaultPath)) return { error: 'unreadable' as const }
       const mtime = gateway.mtime(vaultPath)
-      if (mtime === null) return { error: 'not_found' as const }
+      if (mtime === null) return { error: 'not-found' as const }
       const cached = cache.get(vaultPath, mtime)
-      if (cached === undefined) { pending.set(vaultPath, mtime); return { error: 'not_found' as const } }
+      if (cached === undefined) { pending.set(vaultPath, mtime); return { error: 'not-found' as const } }
       const text = rewrite(cached, directoryOf(vaultPath))
       if (text.includes(':wiki[')) foundCanonicalWiki = true
       sources.set(vaultPath, text)
@@ -266,11 +266,11 @@ export async function expandForPreview(source: string, options: PreviewExpansion
     // A cold or warm child can be the first file with canonical wiki syntax.
     // Reparse once with the extension; this pass does not consume an include round.
     if (foundCanonicalWiki && !needsWikiExtension) { needsWikiExtension = true; round--; continue }
-    const dependencies = includeDependencies(result.document)
+    const dependencies = includeDependencies(result.tree)
 
     if (pending.size === 0 || round >= maxRounds) {
       return {
-        doc: result.document,
+        doc: result.tree,
         wikiExtensionActive: needsWikiExtension,
         diagnostics: classifyDiagnostics(result.diagnostics.filter((entry) => entry.code.startsWith('include-')), sources),
         suppressed: result.suppressedDiagnostics,

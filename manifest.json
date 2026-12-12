@@ -1,7 +1,7 @@
 {
   "id": "carve",
   "name": "Carve",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "minAppVersion": "1.7.2",
   "description": "Edit and read .crv documents using the Carve markup language.",
   "author": "Mark Scherer",

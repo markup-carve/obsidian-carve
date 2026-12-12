@@ -9,7 +9,7 @@ export function formatCarve(source: string, options: WriteOptions = {}): FormatR
     const parsed = parseWithDiagnostics(body, { extensions: options.extensions })
     const errors = parsed.diagnostics.filter((entry) => entry.channel === 'parse' && entry.severity === 'error')
     if (errors.length) return { ok: false, messages: errors.map((entry) => entry.message) }
-    return { ok: true, text: frontmatter + write(parsed.document, options) }
+    return { ok: true, text: frontmatter + write(parsed.tree, options) }
   } catch (error) {
     if (error instanceof CarveWriteError) return { ok: false, messages: error.diagnostics.map((entry) => entry.message) }
     return { ok: false, messages: [error instanceof Error ? error.message : String(error)] }
