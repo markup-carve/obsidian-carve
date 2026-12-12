@@ -100,6 +100,7 @@ test('Source highlights registered fence languages and leaves unknown bodies pla
   assert.doesNotMatch(classesAt(titled, 'true'), /carve-lang-/)
   assert.match(classesAt(titled, 'const'), /carve-lang-keyword/)
   assert.match(classesAt('- ```js\n  #!/usr/bin/env node\n  ```\n', '#!/usr/bin/env node'), /carve-lang-comment/)
+  assert.match(classesAt('>   ```js\n>   #!/usr/bin/env node\n>   ```\n', '#!/usr/bin/env node'), /carve-lang-comment/)
 })
 
 test('a fence and a heading inside a quote or a list item keep their context', () => {

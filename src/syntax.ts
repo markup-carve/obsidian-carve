@@ -65,6 +65,7 @@ function quoteCodeRanges(parts: PrismStream, start: number, prism: TokenizingPri
   if (!Array.isArray(parts)) return
   let at = start
   let grammar: object | undefined
+  let indent = ' '
   let group: Array<{ token: PrismToken; from: number; text: string; prefix: number }> = []
   const flush = (): void => {
     if (!grammar || !group.length) { group = []; return }
@@ -95,9 +96,14 @@ function quoteCodeRanges(parts: PrismStream, start: number, prism: TokenizingPri
     if (isCodeBlock(part)) {
       const content = part.content
       const language = Array.isArray(content) ? content.find((child): child is PrismToken => typeof child !== 'string' && child.type === 'language') : undefined
-      if (language && typeof language.content === 'string') { flush(); grammar = languageGrammar(prism, language.content.toLowerCase()) }
+      if (language && typeof language.content === 'string') {
+        flush()
+        grammar = languageGrammar(prism, language.content.toLowerCase())
+        const punctuation = Array.isArray(content) ? content.find((child): child is PrismToken => typeof child !== 'string' && child.type === 'punctuation') : undefined
+        indent = punctuation && typeof punctuation.content === 'string' ? /^[ \t]*/.exec(punctuation.content)?.[0] ?? ' ' : ' '
+      }
       else if (typeof content === 'string' && grammar) {
-        const prefix = content.startsWith(' ') ? 1 : 0
+        const prefix = indent && content.startsWith(indent) ? indent.length : 0
         group.push({ token: part, from: at + prefix, text: content.slice(prefix), prefix })
       }
       else if (Array.isArray(content) && content.some((child) => typeof child !== 'string' && child.type === 'punctuation' && typeof child.content === 'string' && child.content.includes('```'))) { flush(); grammar = undefined }
