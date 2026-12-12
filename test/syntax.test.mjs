@@ -71,6 +71,10 @@ test('Source highlights registered fence languages and leaves unknown bodies pla
   const unknown = '```unregistered-language\nexport function add() {}\n```\n'
   has(unknown, 'export', 'code-block')
   assert.doesNotMatch(classesAt(unknown, 'export'), /carve-lang-/)
+  const quote = '> ```ts\n> const x = 1\n> ```\n'
+  assert.match(classesAt(quote, 'const'), /carve-lang-keyword/)
+  const list = '- item\n\n  ```ts\n  const x = 1\n  ```\n'
+  assert.match(classesAt(list, 'const'), /carve-lang-keyword/)
 })
 
 test('a fence and a heading inside a quote or a list item keep their context', () => {

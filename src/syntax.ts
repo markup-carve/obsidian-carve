@@ -49,6 +49,7 @@ export function carveTokenRanges(text: string, prism: TokenizingPrism, offset = 
   if (grammar === undefined || grammar === null) return []
   const ranges: TokenRange[] = []
   let at = offset
+  let fenceGrammar: object | undefined
   const push = (from: number, to: number, className: string): void => { if (className && to > from) ranges.push({ from, to, className }) }
   const plain = (value: string, className: string): void => {
     let index = 0
@@ -68,12 +69,21 @@ export function carveTokenRanges(text: string, prism: TokenizingPrism, offset = 
     if (Array.isArray(stream)) { for (const part of stream) walk(part, className); return }
     const own = classesOf(stream)
     const wiki = stream.type === 'extension' && text.startsWith(':wiki[', at - offset) ? ' carve-tok-wikilink' : ''
-    if (stream.type === 'code-block' && Array.isArray(stream.content)) {
-      const language = stream.content.find((part): part is PrismToken => typeof part !== 'string' && part.type === 'language')
-      const grammar = language && typeof language.content === 'string' ? languageGrammar(prism, language.content.toLowerCase()) : undefined
-      for (const part of stream.content) {
-        if (typeof part === 'string' && grammar) walkLanguage(prism.tokenize(part, grammar), `${className ? `${className} ` : ''}${own}`)
-        else walk(part, `${className ? `${className} ` : ''}${own}`)
+    if (stream.type === 'code-block') {
+      const codeClass = `${className ? `${className} ` : ''}${own}`
+      if (typeof stream.content === 'string') {
+        walkCodeText(stream.content, codeClass, fenceGrammar)
+      } else if (Array.isArray(stream.content)) {
+        const language = stream.content.find((part): part is PrismToken => typeof part !== 'string' && part.type === 'language')
+        if (language && typeof language.content === 'string') fenceGrammar = languageGrammar(prism, language.content.toLowerCase())
+        for (const part of stream.content) {
+          if (typeof part === 'string') walkCodeText(part, codeClass, fenceGrammar)
+          else walk(part, codeClass)
+        }
+        const last = stream.content.at(-1)
+        if (last && typeof last !== 'string' && last.type === 'punctuation' && typeof last.content === 'string' && last.content.includes('```')) fenceGrammar = undefined
+      } else {
+        walk(stream.content, codeClass)
       }
       return
     }
@@ -85,6 +95,17 @@ export function carveTokenRanges(text: string, prism: TokenizingPrism, offset = 
     const aliases = stream.alias === undefined ? [] : Array.isArray(stream.alias) ? stream.alias : [stream.alias]
     const own = [stream.type, ...aliases].map((name) => `carve-lang-${name}`).join(' ')
     walkLanguage(stream.content, `${className} ${own}`)
+  }
+  const walkCodeText = (value: string, className: string, grammar: object | undefined): void => {
+    const opener = /^([ \t]*`{3,})([\w-]+)(\r?\n)/.exec(value)
+    if (opener) {
+      const prefix = opener[0]
+      plain(prefix, className)
+      const bodyGrammar = languageGrammar(prism, opener[2].toLowerCase())
+      if (bodyGrammar) walkLanguage(prism.tokenize(value.slice(prefix.length), bodyGrammar), className)
+      else plain(value.slice(prefix.length), className)
+    } else if (grammar) walkLanguage(prism.tokenize(value, grammar), className)
+    else plain(value, className)
   }
   walk(prism.tokenize(text, grammar), '')
   return ranges
