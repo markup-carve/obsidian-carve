@@ -34,6 +34,11 @@ function classesOf(token: PrismToken): string {
   return [token.type, ...aliases].map((name) => `carve-tok-${name}`).join(' ')
 }
 
+function languageGrammar(prism: TokenizingPrism, language: string): object | undefined {
+  const grammar = Object.hasOwn(prism.languages, language) ? prism.languages[language] : undefined
+  return grammar !== null && typeof grammar === 'object' ? grammar : undefined
+}
+
 /**
  * One range per run of text, carrying the classes of every token around it,
  * so a bold run inside a quote keeps both colors. Offsets are relative to
@@ -63,7 +68,23 @@ export function carveTokenRanges(text: string, prism: TokenizingPrism, offset = 
     if (Array.isArray(stream)) { for (const part of stream) walk(part, className); return }
     const own = classesOf(stream)
     const wiki = stream.type === 'extension' && text.startsWith(':wiki[', at - offset) ? ' carve-tok-wikilink' : ''
+    if (stream.type === 'code-block' && Array.isArray(stream.content)) {
+      const language = stream.content.find((part): part is PrismToken => typeof part !== 'string' && part.type === 'language')
+      const grammar = language && typeof language.content === 'string' ? languageGrammar(prism, language.content.toLowerCase()) : undefined
+      for (const part of stream.content) {
+        if (typeof part === 'string' && grammar) walkLanguage(prism.tokenize(part, grammar), `${className ? `${className} ` : ''}${own}`)
+        else walk(part, `${className ? `${className} ` : ''}${own}`)
+      }
+      return
+    }
     walk(stream.content, `${className ? `${className} ` : ''}${own}${wiki}`)
+  }
+  const walkLanguage = (stream: PrismStream, className: string): void => {
+    if (typeof stream === 'string') { push(at, at + stream.length, className); at += stream.length; return }
+    if (Array.isArray(stream)) { for (const part of stream) walkLanguage(part, className); return }
+    const aliases = stream.alias === undefined ? [] : Array.isArray(stream.alias) ? stream.alias : [stream.alias]
+    const own = [stream.type, ...aliases].map((name) => `carve-lang-${name}`).join(' ')
+    walkLanguage(stream.content, `${className} ${own}`)
   }
   walk(prism.tokenize(text, grammar), '')
   return ranges

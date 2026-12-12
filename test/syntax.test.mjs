@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import Prism from 'prismjs'
+import 'prismjs/components/prism-typescript.js'
 import { Window } from 'happy-dom'
 import { installObsidianDom } from './setup-dom.mjs'
 installObsidianDom(new Window())
@@ -59,6 +60,17 @@ test('a shorter fence does not close a longer one', () => {
   const source = '```` js\n```\nstill code\n````\n\n*out*\n'
   has(source, 'still code', 'code-block')
   has(source, '*out*', 'bold')
+})
+
+test('Source highlights registered fence languages and leaves unknown bodies plain', () => {
+  const source = '```ts\nexport function add(a: number): number {\n  return a + 1\n}\n```\n'
+  assert.match(classesAt(source, 'export'), /carve-lang-keyword/)
+  assert.match(classesAt(source, 'add'), /carve-lang-function/)
+  has(source, '```', 'punctuation')
+  lacks(source, '```', 'keyword')
+  const unknown = '```unregistered-language\nexport function add() {}\n```\n'
+  has(unknown, 'export', 'code-block')
+  assert.doesNotMatch(classesAt(unknown, 'export'), /carve-lang-/)
 })
 
 test('a fence and a heading inside a quote or a list item keep their context', () => {
