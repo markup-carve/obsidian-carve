@@ -22,6 +22,7 @@ Carve notes gain slide presentation, link audits, footnote previews, better phon
 - A Mermaid diagram wider than the Reading view column scales down to fit, instead of running into the outline beside it. (#219)
 - Task lists in the Reading view: in a loose list (blank lines between items) the checkbox sits beside its text instead of on a line above it, task items in an ordered list keep their number, and a done item's strike starts at its text. (#218)
 - Source mode keeps a code fence's opening and closing lines as the top and bottom of the block, highlights the fence language, and lines up table columns. Before, cells drifted, most of all next to wiki links. (#223, #230)
+- Source and fenced Carve code use carve-grammars 0.2.3, which restores smart arrow scopes next to operator characters and keeps refused operator runs plain (markup-carve/carve-grammars#1090, #1091, #1092, #1094, #1095).
 - Presentation controls stay clear of desktop status bars and phone navigation, slides center vertically and fit above the phone navigation bar. (#220, #226, #227)
 - The plugin now loads with the published carve-js 0.2.1 API. Its renderer uses the new extension bundles and parse result, while Source Enter and Tab keep the published language server's compatible engine. (#231)
 - When a folder conversion fails partway, the notes it already created go where Obsidian's "Deleted files" setting says, instead of always to the system trash. (#208)

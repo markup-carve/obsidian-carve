@@ -23,6 +23,29 @@ function classesAt(source, needle, nth = 0) {
 const has = (source, needle, token, nth = 0) => assert.match(classesAt(source, needle, nth), new RegExp(`carve-tok-${token}(?: |$)`), `${JSON.stringify(needle)} in ${JSON.stringify(source)} is not ${token}`)
 const lacks = (source, needle, token, nth = 0) => assert.doesNotMatch(classesAt(source, needle, nth), new RegExp(`carve-tok-${token}(?: |$)`), `${JSON.stringify(needle)} in ${JSON.stringify(source)} is ${token}`)
 
+test('the published grammar scopes arrows and operator neighbors exactly', () => {
+  const typography = (source) => {
+    const collect = (parts) => parts.flatMap((part) => {
+      if (typeof part === 'string') return []
+      if (part.type === 'typography') return [part.content]
+      return typeof part.content === 'string' ? [] : collect(part.content)
+    })
+    return collect(prism.tokenize(source, prism.languages.carve))
+  }
+  const arrows = ['-->', '<--', '<-->', '==>', '<==', '<=>']
+  for (const arrow of arrows) {
+    assert.deepEqual(typography(`a ${arrow} b`), [arrow], `plain ${arrow}`)
+    assert.deepEqual(typography(`a (${arrow}) b`), [arrow], `parenthesized ${arrow}`)
+  }
+  assert.deepEqual(typography('a >--> b'), ['-->'])
+  assert.deepEqual(typography('a -==> b'), ['==>'])
+  assert.deepEqual(typography('a <==> b'), ['<=='])
+  assert.deepEqual(typography('a <=> b'), ['<=>'])
+  assert.deepEqual(typography('a <-> b'), [])
+  assert.deepEqual(typography('a !== b'), [])
+  assert.deepEqual(typography('a >-- b'), ['--'])
+})
+
 test('Source tokens cover marks, list markers and braced edits', () => {
   for (const [source, token] of [['{=mark=}', 'highlight'], ['{~strike~}', 'forced-strike'], ['{^sup^}', 'superscript'], ['{,sub,}', 'subscript'], ['{+ins+}', 'inserted'], ['{-del-}', 'deleted'], ['{% comment %}', 'comment']]) has(source, source, token)
   has('. item', '. ', 'list')
