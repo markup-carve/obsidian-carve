@@ -399,13 +399,6 @@
 .carve-source-editor .carve-tok-list.carve-tok-constant { color: var(--carve-syntax-task); }
 .carve-source-editor .carve-tok-code-block.carve-tok-language { color: var(--carve-syntax-language); }
 .carve-source-editor .carve-tok-code-block.carve-tok-punctuation { color: var(--carve-syntax-muted); }
-.carve-source-editor .carve-tok-code-block.carve-lang-comment { color: var(--code-comment); }
-.carve-source-editor .carve-tok-code-block:is(.carve-lang-keyword, .carve-lang-builtin, .carve-lang-boolean) { color: var(--code-keyword); }
-.carve-source-editor .carve-tok-code-block:is(.carve-lang-string, .carve-lang-char, .carve-lang-regex) { color: var(--code-string); }
-.carve-source-editor .carve-tok-code-block:is(.carve-lang-number, .carve-lang-constant) { color: var(--code-value); }
-.carve-source-editor .carve-tok-code-block:is(.carve-lang-function, .carve-lang-class-name) { color: var(--code-function); }
-.carve-source-editor .carve-tok-code-block:is(.carve-lang-property, .carve-lang-attr-name) { color: var(--code-property); }
-.carve-source-editor .carve-tok-code-block:is(.carve-lang-operator, .carve-lang-punctuation) { color: var(--code-punctuation, var(--text-faint)); }
 .carve-source-editor .carve-tok-table-header { color: var(--carve-table-header); font-weight: 650; }
 .carve-source-editor .carve-tok-table-operator, .carve-source-editor .carve-tok-table-alignment { color: var(--carve-table-operator); font-weight: 650; }
 .carve-source-editor .carve-tok-table-span { color: var(--carve-table-span); font-weight: 650; }
@@ -415,6 +408,13 @@
 .carve-source-editor .carve-tok-caption:not(.carve-tok-bold) { font-weight: normal; }
 .carve-source-editor .carve-tok-caption:is([class="carve-tok-caption carve-tok-punctuation"], [class="carve-tok-caption carve-tok-title carve-tok-punctuation"]) { color: var(--carve-syntax-caption-marker); font-weight: 700; font-style: normal; }
 /* END generated Carve syntax palette */
+.carve-source-editor .carve-tok-code-block.carve-lang-comment { color: var(--code-comment); }
+.carve-source-editor .carve-tok-code-block:is(.carve-lang-keyword, .carve-lang-builtin, .carve-lang-boolean) { color: var(--code-keyword); }
+.carve-source-editor .carve-tok-code-block:is(.carve-lang-string, .carve-lang-char, .carve-lang-regex) { color: var(--code-string); }
+.carve-source-editor .carve-tok-code-block:is(.carve-lang-number, .carve-lang-constant) { color: var(--code-value); }
+.carve-source-editor .carve-tok-code-block:is(.carve-lang-function, .carve-lang-class-name) { color: var(--code-function); }
+.carve-source-editor .carve-tok-code-block:is(.carve-lang-property, .carve-lang-attr-name) { color: var(--code-property); }
+.carve-source-editor .carve-tok-code-block:is(.carve-lang-operator, .carve-lang-punctuation) { color: var(--code-punctuation, var(--text-faint)); }
 .carve-source-editor .carve-tok-list.carve-tok-punctuation { color: var(--carve-syntax-list); }
 .carve-source-editor .carve-tok-highlight.carve-tok-important { background: var(--highlight-background, var(--text-highlight-bg)); }
 .carve-source-editor .carve-tok-forced-strike { text-decoration: line-through; }
