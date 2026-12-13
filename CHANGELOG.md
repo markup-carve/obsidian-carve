@@ -16,7 +16,7 @@ Carve notes gain slide presentation, link audits, footnote previews, better phon
 
 ### Fixes
 
-- The bundled language server is the published carve-lsp 0.2.1 on the same Carve 0.2.1 engine as the renderer (#PR).
+- The bundled language server is the published carve-lsp 0.2.1 on the same Carve 0.2.1 engine as the renderer (#234).
 - On a phone the view header shows one icon that switches between Reading and the last editing mode, instead of four mode icons that left the note title a few letters wide; the ⋮ menu lists every mode. (#222)
 - Opening a Carve note that is already open with another view mode, for example from a workspace layout or another plugin, now switches the view. Before, the mode changed but the old view stayed on screen. (#215)
 - A callout in the Reading view no longer ends with extra space under its last paragraph. (#225)
