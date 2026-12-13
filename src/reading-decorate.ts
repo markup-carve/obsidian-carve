@@ -87,6 +87,9 @@ export async function decorateRich(root: HTMLElement, renderers: RichRenderers, 
       const rendered = await mermaid.render(`carve-mermaid-${++mermaidSerial}`, code.textContent ?? '')
       if (!current()) return
       const host = createFragment().createDiv({ cls: 'carve-mermaid' }); host.replaceChildren(parseTrustedHtml(rendered.svg, root.ownerDocument))
+      if (root.closest('.carve-present')) {
+        for (const svg of Array.from(host.querySelectorAll<SVGElement>('svg'))) svg.style.removeProperty('max-width')
+      }
       // Live split maps the diagram back to its fence through the source line.
       for (const name of ['data-source-line', 'data-carve-origin']) { const value = container?.getAttribute(name); if (value) host.setAttribute(name, value) }
       container?.replaceWith(host)

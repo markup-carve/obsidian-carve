@@ -15,7 +15,7 @@
     "build:test": "esbuild \"src/*.ts\" --platform=node --format=esm --outdir=dist-test",
     "typecheck": "tsc --noEmit",
     "test:all": "npm run syntax-palette:check && npm test && npm run typecheck && npm run build && npm run lint",
-    "lint": "eslint ."
+    "lint": "eslint . && node scripts/check-styles.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.3",

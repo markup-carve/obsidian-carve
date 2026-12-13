@@ -97,3 +97,17 @@ test('code blocks get one copy button that copies the code text', async () => {
   assert.deepEqual(written, ['const a = 1'])
   assert.equal(buttons[0].dataset.icon, 'check')
 })
+
+test('slide Mermaid removes its inline width cap after render', async () => {
+  const root = article('<pre><code class="language-mermaid">graph TD; A-->B</code></pre>')
+  const present = root.ownerDocument.createElement('div')
+  present.className = 'carve-present'
+  present.append(root)
+  const renderers = { loadMathJax: async () => {}, renderMath: () => root, finishRenderMath: async () => {}, loadMermaid: async () => ({ render: async () => ({ svg: '<svg style="max-width: 470px; background: red"></svg>' }) }) }
+  await decorateRich(root, renderers)
+  assert.equal(root.querySelector('svg').style.maxWidth, '')
+  assert.equal(root.querySelector('svg').style.background, 'red')
+  const reading = article('<pre><code class="language-mermaid">graph TD; A-->B</code></pre>')
+  await decorateRich(reading, renderers)
+  assert.equal(reading.querySelector('svg').style.maxWidth, '470px')
+})
