@@ -23,6 +23,17 @@ function classesAt(source, needle, nth = 0) {
 const has = (source, needle, token, nth = 0) => assert.match(classesAt(source, needle, nth), new RegExp(`carve-tok-${token}(?: |$)`), `${JSON.stringify(needle)} in ${JSON.stringify(source)} is not ${token}`)
 const lacks = (source, needle, token, nth = 0) => assert.doesNotMatch(classesAt(source, needle, nth), new RegExp(`carve-tok-${token}(?: |$)`), `${JSON.stringify(needle)} in ${JSON.stringify(source)} is ${token}`)
 
+test('published grammar scopes exact arrows and leaves refused operator runs plain', () => {
+  const arrows = ['-->', '--->', '<--', '<---', '<-->', '<--->', '==>', '===>', '<==', '<===', '<==>', '<===>']
+  for (const arrow of arrows) has(`a ${arrow} b`, arrow, 'typography')
+  for (const plain of ['<=>', '<->', '!==', '<----', '!------>']) lacks(`a ${plain} b`, plain, 'typography')
+  has('a >-- b', '--', 'typography')
+  has('a >--> b', '-->', 'typography')
+  has('a -==> b', '==>', 'typography')
+  for (const source of ['{=a ---><=}', '{-a --->--}', '{*a --->=} b*}']) has(source, '--->', 'typography')
+  lacks('{=a ---><=}', '<=', 'typography')
+})
+
 test('Source tokens cover marks, list markers and braced edits', () => {
   for (const [source, token] of [['{=mark=}', 'highlight'], ['{~strike~}', 'forced-strike'], ['{^sup^}', 'superscript'], ['{,sub,}', 'subscript'], ['{+ins+}', 'inserted'], ['{-del-}', 'deleted'], ['{% comment %}', 'comment']]) has(source, source, token)
   has('. item', '. ', 'list')
