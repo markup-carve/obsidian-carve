@@ -36,6 +36,13 @@ for (const language of ['carve', 'crv']) {
   })
 }
 
+test('fenced Carve code uses the published exact-arrow scopes', async () => {
+  const root = await rendered('```carve\na <==> b\na <=> b\na >--> b\n```\n')
+  const code = root.querySelector('pre > code.language-carve')
+  assert.deepEqual(Array.from(code.querySelectorAll('.token.typography'), (token) => token.textContent), ['<==>', '-->'])
+  assert.equal(code.textContent, 'a <==> b\na <=> b\na >--> b\n')
+})
+
 test('a {.diff} fence keeps its line presentation and gains language tokens', async () => {
   const root = await rendered('{.diff}\n```js\n  keep();\n- const old = 1\n+ const fresh = 2\n```\n')
   const pre = root.querySelector('pre')
