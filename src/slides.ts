@@ -9,10 +9,11 @@
 export function splitSlides(article: HTMLElement): HTMLElement[] {
   const doc = article.ownerDocument
   const slides: HTMLElement[] = []
-  let current = doc.createElement('section')
+  const detached = doc.adoptNode(createFragment())
+  let current = doc.adoptNode(detached.createEl('section'))
   const close = (): void => {
     if (Array.from(current.childNodes).some((node) => node.nodeType === 1 || node.textContent?.trim())) slides.push(current)
-    current = doc.createElement('section')
+    current = doc.adoptNode(detached.createEl('section'))
   }
   const visit = (nodes: Node[]): void => {
     for (const node of nodes) {
@@ -32,7 +33,7 @@ export function splitSlides(article: HTMLElement): HTMLElement[] {
   close()
   // reveal reads every nested section as a vertical slide; footnotes and embedded notes are not.
   for (const slide of slides) for (const inner of Array.from(slide.querySelectorAll('section'))) {
-    const div = doc.createElement('div')
+    const div = doc.adoptNode(detached.createDiv())
     for (const attribute of Array.from(inner.attributes)) div.setAttribute(attribute.name, attribute.value)
     div.replaceChildren(...Array.from(inner.childNodes))
     inner.replaceWith(div)

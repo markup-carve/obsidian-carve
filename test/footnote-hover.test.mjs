@@ -52,3 +52,12 @@ test('a reference without a matching note yields nothing', () => {
   link.setAttribute('href', 'https://example.com')
   assert.equal(footnoteBody(root, link), null)
 })
+
+test('footnote fragments retain a popout owner document', () => {
+  const popout = new Window()
+  const root = popout.document.createElement('div')
+  root.innerHTML = renderCarve('Text.[^1]\n\n[^1]: Note.\n')
+  const body = footnoteBody(root, root.querySelector('a[role="doc-noteref"]'))
+  assert.equal(body.ownerDocument, popout.document)
+  assert.equal(body.textContent.trim(), 'Note.')
+})

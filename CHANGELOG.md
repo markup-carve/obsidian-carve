@@ -7,6 +7,7 @@ The plugin bundle now fits within Obsidian Sync Standard's file size limit.
 ### Fixes
 
 - Minify `main.js` for production, reducing it from 6,041,675 to 3,118,381 bytes. The build rejects bundles above 4,500,000 bytes so future releases retain headroom below the 5 MB limit. (#239)
+- Use Obsidian's DOM creation helpers for slides and footnote hover, preserving the owner document in popout windows. (#241)
 
 **Full Changelog**: https://github.com/markup-carve/obsidian-carve/compare/0.2.5...0.2.6
 

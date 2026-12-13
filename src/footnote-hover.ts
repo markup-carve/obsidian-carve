@@ -18,7 +18,7 @@ export function footnoteBody(root: ParentNode, reference: Element): DocumentFrag
   const scope = embed ?? root
   const note = Array.from(scope.querySelectorAll('section[role="doc-endnotes"] li[id]')).find((item) => item.id === id && item.closest(EMBED_BODY) === embed)
   if (!note) return null
-  const body = note.ownerDocument.createDocumentFragment()
+  const body = note.ownerDocument.adoptNode(createFragment())
   for (const child of Array.from(note.childNodes)) body.append(child.cloneNode(true))
   for (const backlink of Array.from(body.querySelectorAll('a[role="doc-backlink"]'))) backlink.remove()
   // A clone has no listeners: the caller adds copy buttons again, and a task box here would toggle nothing.
