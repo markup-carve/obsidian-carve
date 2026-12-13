@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.5 (2026-12-13)
+
+Slide presentation no longer brings a runtime script loader into the plugin bundle, so Obsidian's plugin review scan accepts it.
+
+### Fixes
+
+- Remove Reveal's unused dependency script loader from `main.js` while keeping slide navigation, live updates and phone controls. The build now rejects runtime script creation and code-loading patterns. (#236)
+
+**Full Changelog**: https://github.com/markup-carve/obsidian-carve/compare/0.2.4...0.2.5
+
 ## 0.2.4 (2026-12-12)
 
 Carve notes gain slide presentation, link audits, footnote previews, better phone controls and steadier Source editing. The plugin also runs against the published carve-js 0.2.1 engine.
