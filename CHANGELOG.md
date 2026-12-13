@@ -6,7 +6,7 @@ The plugin bundle now fits within Obsidian Sync Standard's file size limit.
 
 ### Fixes
 
-- Minify `main.js` for production, reducing it from 6,041,675 to 3,118,381 bytes. The build rejects bundles above 4,500,000 bytes so future releases retain headroom below the 5 MB limit. (#239)
+- Minify `main.js` for production, reducing it from about 6 MB to about 3.1 MB. The build rejects bundles above 4,500,000 bytes so future releases retain headroom below the 5 MB limit. (#239)
 - Use Obsidian's DOM creation helpers for slides and footnote hover, preserving the owner document in popout windows. (#241)
 - Clear Obsidian's CSS scan warnings while keeping ordered task numbers, full-width slide diagrams, and shaded editor table headers. (#240)
 
