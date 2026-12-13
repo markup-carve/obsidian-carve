@@ -915,3 +915,11 @@ test('a long code block decorates only the lines in view', () => {
   assert.ok(lines.length >= 10 && lines.length <= 12, String(lines.length))
   assert.ok(lines.every((item) => item.at >= source.lastIndexOf('\n', from - 1) + 1 && item.at <= to))
 })
+
+test('live table header rows expose their row class even with empty cells', () => {
+  for (const source of ['|= Name |= Qty |\n| Apples | 3 |', '|= |= Qty |\n| Apples | 3 |']) {
+    const rows = livePresentations(source, []).filter((item) => item.kind === 'line' && item.className === 'carve-live-table-header-row')
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].at, 0)
+  }
+})

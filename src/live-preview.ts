@@ -332,6 +332,7 @@ function presentNodes(
         const spans = row && row.start <= lineStart && lineStart < row.end ? [] : tableLineCells(source, lineStart, lineEnd)
         if (spans.length && presentations === all && !active({ start: lineStart, end: lineEnd + 1 }, selections)) {
           presentations.push({ kind: 'line', at: lineStart, className: 'carve-live-table-row' })
+          if (node.type === 'table_head') presentations.push({ kind: 'line', at: lineStart, className: 'carve-live-table-header-row' })
           let cursor = lineStart
           for (const [column, span] of spans.entries()) {
             if (cursor < span.start) presentations.push({ kind: 'hide', from: cursor, to: span.start })
@@ -341,7 +342,10 @@ function presentNodes(
             cursor = span.end
           }
           if (cursor < lineEnd) presentations.push({ kind: 'hide', from: cursor, to: lineEnd })
-        } else if (spans.length) presentations.push({ kind: 'line', at: lineStart, className: 'carve-live-table-row' })
+        } else if (spans.length) {
+          presentations.push({ kind: 'line', at: lineStart, className: 'carve-live-table-row' })
+          if (node.type === 'table_head') presentations.push({ kind: 'line', at: lineStart, className: 'carve-live-table-header-row' })
+        }
         lineStart = lineEnd + 1
       }
       continue
@@ -352,6 +356,7 @@ function presentNodes(
       const cells = byParent.get(`${node.path}/children`)?.filter((candidate) => candidate.type === 'table_cell') ?? []
       if (!cells.length) continue
       presentations.push({ kind: 'line', at: node.start, className: 'carve-live-table-row' })
+      if (cells.some((cell) => cell.node.header === true)) presentations.push({ kind: 'line', at: node.start, className: 'carve-live-table-header-row' })
       let cursor = node.start
       for (const [column, cell] of cells.entries()) {
         if (cursor < cell.start) presentations.push({ kind: 'hide', from: cursor, to: cell.start })

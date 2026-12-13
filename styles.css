@@ -138,7 +138,7 @@
 .carve-editor .carve-live-table-gap { display: inline-block; }
 .carve-editor .carve-live-table-gap { width: 2ch; }
 .carve-editor .carve-live-table-header { font-weight: 700; }
-.carve-editor .carve-live-table-row:has(.carve-live-table-header) { background: var(--background-secondary); }
+.carve-editor .carve-live-table-header-row { background: var(--background-secondary); }
 .carve-editor .carve-live-table-row :is(.carve-live-wikilink, .carve-live-code) { padding: 0; }
 /* Table pads count monospace columns, so smaller badges take the row's size there. */
 .carve-editor .carve-live-table-row :is(.carve-live-footnote-ref, .carve-live-raw-format, .carve-live-attribute) { font-size: inherit; margin: 0; padding: 0; border-width: 0; vertical-align: baseline; }
@@ -302,7 +302,7 @@
 :is(.carve-preview, .carve-visual-editor, .carve-construct-preview, .carve-present .reveal) li > input[type="checkbox"]:first-child { margin-inline-start: calc(var(--checkbox-size, 1em) * -1.5); opacity: 1; }
 /* The box floats (as in carve-css): a loose item's `<p>` then sits beside it, and the space after it drops at
    the line start, so a done item's strike starts at its text. In a bullet list the box hangs in the marker column;
-   in an ordered list the number stays and the box follows it. The engine writes an inline list-style. */
+   in an ordered list the number stays and the box follows it. The renderer clears the engine's inline list style on ordered tasks. */
 :is(.carve-preview, .carve-construct-preview, .carve-present .reveal) li.carve-task-item > input[type="checkbox"]:first-child {
   float: inline-start;
   margin-block-start: calc((var(--line-height-normal, 1.5) * 1em - var(--checkbox-size, 1em)) / 2);
@@ -310,7 +310,7 @@
 }
 /* An item with nothing but a comment still holds its box's height. */
 :is(.carve-preview, .carve-construct-preview, .carve-present .reveal) li.carve-task-item::after { content: ""; display: block; clear: inline-start; }
-:is(.carve-preview, .carve-construct-preview, .carve-present .reveal) ol > li.carve-task-item { list-style-type: inherit !important; padding-inline-start: calc(var(--checkbox-size, 1em) * 1.5); }
+:is(.carve-preview, .carve-construct-preview, .carve-present .reveal) ol > li.carve-task-item { list-style-type: inherit; padding-inline-start: calc(var(--checkbox-size, 1em) * 1.5); }
 :is(.carve-preview, .carve-construct-preview, .carve-present .reveal) ol > li.carve-task-item > input[type="checkbox"]:first-child { margin-inline-start: calc(var(--checkbox-size, 1em) * -1.5); }
 /* The visual editor drops the space after a task box (it collapses on an empty item), so the gap is a margin. */
 .carve-visual-editor li > input[type="checkbox"]:first-child { margin-inline-end: .3em; }
@@ -500,8 +500,8 @@ body.carve-counting .status-bar-item.plugin-word-count {
 .carve-present .reveal a { color: var(--link-color); }
 .carve-present .reveal table { margin: 0; border-collapse: collapse; font-size: .85em; }
 .carve-present .reveal th, .carve-present .reveal td { font-size: inherit; padding: .2em .6em; }
-/* Mermaid writes a pixel max-width; a slide gives the diagram its width instead. */
-.carve-present .reveal .carve-mermaid svg { width: 100%; max-width: 100% !important; height: auto; max-height: 60vh; }
+/* Slide rendering clears Mermaid's inline pixel maximum; the diagram fills its host. */
+.carve-present .reveal .carve-mermaid svg { width: 100%; max-width: 100%; height: auto; max-height: 60vh; }
 .carve-present .reveal pre { width: 100%; font-size: .55em; box-shadow: none; }
 .carve-present .reveal code { font-family: var(--font-monospace); }
 .carve-present .reveal img, .carve-present .reveal svg { max-width: 100%; max-height: 70vh; }
