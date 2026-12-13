@@ -32,15 +32,15 @@ test('the published grammar scopes arrows and operator neighbors exactly', () =>
     })
     return collect(prism.tokenize(source, prism.languages.carve))
   }
-  const arrows = ['-->', '<--', '<-->', '==>', '<==', '<=>']
+  const arrows = ['-->', '<--', '<-->', '==>', '<==', '<==>', '--->', '<---', '<--->', '===>', '<===', '<===>']
   for (const arrow of arrows) {
     assert.deepEqual(typography(`a ${arrow} b`), [arrow], `plain ${arrow}`)
     assert.deepEqual(typography(`a (${arrow}) b`), [arrow], `parenthesized ${arrow}`)
   }
   assert.deepEqual(typography('a >--> b'), ['-->'])
   assert.deepEqual(typography('a -==> b'), ['==>'])
-  assert.deepEqual(typography('a <==> b'), ['<=='])
-  assert.deepEqual(typography('a <=> b'), ['<=>'])
+  assert.deepEqual(typography('a <==> b'), ['<==>'])
+  assert.deepEqual(typography('a <=> b'), [])
   assert.deepEqual(typography('a <-> b'), [])
   assert.deepEqual(typography('a !== b'), [])
   assert.deepEqual(typography('a >-- b'), ['--'])
