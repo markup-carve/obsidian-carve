@@ -23,7 +23,6 @@ export function markRichClasses(root: ParentNode): void {
   for (const item of Array.from(root.querySelectorAll('li'))) {
     const box = item.querySelector<HTMLInputElement>(':scope > input[type="checkbox"]:first-child')
     item.classList.toggle('carve-task-item', !!box)
-    if (box && item.parentElement?.tagName === 'OL') item.style.removeProperty('list-style-type')
     item.classList.toggle('carve-task-done', !!box?.checked || item.getAttribute('data-task-state') === '-')
   }
 }

@@ -61,14 +61,3 @@ test('visual decoration classes do not enter Carve source', () => {
     assert.equal(visualHtmlToSource(surface.innerHTML, visual.frontmatter, visual.opaque).source, source)
   }
 })
-
-test('ordered task styling clears only its inline list marker', () => {
-  const { document } = new Window()
-  const root = document.createElement('div')
-  root.innerHTML = '<ol><li style="list-style-type:none;color:red"><input type="checkbox">task</li><li style="list-style-type:upper-roman">plain</li></ol><ul><li style="list-style-type:none"><input type="checkbox">bullet</li></ul>'
-  markRichClasses(root)
-  assert.equal(root.querySelector('ol li').style.listStyleType, '')
-  assert.equal(root.querySelector('ol li').style.color, 'red')
-  assert.equal(root.querySelector('ol li + li').style.listStyleType, 'upper-roman')
-  assert.equal(root.querySelector('ul li').style.listStyleType, 'none')
-})

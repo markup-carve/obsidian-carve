@@ -302,7 +302,7 @@
 :is(.carve-preview, .carve-visual-editor, .carve-construct-preview, .carve-present .reveal) li > input[type="checkbox"]:first-child { margin-inline-start: calc(var(--checkbox-size, 1em) * -1.5); opacity: 1; }
 /* The box floats (as in carve-css): a loose item's `<p>` then sits beside it, and the space after it drops at
    the line start, so a done item's strike starts at its text. In a bullet list the box hangs in the marker column;
-   in an ordered list the number stays and the box follows it. The renderer clears the engine's inline list style on ordered tasks. */
+   in an ordered list the number stays and the box follows it. The ordered rule is more specific than the broad task-item rule above. */
 :is(.carve-preview, .carve-construct-preview, .carve-present .reveal) li.carve-task-item > input[type="checkbox"]:first-child {
   float: inline-start;
   margin-block-start: calc((var(--line-height-normal, 1.5) * 1em - var(--checkbox-size, 1em)) / 2);
