@@ -3,7 +3,7 @@ import { writeFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { checkBundle } from '../scripts/check-bundle-safety.mjs'
+import { checkBundle, MAX_BUNDLE_BYTES } from '../scripts/check-bundle-safety.mjs'
 
 const directory = mkdtempSync(join(tmpdir(), 'obsidian-carve-bundle-'))
 const check = (source) => {
@@ -21,6 +21,11 @@ test('bundle guard rejects runtime code loaders', () => {
     'import("https://example.test/script.js")',
   ]) assert.throws(check(source), /forbidden runtime code loading/)
   assert.match(check('const safe = true')(), /no runtime code loading found/)
+})
+
+test('bundle guard accepts the size limit and rejects one byte over it', () => {
+  assert.match(check('x'.repeat(MAX_BUNDLE_BYTES))(), /no runtime code loading found/)
+  assert.throws(check('x'.repeat(MAX_BUNDLE_BYTES + 1)), /above the 4500000 byte bundle limit/)
 })
 
 test('bundle guard catches 1,000 spacing, quoting, and surrounding-code variants', () => {

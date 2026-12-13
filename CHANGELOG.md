@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.6 (2026-12-13)
+
+The plugin bundle now fits within Obsidian Sync Standard's file size limit.
+
+### Fixes
+
+- Minify `main.js` for production, reducing it from 6,041,675 to 3,118,381 bytes. The build rejects bundles above 4,500,000 bytes so future releases retain headroom below the 5 MB limit. (#239)
+
+**Full Changelog**: https://github.com/markup-carve/obsidian-carve/compare/0.2.5...0.2.6
+
 ## 0.2.5 (2026-12-13)
 
 Slide presentation no longer brings a runtime script loader into the plugin bundle, so Obsidian's plugin review scan accepts it.
