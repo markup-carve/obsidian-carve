@@ -26,6 +26,8 @@ const context = await esbuild.context({
   target: 'es2022',
   logLevel: 'info',
   sourcemap: production ? false : 'inline',
+  minify: production,
+  metafile: production,
   treeShaking: true,
   loader: { '.css': 'text' },
   plugins: [noScriptLoader],
@@ -33,10 +35,16 @@ const context = await esbuild.context({
 })
 
 if (production) {
-  await context.rebuild()
+  const result = await context.rebuild()
   await context.dispose()
   const { checkBundle } = await import('./scripts/check-bundle-safety.mjs')
   checkBundle('main.js')
+  const inputs = result.metafile.outputs['main.js'].inputs
+  console.log('Largest main.js inputs (bytes in output):')
+  for (const [path, { bytesInOutput }] of Object.entries(inputs)
+    .sort((a, b) => b[1].bytesInOutput - a[1].bytesInOutput).slice(0, 10)) {
+    console.log(`${bytesInOutput.toLocaleString().padStart(10)}  ${path}`)
+  }
 } else {
   await context.watch()
 }
