@@ -46,3 +46,13 @@ test('footnotes and other nested sections become divs, so reveal does not stack 
   assert.equal(slides[0].querySelector('section'), null)
   assert.ok(slides[0].querySelector('div[role=doc-endnotes]'))
 })
+
+test('slides and converted nested sections retain a popout owner document', () => {
+  const popout = new Window()
+  const article = popout.document.createElement('article')
+  article.innerHTML = '<p>One</p><hr><section role="doc-endnotes"><p>Note</p></section>'
+  const slides = splitSlides(article)
+  assert.deepEqual(slides.map(text), ['One', 'Note'])
+  for (const slide of slides) assert.equal(slide.ownerDocument, popout.document)
+  assert.equal(slides[1].querySelector('div[role="doc-endnotes"]').ownerDocument, popout.document)
+})

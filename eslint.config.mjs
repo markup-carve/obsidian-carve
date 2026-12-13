@@ -6,6 +6,7 @@ export default defineConfig([
   globalIgnores(['node_modules', 'dist', 'dist-test', 'main.js', 'esbuild.config.mjs', 'scripts', 'test']),
   ...obsidianmd.configs.recommended,
   {
+    rules: { 'obsidianmd/prefer-create-el': 'error' },
     languageOptions: {
       parserOptions: {
         projectService: { allowDefaultProject: ['eslint.config.*'] },
