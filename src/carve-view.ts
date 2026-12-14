@@ -262,11 +262,12 @@ export class CarveView extends TextFileView implements HoverParent {
     const preview = this.contentEl.querySelector<HTMLElement>('.carve-preview')
     if (preview && !this.previewReady) return
     const metadata = preview ? this.inspectorMetadata : extractMetadata(this.getViewData())
-    const index = metadata?.headings.findIndex((item) => item.id === heading || item.text === heading) ?? -1
-    const block = index < 0 ? metadata?.blocks.find((item) => item.id === heading) : undefined
+    const exact = metadata?.headings.findIndex((item) => item.id === heading) ?? -1
+    const block = exact < 0 ? metadata?.blocks.find((item) => item.id === heading) : undefined
+    const index = exact >= 0 ? exact : block ? -1 : metadata?.headings.findIndex((item) => item.text === heading) ?? -1
     if (preview) {
       const headings = preview.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')
-      const element = Array.from(headings).find((item) => item.id === heading) ?? (index >= 0 ? headings[index] : Array.from(preview.querySelectorAll<HTMLElement>('[id]')).find((item) => item.id === heading))
+      const element = Array.from(headings).find((item) => item.id === heading) ?? (block ? Array.from(preview.querySelectorAll<HTMLElement>('[id]')).find((item) => item.id === heading) : index >= 0 ? headings[index] : null)
       element?.scrollIntoView({ block: 'start' })
       if (element) this.pendingSubpath = null
     } else if (this.editor && (index >= 0 || block) && metadata) {

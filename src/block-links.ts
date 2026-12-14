@@ -8,14 +8,15 @@ export interface BlockLinkEdit { id: string; label: string; change?: { from: num
 export function blockLinkEdit(source: string, cursor: number): BlockLinkEdit | null {
   const tree = parse(source, { positions: true })
   const offset = byteToUtf16(source)
-  const selected: { node: Block | null } = { node: null }
-  const visit = (nodes: readonly Node[]): void => {
+  const selected: { node: Block | null; inheritedId?: string } = { node: null }
+  const visit = (nodes: readonly Node[], inheritedId?: string): void => {
     for (const node of nodes) {
       if (!node.pos) continue
       const start = offset(node.pos.startOffset), end = offset(node.pos.endOffset)
       if (cursor < start || cursor > end) continue
-      if (NODE_TYPES.block.includes(node.type) && !['list', 'block_quote'].includes(node.type)) selected.node = node as Block
-      if ('children' in node && Array.isArray(node.children)) visit(node.children)
+      const currentId = node.attrs?.id ?? inheritedId
+      if (NODE_TYPES.block.includes(node.type) && !['list', 'block_quote', 'frontmatter', 'comment', 'include', 'link_reference_definition', 'abbreviation_def', 'snippet_definition', 'citation_definition'].includes(node.type)) { selected.node = node as Block; selected.inheritedId = currentId }
+      if ('children' in node && Array.isArray(node.children)) visit(node.children, currentId)
     }
   }
   visit(tree.children)
@@ -25,13 +26,13 @@ export function blockLinkEdit(source: string, cursor: number): BlockLinkEdit | n
   const lineStart = source.lastIndexOf('\n', start - 1) + 1
   const content = source.slice(start, offset(chosen.pos.endOffset)).replace(/^(?:\{[^\n]*\}\n)+/, '').split('\n', 1)[0]
   const label = content.replace(/^[=#>*+\-\d.)\s]+/, '').trim().slice(0, 60) || 'Block'
-  if (chosen.attrs?.id) return { id: chosen.attrs.id, label }
+  if (selected.inheritedId) return { id: selected.inheritedId, label }
   const base = label.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'block'
   const used = new Set([...blocksFromDocument(tree, source).map((block) => block.id), ...headingsFromDocument(tree).map((heading) => heading.id)])
   let id = base, next = 2
   while (used.has(id)) id = `${base}-${next++}`
   const prefix = source.slice(lineStart, start)
-  const list = /(?:[-*+]|\d+[.)])[ \t]+$/.exec(prefix)
+  const list = /(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX>\-?]\][ \t]+)?$/.exec(prefix)
   const continuation = list ? prefix.slice(0, -list[0].length) + ' '.repeat(list[0].length) : prefix
   return { id, label, change: { from: start, insert: `{#${id}}\n${continuation}` } }
 }
@@ -39,5 +40,5 @@ export function blockLinkEdit(source: string, cursor: number): BlockLinkEdit | n
 export function blockLink(path: string, target: BlockLinkEdit): string {
   const label = target.label.replace(/[\\[\]]/g, '\\$&')
   const destination = path.split('/').map(encodeURIComponent).join('/')
-  return `[${label}](${path.includes('/') ? '/' : ''}${destination}#${target.id})`
+  return `[${label}](/${destination}#${encodeURIComponent(target.id)})`
 }

@@ -19,8 +19,7 @@ export function linkFragmentContext(source: string, head: number): LinkFragmentC
   const block = source.slice(start, blank < 0 ? source.length : blank)
   const blocked = mappedNodes(block).some((node) => node.start <= open - start && node.end > open - start && /^(?:code|code_span|inline_code|code_block|fenced_code|comment|critic_comment|raw_inline)$/.test(node.type))
   if (blocked) return null
-  try { return { from: head - match[2].length, query: match[2], target: decodeURIComponent(match[1]) } }
-  catch { return null }
+  return { from: head - match[2].length, query: match[2], target: match[1] }
 }
 
 export function wikiCandidates(files: readonly WikiFile[]): WikiCandidate[] {
