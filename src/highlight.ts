@@ -43,7 +43,7 @@ export function highlightCodeBlocks(root: ParentNode, prism: Prism | null, sanit
     const highlight = prism && grammar ? (text: string) => prism.highlight(text, grammar, language) : undefined
     if (pre && isDiffFence(pre)) applyLanguageDiff(code, highlight)
     else if (highlight) code.replaceChildren(renderedFragment(highlight(code.textContent ?? ''), sanitize))
-    if (highlight) pre?.classList.add(`language-${language}`)
+    if (highlight || language === 'carve' || language === 'crv') pre?.classList.add(`language-${language}`)
   }
 }
 

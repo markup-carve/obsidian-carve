@@ -99,6 +99,15 @@ test('without a highlighter, an ordinary fence is left unchanged', () => {
   assert.equal(root.innerHTML, before)
 })
 
+test('Carve fences keep their palette scope without a highlighter', () => {
+  const document = new Window().document
+  const root = document.createElement('article')
+  root.innerHTML = '<pre><code class="language-carve">Carve</code></pre><pre><code class="language-crv">CRV</code></pre>'
+  highlightCodeBlocks(root, null, (html) => parseTrustedHtml(html, root.ownerDocument))
+  assert.deepEqual(Array.from(root.querySelectorAll('pre'), (pre) => pre.className), ['language-carve', 'language-crv'])
+  assert.equal(root.querySelector('.token'), null)
+})
+
 test('Carve fences scope progress, blocked, and open alias task markers', async () => {
   const root = await rendered('```carve\n- [/] progress\n- [!] blocked\n- [_] open\n```\n')
   const code = root.querySelector('pre > code.language-carve')

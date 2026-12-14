@@ -50,17 +50,19 @@ test('Style Settings colors reach Reading and Source in both themes', () => {
   }
 })
 
-test('palette background, foreground, and code background controls affect syntax views', () => {
+test('palette background, foreground, and code background controls affect syntax views', async () => {
+  const { highlightCodeBlocks } = await import('../dist-test/highlight.js')
   const window = new Window()
   window.document.body.className = 'theme-light css-settings-manager'
   const style = window.document.createElement('style')
   style.textContent = css
   window.document.head.append(style)
   window.document.body.innerHTML = '<div class="carve-view"><pre class="language-carve">Reading <span class="token code">code</span></pre><pre><code class="language-crv">Plain fallback</code></pre><div class="carve-source-editor"><div class="cm-editor">Source <span class="carve-tok-code">code</span></div></div></div>'
+  highlightCodeBlocks(window.document.querySelector('.carve-view'), null, () => { throw new Error('plain code must not be highlighted') })
   const override = window.document.createElement('style')
   override.textContent = 'body.theme-light.css-settings-manager { --carve-syntax-background: #123456; --carve-syntax-foreground: #abcdef; --carve-syntax-code-background: #fedcba; }'
   window.document.head.append(override)
-  for (const selector of ['pre.language-carve', 'pre > code.language-crv', '.cm-editor']) {
+  for (const selector of ['pre.language-carve', 'pre.language-crv', '.cm-editor']) {
     const computed = window.getComputedStyle(window.document.querySelector(selector))
     assert.equal(computed.backgroundColor, '#123456')
     assert.equal(computed.color, '#abcdef')
