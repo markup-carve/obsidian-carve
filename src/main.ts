@@ -97,6 +97,7 @@ export default class CarvePlugin extends Plugin {
 
   async onload(): Promise<void> {
     await this.loadSettings()
+    this.app.workspace.trigger('parse-style-settings')
     this.registerHoverLinkSource('carve', { display: 'Carve', defaultMod: true })
     this.statusItem = this.addStatusBarItem()
     this.statusItem.hide()
