@@ -101,6 +101,7 @@ Run **Carve: Create new note** to create a `.crv` note in Obsidian's new-note fo
   a sentence it uses `:wiki[Note]{embed}`. Old `[[Note]]` and `![[Note]]` remain readable.
 - Clicking a missing `:wiki[Note]` or `[[Note]]` creates a `.crv` note in Obsidian's new-note folder and opens it in Source mode. A path target such as `:wiki[folder/Note]` creates the note beside the linking file; `:wiki[/folder/Note]` starts at the vault root. The Carve template applies, and Ctrl/Cmd-click opens a new tab.
 - Source completion and drops write includes for standalone legacy embeds; other links use `:wiki[...]`.
+- After `Note.crv#` in a Carve link or `#` in a wiki link, Source completion offers heading ids and authored block ids. In Source or Live split, run **Carve: Copy link to this block** with the cursor in a block. It adds an authored id when needed and copies `[Label](Note.crv#id)`.
 - Run **Carve: Convert wiki links to :wiki (current note)** or **(whole vault)**
   to migrate old links. The command reports U-423, U-424, include, inline embed,
   unresolved embed, and labeled embed counts for each file. Conversion skips code and other literal constructs.

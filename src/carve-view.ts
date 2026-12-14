@@ -5,7 +5,7 @@ import { autocompletion, type CompletionContext, type CompletionResult } from '@
 import { forEachDiagnostic, linter, openLintPanel } from '@codemirror/lint'
 import { parse, type Diagnostic } from '@markup-carve/carve'
 import { FuzzySuggestModal, HoverPopover, Menu, Modal, Notice, Platform, TFile, TextFileView, WorkspaceLeaf, setIcon, sanitizeHTMLToDom, finishRenderMath, loadMathJax, loadMermaid, normalizePath, prepareFuzzySearch, renderMath, type App, type HoverParent } from 'obsidian'
-import { extractMetadata, frontmatterOf, headingsFromDocument, withCrvExtension, type CarveMetadata } from './metadata'
+import { blocksFromDocument, extractMetadata, frontmatterOf, headingsFromDocument, withCrvExtension, type CarveMetadata } from './metadata'
 import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, previewExtensions, renderCarve, safeDecodeURIComponent } from './render'
 import { directiveSiteAt, includeNavigation } from './include-navigation'
 import { renderCarveWithIncludes, resolveVaultPath, type IncludeDiagnostic } from './includes'
@@ -20,7 +20,8 @@ import { carveEditorCommands, createLink, editTable, embedEdit, imageEdit, inclu
 import { previewHoldUpdate } from './preview-hold'
 import { addCopyButtons, decorateRich, decorateCallouts, decorateSwitchers, staticSwitchers } from './reading-decorate'
 import { applyLinkEdits, type LinkEdit } from './rename-links'
-import { wikiCandidates, wikiContext, wikiInsertion } from './wiki-completion'
+import { wikiCandidates, wikiContext, wikiInsertion, linkFragmentContext } from './wiki-completion'
+import { blockLink, blockLinkEdit } from './block-links'
 import { isDomInstance, renderedFragment } from './dom-html'
 import { sourceLintDelay, sourceLintDiagnostics } from './source-lint'
 import { formatCarve, lineChanges } from './format'
@@ -262,13 +263,14 @@ export class CarveView extends TextFileView implements HoverParent {
     if (preview && !this.previewReady) return
     const metadata = preview ? this.inspectorMetadata : extractMetadata(this.getViewData())
     const index = metadata?.headings.findIndex((item) => item.id === heading || item.text === heading) ?? -1
+    const block = index < 0 ? metadata?.blocks.find((item) => item.id === heading) : undefined
     if (preview) {
       const headings = preview.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')
-      const element = Array.from(headings).find((item) => item.id === heading) ?? (index >= 0 ? headings[index] : null)
+      const element = Array.from(headings).find((item) => item.id === heading) ?? (index >= 0 ? headings[index] : Array.from(preview.querySelectorAll<HTMLElement>('[id]')).find((item) => item.id === heading))
       element?.scrollIntoView({ block: 'start' })
       if (element) this.pendingSubpath = null
-    } else if (this.editor && index >= 0 && metadata) {
-      const line = Math.min(metadata.headings[index].line, this.editor.state.doc.lines)
+    } else if (this.editor && (index >= 0 || block) && metadata) {
+      const line = Math.min(index >= 0 ? metadata.headings[index].line : block!.line, this.editor.state.doc.lines)
       this.editor.dispatch({ selection: { anchor: this.editor.state.doc.line(line).from }, scrollIntoView: true })
       this.pendingSubpath = null
     }
@@ -311,6 +313,18 @@ export class CarveView extends TextFileView implements HoverParent {
   placeCaret(offset: number): void { this.editor?.dispatch({ selection: { anchor: offset }, scrollIntoView: true }); this.editor?.focus() }
   setViewData(data: string, clear: boolean): void { this.loads++; this.source = data; this.plugin.scheduleStatus(); this.plugin.refreshReview(); if (clear) this.contentEl.empty(); void this.draw() }
   getViewData(): string { return this.editor?.state.doc.toString() ?? this.source }
+  async copyBlockLink(): Promise<void> {
+    if (!this.file || !this.editor || (this.mode !== 'source' && this.mode !== 'split')) return
+    const source = this.editor.state.doc.toString()
+    const target = blockLinkEdit(source, this.editor.state.selection.main.head)
+    if (!target) { new Notice('Place the cursor inside a Carve block.'); return }
+    if (target.change) {
+      this.editor.dispatch({ changes: target.change })
+      this.requestSave()
+    }
+    await navigator.clipboard.writeText(blockLink(this.file.path, target))
+    new Notice('Carve block link copied.')
+  }
   formatDocument(): void {
     if (!this.file || !this.editor || (this.mode !== 'source' && this.mode !== 'split')) return
     const current = this.editor.state.doc.toString()
@@ -576,14 +590,35 @@ export class CarveView extends TextFileView implements HoverParent {
   private wikiCompletions(context: CompletionContext): CompletionResult | null {
     const source = context.state.doc.toString()
     const site = wikiContext(source, context.pos)
+    const standard = site ? null : linkFragmentContext(source, context.pos)
+    if (!site && !standard) return null
+    if (standard) {
+      const file = this.plugin.resolveCarve(standard.target, this.file?.path ?? '')
+      if (!file) return null
+      const data = file.path === this.file?.path ? extractMetadata(source) : this.plugin.index.get(file.path)
+      if (!data) return null
+      const choices = [...data.headings.filter((item) => item.id).map((item) => ({ id: item.id!, label: item.text || item.id! })), ...data.blocks.filter((item) => item.type !== 'heading' && !data.headings.some((heading) => heading.id === item.id)).map((item) => ({ id: item.id, label: item.label || item.id }))]
+      const fuzzy = prepareFuzzySearch(standard.query)
+      const options = choices.filter((item) => !standard.query || fuzzy(item.label) || fuzzy(item.id)).map((item) => ({ label: item.label, detail: item.id, apply: (view: EditorView) => {
+        const current = linkFragmentContext(view.state.doc.toString(), view.state.selection.main.head)
+        if (!current) return
+        const tail = view.state.doc.toString().slice(view.state.selection.main.head)
+        const end = /^[^\s)]*/.exec(tail)?.[0].length ?? 0
+        view.dispatch({ changes: { from: current.from, to: view.state.selection.main.head + end, insert: item.id + (tail[end] === ')' ? '' : ')') } })
+      } }))
+      return { from: standard.from, options, filter: false }
+    }
     if (!site) return null
     const files = this.app.vault.getFiles()
     // An embed renders Carve notes only, so it offers nothing else.
     const candidates = site.target === undefined ? wikiCandidates(site.embed ? files.filter((file) => file.extension === 'crv') : files) : (() => {
       const file = this.plugin.resolveWiki(site.target, this.file?.path ?? '')
       if (!file) return []
-      const headings = file.extension === 'crv' ? this.plugin.index.get(file.path)?.headings.map((item) => ({ text: item.text, id: item.id })) ?? [] : this.app.metadataCache.getFileCache(file)?.headings?.map((item) => ({ text: item.heading, id: undefined })) ?? []
-      return [...new Set(headings.map((item) => item.text))].map((heading) => ({ path: file.path, label: heading, insert: heading, headingId: headings.find((item) => item.text === heading)?.id }))
+      const data = file.path === this.file?.path ? extractMetadata(source) : this.plugin.index.get(file.path)
+      const headings = file.extension === 'crv' ? data?.headings.map((item) => ({ text: item.text, id: item.id })) ?? [] : this.app.metadataCache.getFileCache(file)?.headings?.map((item) => ({ text: item.heading, id: undefined })) ?? []
+      const headingOptions = [...new Set(headings.map((item) => item.text))].map((heading) => ({ path: file.path, label: heading, insert: heading, headingId: headings.find((item) => item.text === heading)?.id }))
+      const blockOptions = file.extension === 'crv' ? data?.blocks.filter((item) => item.type !== 'heading' && !headings.some((heading) => heading.id === item.id)).map((item) => ({ path: file.path, label: item.id, insert: item.id, headingId: item.id })) ?? [] : []
+      return [...headingOptions, ...blockOptions]
     })()
     const fuzzy = prepareFuzzySearch(site.query)
     const options = candidates.map((item) => ({ item, score: site.query ? fuzzy(item.label)?.score ?? -Infinity : 0 })).filter(({ score }) => score !== -Infinity).sort((a, b) => b.score - a.score || a.item.label.localeCompare(b.item.label)).map(({ item }) => ({ label: item.label, detail: item.path, apply: (view: EditorView) => { const current = wikiContext(view.state.doc.toString(), view.state.selection.main.head); if (!current) return; const includePath = includePathForWikiTarget(current.target ?? item.insert, this.file?.path ?? '', item.path); const edit = wikiInsertion(view.state.doc.toString(), current.from, view.state.selection.main.head, item.insert, current.target !== undefined, 'headingId' in item && typeof item.headingId === 'string' ? item.headingId : undefined, includePath); view.dispatch({ changes: { from: edit.from, to: edit.to, insert: edit.insert }, selection: { anchor: edit.cursor } }) } }))
@@ -690,7 +725,7 @@ export class CarveView extends TextFileView implements HoverParent {
     if (!await this.decorateArticle(article, () => serial === this.renderSerial)) return
     // The outline pairs headings with rendered elements by index, so an
     // expanded document has to report the headings its children contributed.
-    if (expansion) metadata.headings = headingsFromDocument(expansion.doc)
+    if (expansion) { metadata.headings = headingsFromDocument(expansion.doc); metadata.blocks = blocksFromDocument(expansion.doc) }
     this.inspectorMetadata = metadata
     this.drawInspector(layout.createEl('aside', { cls: 'carve-inspector' }), metadata)
     preview.scrollTop = previousScroll

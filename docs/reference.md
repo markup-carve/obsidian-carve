@@ -41,7 +41,11 @@ The plugin registers `.crv` as its own Obsidian view and provides four modes: A 
   where they can be edited.
   Wikilink completion starts after legacy `[[` or canonical `:wiki[` and offers
   vault files. Accepting a legacy completion writes `:wiki[...]`. After a
-  target and `#`, it offers headings from Carve or Markdown targets.
+  target and `#`, it offers headings from Carve or Markdown targets and authored
+  block ids from Carve targets. After `Note.crv#` in an ordinary Carve link,
+  it offers the same Carve targets. Headings appear before blocks with the same id.
+  **Copy link to this block** in Source or Live split adds an authored id to the
+  block under the cursor if needed, then copies `[Label](Note.crv#id)`.
   Paste an image, or drop an image file on desktop, to save it using Obsidian's
   attachment settings and insert a Carve image at the caret or drop position.
   Drag a file from Obsidian's file explorer to insert `:wiki[Note]` for a Carve
