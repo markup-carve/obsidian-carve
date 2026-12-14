@@ -3,12 +3,15 @@ import { parse as parseYaml } from 'yaml'
 import { parse as parseToml } from 'smol-toml'
 import { WIKI_EXTENSIONS, wikilinkMatches } from './render.js'
 import { mappedNodes } from './engine.js'
+import { byteToUtf16 } from './engine.js'
 
 export interface CarveHeading { level: number; text: string; line: number; id?: string }
+export interface CarveBlock { id: string; line: number; start: number; end: number; label: string; type: string }
 /** `offset` is the UTF-16 offset of the link in the source, `line` its 1-based line. */
 export interface CarveLink { target: string; label: string; embed: boolean; line: number; offset: number }
 export interface CarveMetadata {
   headings: CarveHeading[]
+  blocks: CarveBlock[]
   links: CarveLink[]
   references: string[]
   includes: string[]
@@ -49,6 +52,23 @@ export function headingsFromDocument(document: DocumentNode): CarveHeading[] {
   const headings: CarveHeading[] = []
   walkBlocks(document.children, headings)
   return headings
+}
+
+/** Authored ids on blocks, including blocks inside containers. */
+export function blocksFromDocument(document: DocumentNode, source = ''): CarveBlock[] {
+  const blocks: CarveBlock[] = []
+  const offset = source ? byteToUtf16(source) : (value: number): number => value
+  const visit = (nodes: readonly Node[]): void => {
+    for (const node of nodes) {
+      if ((NODE_TYPES.block.includes(node.type) || node.type === 'list_item') && node.attrs?.id && node.pos) blocks.push({
+        id: node.attrs.id, line: node.pos.startLine, start: offset(node.pos.startOffset),
+        end: offset(node.pos.endOffset), label: inlineText('children' in node && Array.isArray(node.children) ? node.children : []).trim(), type: node.type,
+      })
+      if ('children' in node && Array.isArray(node.children)) visit(node.children)
+    }
+  }
+  visit(document.children)
+  return blocks
 }
 
 export function headingIdFromSource(source: string, heading: string): string | null {
@@ -102,6 +122,7 @@ function collectReferences(source: string, document: DocumentNode): { references
 export function extractMetadata(source: string): CarveMetadata {
   const document = parseCarve(source, { positions: true, extensions: WIKI_EXTENSIONS })
   const headings = headingsFromDocument(document)
+  const blocks = blocksFromDocument(document, source)
   const links: CarveLink[] = []
   for (const match of wikilinkMatches(source, document)) {
     const target = match.target.trim()
@@ -120,7 +141,7 @@ export function extractMetadata(source: string): CarveMetadata {
       else properties = { format: frontmatter.format, raw: frontmatter.value }
     } catch { properties = { format: frontmatter.format, raw: frontmatter.value, parseError: true } }
   }
-  return { headings, links, ...collectReferences(source, document), tags, properties }
+  return { headings, blocks, links, ...collectReferences(source, document), tags, properties }
 }
 
 export function withCrvExtension(target: string): string {

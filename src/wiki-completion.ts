@@ -6,6 +6,30 @@ import { withCrvExtension } from './metadata.js'
 export interface WikiFile { path: string; extension: string }
 export interface WikiCandidate { path: string; label: string; insert: string }
 export interface WikiContext { from: number; query: string; target?: string; embed: boolean }
+export interface LinkFragmentContext { from: number; query: string; target: string }
+
+/** A local Carve link destination whose fragment is being typed. */
+export function linkFragmentContext(source: string, head: number): LinkFragmentContext | null {
+  const before = source.slice(source.lastIndexOf('\n', head - 1) + 1, head)
+  const match = /\[[^\]\n]*\]\(([^()\s#]+\.crv)#([^()\s#]*)$/.exec(before)
+  if (!match || openFenceBefore(source, head) !== null) return null
+  const open = head - match[0].length
+  const start = Math.max(0, source.lastIndexOf('\n\n', open) + 1)
+  const blank = source.indexOf('\n\n', head)
+  const block = source.slice(start, blank < 0 ? source.length : blank)
+  const blocked = mappedNodes(block).some((node) => node.start <= open - start && node.end > open - start && /^(?:code|code_span|inline_code|code_block|fenced_code|comment|critic_comment|raw_inline)$/.test(node.type))
+  if (blocked) return null
+  return { from: head - match[2].length, query: match[2], target: match[1] }
+}
+
+/** Replace a partial fragment while keeping an existing link title and closer. */
+export function linkFragmentInsertion(source: string, from: number, head: number, id: string): { from: number; to: number; insert: string } {
+  const tail = source.slice(head)
+  const end = /^[^\s)]*/.exec(tail)?.[0].length ?? 0
+  const rest = tail.slice(end)
+  const hasClose = /^\s*(?:(?:"[^"\n]*"|'[^'\n]*')\s*)?\)/.test(rest)
+  return { from, to: head + end, insert: encodeURIComponent(id) + (hasClose ? '' : ')') }
+}
 
 export function wikiCandidates(files: readonly WikiFile[]): WikiCandidate[] {
   const spell = (file: WikiFile): string => file.extension === 'crv' ? file.path.slice(0, -4) : file.path
