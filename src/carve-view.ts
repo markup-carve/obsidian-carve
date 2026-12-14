@@ -20,7 +20,7 @@ import { carveEditorCommands, createLink, editTable, embedEdit, imageEdit, inclu
 import { previewHoldUpdate } from './preview-hold'
 import { addCopyButtons, decorateRich, decorateCallouts, decorateSwitchers, staticSwitchers } from './reading-decorate'
 import { applyLinkEdits, type LinkEdit } from './rename-links'
-import { wikiCandidates, wikiContext, wikiInsertion, linkFragmentContext } from './wiki-completion'
+import { wikiCandidates, wikiContext, wikiInsertion, linkFragmentContext, linkFragmentInsertion } from './wiki-completion'
 import { blockLink, blockLinkEdit } from './block-links'
 import { isDomInstance, renderedFragment } from './dom-html'
 import { sourceLintDelay, sourceLintDiagnostics } from './source-lint'
@@ -603,9 +603,7 @@ export class CarveView extends TextFileView implements HoverParent {
       const options = choices.filter((item) => !standard.query || fuzzy(item.label) || fuzzy(item.id)).map((item) => ({ label: item.label, detail: item.id, apply: (view: EditorView) => {
         const current = linkFragmentContext(view.state.doc.toString(), view.state.selection.main.head)
         if (!current) return
-        const tail = view.state.doc.toString().slice(view.state.selection.main.head)
-        const end = /^[^\s)]*/.exec(tail)?.[0].length ?? 0
-        view.dispatch({ changes: { from: current.from, to: view.state.selection.main.head + end, insert: item.id + (tail[end] === ')' ? '' : ')') } })
+        view.dispatch({ changes: linkFragmentInsertion(view.state.doc.toString(), current.from, view.state.selection.main.head, item.id) })
       } }))
       return { from: standard.from, options, filter: false }
     }

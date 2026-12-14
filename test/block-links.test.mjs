@@ -3,7 +3,7 @@ import test from 'node:test'
 import { parse } from '@markup-carve/carve'
 import { blockLink, blockLinkEdit } from '../dist-test/block-links.js'
 import { extractMetadata, headingIdFromSource } from '../dist-test/metadata.js'
-import { linkFragmentContext } from '../dist-test/wiki-completion.js'
+import { linkFragmentContext, linkFragmentInsertion } from '../dist-test/wiki-completion.js'
 
 function edited(source, at) {
   const target = blockLinkEdit(source, at)
@@ -47,6 +47,10 @@ test('standard link fragment completion recognizes Carve destinations only', () 
   assert.equal(linkFragmentContext('`[text](Note.crv#qu`', 19), null)
   const encoded = '[x](50%2520off.crv#'
   assert.equal(linkFragmentContext(encoded, encoded.length).target, '50%2520off.crv')
+  const titled = '[x](Note.crv#qu "title")'
+  const head = titled.indexOf('qu') + 2
+  const insert = linkFragmentInsertion(titled, head - 2, head, 'id')
+  assert.equal(titled.slice(0, insert.from) + insert.insert + titled.slice(insert.to), '[x](Note.crv#id "title")')
 })
 
 test('frontmatter is never edited and task markers stay intact', () => {
@@ -57,7 +61,16 @@ test('frontmatter is never edited and task markers stay intact', () => {
   assert.equal(extractMetadata(result).blocks[0].id, target.id)
   assert.equal(parse(result).children[0].children[0].task.mark, ' ')
   assert.equal(parse(result).children[0].children[0].children[0].children[0].value, 'task')
-  const existing = edited('-{#item-id} item\n', 13)
-  assert.equal(existing.target.id, 'item-id')
-  assert.equal(existing.target.change, undefined)
+  const item = edited('-{#item-id} item\n', 13)
+  assert.notEqual(item.target.id, 'item-id')
+  assert.equal(extractMetadata(item.result).blocks.length, 2)
+})
+
+test('a child gets its own id and inline ids reserve names', () => {
+  const list = '{#list}\n- first\n- second\n'
+  const child = edited(list, list.indexOf('second') + 1)
+  assert.notEqual(child.target.id, 'list')
+  assert.ok(extractMetadata(child.result).blocks.some(({ id }) => id === child.target.id))
+  const inline = '*foo*{#foo}\n\nFoo\n'
+  assert.equal(edited(inline, inline.lastIndexOf('Foo') + 1).target.id, 'foo-2')
 })

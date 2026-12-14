@@ -60,7 +60,7 @@ export function blocksFromDocument(document: DocumentNode, source = ''): CarveBl
   const offset = source ? byteToUtf16(source) : (value: number): number => value
   const visit = (nodes: readonly Node[]): void => {
     for (const node of nodes) {
-      if (NODE_TYPES.block.includes(node.type) && node.attrs?.id && node.pos) blocks.push({
+      if ((NODE_TYPES.block.includes(node.type) || node.type === 'list_item') && node.attrs?.id && node.pos) blocks.push({
         id: node.attrs.id, line: node.pos.startLine, start: offset(node.pos.startOffset),
         end: offset(node.pos.endOffset), label: inlineText('children' in node && Array.isArray(node.children) ? node.children : []).trim(), type: node.type,
       })

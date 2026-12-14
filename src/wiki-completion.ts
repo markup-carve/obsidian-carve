@@ -22,6 +22,15 @@ export function linkFragmentContext(source: string, head: number): LinkFragmentC
   return { from: head - match[2].length, query: match[2], target: match[1] }
 }
 
+/** Replace a partial fragment while keeping an existing link title and closer. */
+export function linkFragmentInsertion(source: string, from: number, head: number, id: string): { from: number; to: number; insert: string } {
+  const tail = source.slice(head)
+  const end = /^[^\s)]*/.exec(tail)?.[0].length ?? 0
+  const rest = tail.slice(end)
+  const hasClose = /^\s*(?:"[^"\n]*"\s*)?\)/.test(rest)
+  return { from, to: head + end, insert: encodeURIComponent(id) + (hasClose ? '' : ')') }
+}
+
 export function wikiCandidates(files: readonly WikiFile[]): WikiCandidate[] {
   const spell = (file: WikiFile): string => file.extension === 'crv' ? file.path.slice(0, -4) : file.path
   const counts = new Map<string, number>()
