@@ -475,6 +475,7 @@ settings:
 }
 
 .carve-view pre:is(.language-carve, .language-crv),
+.carve-view pre > code:is(.language-carve, .language-crv),
 .carve-source-editor .cm-editor { color: var(--carve-syntax-foreground); background: var(--carve-syntax-background); }
 .carve-view :where(.language-carve, .language-crv) .token.code,
 .carve-source-editor .carve-tok-code,
