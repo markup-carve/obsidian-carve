@@ -296,6 +296,8 @@ keeping link text, titles, attributes, queries, and fragments intact.
 - A public-API-only Carve index updates on create, edit, rename, and delete;
   linked Carve notes appear under Backlinks alongside Markdown notes whose
   links Obsidian resolved to the open file.
+- Outgoing links lists the open note's wiki links, embeds, includes, and local
+  links. Missing targets are marked. Select an existing target to open it.
 - The status bar shows the active Carve note's parse issue count. Click the
   item to read the messages; it disappears when there are no issues.
   Source and Live split underline issues at their source location. Hover over

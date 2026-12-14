@@ -23,9 +23,10 @@
 .carve-inspector dd { margin: 0; overflow-wrap: anywhere; }
 .carve-property-pills { display: flex; flex-wrap: wrap; gap: .25rem; }
 .carve-property-pill { padding: .1rem .45rem; border-radius: var(--radius-s); color: var(--tag-color, var(--text-accent)); background: var(--tag-background, var(--background-secondary)); font-size: var(--tag-size, var(--font-ui-small)); }
-.carve-outline, .carve-backlinks { list-style: none; margin: 0; padding: 0; }
-.carve-outline button, .carve-backlinks button { display: block; width: 100%; height: auto; padding: .2rem .3rem; border: 0; box-shadow: none; color: var(--text-muted); background: transparent; text-align: left; white-space: normal; cursor: pointer; }
-.carve-outline button:hover, .carve-backlinks button:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+.carve-outline, .carve-outgoing-links, .carve-backlinks { list-style: none; margin: 0; padding: 0; }
+.carve-outline button, .carve-outgoing-links button, .carve-backlinks button { display: block; width: 100%; height: auto; padding: .2rem .3rem; border: 0; box-shadow: none; color: var(--text-muted); background: transparent; text-align: left; white-space: normal; cursor: pointer; }
+.carve-outline button:hover, .carve-outgoing-links button:hover, .carve-backlinks button:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+.carve-outgoing-links .is-unresolved button { color: var(--text-error); cursor: default; }
 .carve-outline-level-2 { padding-left: .7rem; }.carve-outline-level-3 { padding-left: 1.4rem; }.carve-outline-level-4 { padding-left: 2.1rem; }
 .carve-tags { display: flex; flex-wrap: wrap; gap: .3rem; }
 .carve-embedded-note { margin: 1rem 0; padding: .8rem 1rem; border-left: 3px solid var(--interactive-accent); background: var(--background-secondary); }

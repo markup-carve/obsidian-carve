@@ -114,7 +114,9 @@ Run **Carve: Create new note** to create a `.crv` note in Obsidian's new-note fo
 - Hover a footnote reference in Reading or Live split to read the footnote.
 - Frontmatter appears in the plugin's Properties inspector.
 - Tags and headings feed the plugin's Tags and Outline inspectors.
-- The Backlinks inspector includes links from Carve and Markdown notes.
+- The inspector lists outgoing wiki links, embeds, includes, and local links from
+  the open Carve note. Missing targets are marked; select an existing target to
+  open it. Backlinks include links from Carve and Markdown notes.
 - A status bar item shows parse issues for the active Carve note. Click it to
   read the messages.
   Source and Live split underline issues at their source location. Hover over
