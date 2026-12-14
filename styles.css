@@ -344,7 +344,102 @@
 .carve-editor .carve-live-task-checkbox[data-task-state="!"] { outline: 2px dashed var(--text-muted); }
 
 /* BEGIN generated Carve syntax palette */
-.theme-light .carve-view {
+/* @settings
+name: Carve syntax colors
+id: carve-syntax-colors
+settings:
+  - id: carve-syntax-background
+    title: Background
+    type: variable-themed-color
+    format: hex
+    default-light: '#ffffff'
+    default-dark: '#0d1117'
+  - id: carve-syntax-foreground
+    title: Foreground
+    type: variable-themed-color
+    format: hex
+    default-light: '#24292f'
+    default-dark: '#c9d1d9'
+  - id: carve-syntax-code-background
+    title: Code Background
+    type: variable-themed-color
+    format: hex
+    default-light: '#f6f8fa'
+    default-dark: '#0d1117'
+  - id: carve-syntax-definition
+    title: Definition
+    type: variable-themed-color
+    format: hex
+    default-light: '#6f42c1'
+    default-dark: '#d2a8ff'
+  - id: carve-syntax-list
+    title: List
+    type: variable-themed-color
+    format: hex
+    default-light: '#735c0f'
+    default-dark: '#f2cc60'
+  - id: carve-syntax-task
+    title: Task
+    type: variable-themed-color
+    format: hex
+    default-light: '#1a7f37'
+    default-dark: '#3fb950'
+  - id: carve-syntax-language
+    title: Language
+    type: variable-themed-color
+    format: hex
+    default-light: '#0969da'
+    default-dark: '#79c0ff'
+  - id: carve-syntax-muted
+    title: Muted
+    type: variable-themed-color
+    format: hex
+    default-light: '#57606a'
+    default-dark: '#8b949e'
+  - id: carve-syntax-caption-marker
+    title: Caption Marker
+    type: variable-themed-color
+    format: hex
+    default-light: '#bc4c00'
+    default-dark: '#ffab70'
+  - id: carve-syntax-caption-text
+    title: Caption Text
+    type: variable-themed-color
+    format: hex
+    default-light: '#57606a'
+    default-dark: '#8b949e'
+  - id: carve-table-boundary
+    title: Table Boundary
+    type: variable-themed-color
+    format: hex
+    default-light: '#959da5'
+    default-dark: '#6a737d'
+  - id: carve-table-header
+    title: Table Header
+    type: variable-themed-color
+    format: hex
+    default-light: '#005cc5'
+    default-dark: '#79b8ff'
+  - id: carve-table-operator
+    title: Table Operator
+    type: variable-themed-color
+    format: hex
+    default-light: '#e36209'
+    default-dark: '#ffab70'
+  - id: carve-table-span
+    title: Table Span
+    type: variable-themed-color
+    format: hex
+    default-light: '#6f42c1'
+    default-dark: '#b392f0'
+  - id: carve-table-continuation
+    title: Table Continuation
+    type: variable-themed-color
+    format: hex
+    default-light: '#22863a'
+    default-dark: '#85e89d'
+*/
+.theme-light {
   --carve-syntax-background: #ffffff;
   --carve-syntax-foreground: #24292f;
   --carve-syntax-code-background: #f6f8fa;
@@ -361,7 +456,7 @@
   --carve-table-span: #6f42c1;
   --carve-table-continuation: #22863a;
 }
-.theme-dark .carve-view {
+.theme-dark {
   --carve-syntax-background: #0d1117;
   --carve-syntax-foreground: #c9d1d9;
   --carve-syntax-code-background: #0d1117;

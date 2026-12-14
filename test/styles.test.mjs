@@ -3,11 +3,52 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { render as carveToHtml } from '@markup-carve/carve'
 import { Window } from 'happy-dom'
+import YAML from 'yaml'
+import palette from '../assets/syntax-palette.json' with { type: 'json' }
 import { installObsidianDom } from './setup-dom.mjs'
 import { markRichClasses } from '../dist-test/dom-html.js'
 installObsidianDom(new Window())
 
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8')
+const paletteId = (key) => key.startsWith('table')
+  ? `carve-table-${key.slice(5).toLowerCase()}`
+  : `carve-syntax-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
+
+test('Style Settings exposes every light and dark palette color', () => {
+  const metadata = css.match(/\/\* @settings\n([\s\S]*?)\n\*\//)
+  assert.ok(metadata)
+  const settings = YAML.parse(metadata[1])
+  assert.equal(settings.id, 'carve-syntax-colors')
+  assert.deepEqual(settings.settings.map(({ id }) => id), Object.keys(palette.light).map(paletteId))
+  for (const [key, light] of Object.entries(palette.light)) {
+    const color = settings.settings.find(({ id }) => id === paletteId(key))
+    assert.equal(color.type, 'variable-themed-color')
+    assert.equal(color.format, 'hex')
+    assert.equal(color['default-light'], light)
+    assert.equal(color['default-dark'], palette.dark[key])
+  }
+  assert.match(css, /\.theme-light \{[\s\S]*?--carve-syntax-definition: #6f42c1;/)
+  assert.doesNotMatch(css, /\.theme-light \.carve-view \{/)
+})
+
+test('Style Settings colors reach Reading and Source in both themes', () => {
+  for (const [theme, fallback] of [['light', palette.light.definition], ['dark', palette.dark.definition]]) {
+    const window = new Window()
+    window.document.body.className = `theme-${theme}`
+    const style = window.document.createElement('style')
+    style.textContent = css
+    window.document.head.append(style)
+    window.document.body.innerHTML = '<div class="carve-view"><pre class="language-carve"><span class="token definition-term">Reading</span></pre><div class="carve-source-editor"><span class="carve-tok-definition-term">Source</span></div></div>'
+    const colors = () => ['.definition-term', '.carve-tok-definition-term']
+      .map((selector) => window.getComputedStyle(window.document.querySelector(selector)).color)
+    assert.deepEqual(colors(), [fallback, fallback])
+    window.document.body.classList.add('css-settings-manager')
+    const override = window.document.createElement('style')
+    override.textContent = `body.theme-${theme}.css-settings-manager { --carve-syntax-definition: #123456; }`
+    window.document.head.append(override)
+    assert.deepEqual(colors(), ['#123456', '#123456'])
+  }
+})
 // happy-dom ships no user-agent list styles; a browser sets these on every list.
 const userAgent = 'ul { list-style-type: disc; } ol { list-style-type: decimal; }'
 
