@@ -27,7 +27,7 @@ export function linkFragmentInsertion(source: string, from: number, head: number
   const tail = source.slice(head)
   const end = /^[^\s)]*/.exec(tail)?.[0].length ?? 0
   const rest = tail.slice(end)
-  const hasClose = /^\s*(?:"[^"\n]*"\s*)?\)/.test(rest)
+  const hasClose = /^\s*(?:(?:"[^"\n]*"|'[^'\n]*')\s*)?\)/.test(rest)
   return { from, to: head + end, insert: encodeURIComponent(id) + (hasClose ? '' : ')') }
 }
 

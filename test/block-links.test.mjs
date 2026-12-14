@@ -51,6 +51,10 @@ test('standard link fragment completion recognizes Carve destinations only', () 
   const head = titled.indexOf('qu') + 2
   const insert = linkFragmentInsertion(titled, head - 2, head, 'id')
   assert.equal(titled.slice(0, insert.from) + insert.insert + titled.slice(insert.to), '[x](Note.crv#id "title")')
+  const singleTitle = "[x](Note.crv#qu 'title')"
+  const singleHead = singleTitle.indexOf('qu') + 2
+  const singleInsert = linkFragmentInsertion(singleTitle, singleHead - 2, singleHead, 'id')
+  assert.equal(singleTitle.slice(0, singleInsert.from) + singleInsert.insert + singleTitle.slice(singleInsert.to), "[x](Note.crv#id 'title')")
 })
 
 test('frontmatter is never edited and task markers stay intact', () => {
