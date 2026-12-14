@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { extractMetadata } from '../dist-test/metadata.js'
-import { brokenLinks, orphanedNotes } from '../dist-test/link-audit.js'
+import { brokenLinks, orphanedNotes, outgoingLinks } from '../dist-test/link-audit.js'
 
 const vault = (notes) => new Map(Object.entries(notes).map(([path, source]) => [path, extractMetadata(source)]))
 const exact = (paths) => (target, source) => { const dir = source.includes('/') ? source.slice(0, source.lastIndexOf('/') + 1) : ''; return paths.includes(dir + target) ? dir + target : null }
@@ -53,4 +53,25 @@ test('an include resolves exactly, without an added extension', () => {
   const entries = vault({ 'f/source.crv': '{{ child }}\n', 'f/child.crv': 'x\n' })
   const paths = ['f/source.crv', 'f/child.crv']
   assert.deepEqual(orphanedNotes(entries, resolver(paths), exact(paths), () => false), ['f/child.crv', 'f/source.crv'])
+})
+
+test('outgoing links cover wiki links, embeds, local links and includes', () => {
+  const metadata = extractMetadata(':wiki[child] :wiki[child]{embed} :wiki[missing]\n\n[local](file%20name.crv)\n\n{{ nested.crv }}\n')
+  const wiki = (target) => target === 'missing' ? null : 'folder/child.crv'
+  const file = (target, source) => target === 'file%20name.crv' ? `${source.slice(0, source.lastIndexOf('/') + 1)}file name.crv` : 'folder/nested.crv'
+  assert.deepEqual(outgoingLinks(metadata, 'folder/source.crv', wiki, file), [
+    { kind: 'Wiki link', target: 'child', path: 'folder/child.crv' },
+    { kind: 'Embed', target: 'child', path: 'folder/child.crv' },
+    { kind: 'Wiki link', target: 'missing', path: null },
+    { kind: 'Local link', target: 'file%20name.crv', path: 'folder/file name.crv' },
+    { kind: 'Include', target: 'nested.crv', path: 'folder/nested.crv' },
+  ])
+})
+
+test('outgoing links collapse repeated destinations of the same kind', () => {
+  const metadata = extractMetadata(':wiki[child] and :wiki[child#heading] and :wiki[child]\n\n[one](asset.png) [two](asset.png)\n')
+  assert.deepEqual(outgoingLinks(metadata, 'source.crv', (target) => target.startsWith('child') ? 'child.crv' : null, (target) => target), [
+    { kind: 'Wiki link', target: 'child', path: 'child.crv' },
+    { kind: 'Local link', target: 'asset.png', path: 'asset.png' },
+  ])
 })

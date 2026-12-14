@@ -1,6 +1,24 @@
 import type { CarveMetadata } from './metadata.js'
 
 export interface BrokenLink { path: string; line: number; offset: number; target: string; embed: boolean }
+export interface OutgoingLink { kind: 'Wiki link' | 'Embed' | 'Local link' | 'Include'; target: string; path: string | null }
+
+/** Distinct destinations in one note, using the same resolvers as navigation and includes. */
+export function outgoingLinks(metadata: CarveMetadata, sourcePath: string, resolveWiki: (target: string, sourcePath: string) => string | null, resolveFile: (target: string, sourcePath: string) => string | null): OutgoingLink[] {
+  const entries: OutgoingLink[] = []
+  const seen = new Set<string>()
+  const add = (kind: OutgoingLink['kind'], target: string, resolve: typeof resolveWiki): void => {
+    const path = resolve(target, sourcePath)
+    const key = `${kind}\0${path ?? target}`
+    if (seen.has(key)) return
+    seen.add(key)
+    entries.push({ kind, target, path })
+  }
+  for (const link of metadata.links) add(link.embed ? 'Embed' : 'Wiki link', link.target, resolveWiki)
+  for (const target of metadata.references) add('Local link', target, resolveFile)
+  for (const target of metadata.includes) add('Include', target, resolveFile)
+  return entries
+}
 
 /** Wiki links in Carve notes whose target `resolve` cannot find, by note path and then line. */
 export function brokenLinks(entries: ReadonlyMap<string, CarveMetadata>, resolve: (target: string, sourcePath: string) => string | null): BrokenLink[] {

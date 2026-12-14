@@ -1,10 +1,13 @@
-import { FuzzySuggestModal, Notice, normalizePath, type FuzzyMatch } from 'obsidian'
+import { FuzzySuggestModal, Notice, TFile, normalizePath, type FuzzyMatch } from 'obsidian'
 import type CarvePlugin from './main.js'
 import type { CarveView } from './main.js'
 import type { Diagnostic } from '@markup-carve/carve'
 import type { CarveMetadata } from './metadata.js'
 import type { IncludeDiagnostic } from './includes.js'
 import { renderPropertyValue } from './reading-decorate.js'
+import { outgoingLinks } from './link-audit.js'
+import { resolveVaultPath } from './includes.js'
+import { safeDecodeURIComponent } from './render.js'
 
 interface CarveSearchEntry { path: string; searchable: string }
 export function showIssueNotice(issues: readonly Diagnostic[]): void { if (issues.length) new Notice(issues.map((entry) => entry.message).join('\n'), 10000) }
@@ -51,6 +54,22 @@ export function drawInspector(view: CarveView, parent: HTMLElement, metadata: Ca
   if (metadata.headings.length) {
     parent.createEl('h3', { text: 'Outline' }); const outline = parent.createEl('ul', { cls: 'carve-outline' })
     for (const [index, heading] of metadata.headings.entries()) outline.createEl('li', { cls: `carve-outline-level-${heading.level}` }).createEl('button', { text: heading.text }).addEventListener('click', () => view.contentEl.querySelectorAll('h1,h2,h3,h4,h5,h6')[index]?.scrollIntoView({ behavior: 'smooth' }))
+  }
+  if (view.file) {
+    const outgoing = outgoingLinks(metadata, view.file.path,
+      (target, source) => view.plugin.resolveWiki(target, source)?.path ?? null,
+      (target, source) => {
+        const path = resolveVaultPath(safeDecodeURIComponent(target), source)
+        return path && view.app.vault.getAbstractFileByPath(path) instanceof TFile ? path : null
+      })
+    if (outgoing.length) {
+      parent.createEl('h3', { text: 'Outgoing links' }); const list = parent.createEl('ul', { cls: 'carve-outgoing-links' })
+      for (const entry of outgoing) {
+        const item = list.createEl('li', { cls: entry.path ? '' : 'is-unresolved' })
+        const button = item.createEl('button', { text: `${entry.kind}: ${entry.target}${entry.path ? '' : ' (missing)'}`, attr: entry.path ? {} : { disabled: 'true' } })
+        if (entry.path) { const path = entry.path; button.addEventListener('click', () => void view.plugin.openCarve(path)) }
+      }
+    }
   }
   const backlinks = view.file ? [...new Set([...view.plugin.index.backlinks(view.file.path), ...Object.entries(view.app.metadataCache.resolvedLinks).filter(([source, targets]) => source !== view.file?.path && targets[view.file!.path]).map(([source]) => source)])].sort() : []
   if (backlinks.length) {
