@@ -4,7 +4,7 @@ export interface BrokenLink { path: string; line: number; offset: number; target
 export interface OutgoingLink { kind: 'Wiki link' | 'Embed' | 'Local link' | 'Include'; target: string; path: string | null }
 
 /** Distinct destinations in one note, using the same resolvers as navigation and includes. */
-export function outgoingLinks(metadata: CarveMetadata, sourcePath: string, resolveWiki: (target: string, sourcePath: string) => string | null, resolveFile: (target: string, sourcePath: string) => string | null): OutgoingLink[] {
+export function outgoingLinks(metadata: CarveMetadata, sourcePath: string, resolveWiki: (target: string, sourcePath: string) => string | null, resolveLocal: (target: string, sourcePath: string) => string | null, resolveInclude: (target: string, sourcePath: string) => string | null): OutgoingLink[] {
   const entries: OutgoingLink[] = []
   const seen = new Set<string>()
   const add = (kind: OutgoingLink['kind'], target: string, resolve: typeof resolveWiki): void => {
@@ -15,8 +15,8 @@ export function outgoingLinks(metadata: CarveMetadata, sourcePath: string, resol
     entries.push({ kind, target, path })
   }
   for (const link of metadata.links) add(link.embed ? 'Embed' : 'Wiki link', link.target, resolveWiki)
-  for (const target of metadata.references) add('Local link', target, resolveFile)
-  for (const target of metadata.includes) add('Include', target, resolveFile)
+  for (const target of metadata.references) add('Local link', target, resolveLocal)
+  for (const target of metadata.includes) add('Include', target, resolveInclude)
   return entries
 }
 

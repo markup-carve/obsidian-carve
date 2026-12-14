@@ -58,8 +58,9 @@ export function drawInspector(view: CarveView, parent: HTMLElement, metadata: Ca
   if (view.file) {
     const outgoing = outgoingLinks(metadata, view.file.path,
       (target, source) => view.plugin.resolveWiki(target, source)?.path ?? null,
+      (target, source) => view.plugin.resolveWiki(target, source)?.path ?? view.app.metadataCache.getFirstLinkpathDest(safeDecodeURIComponent(target), source)?.path ?? null,
       (target, source) => {
-        const path = resolveVaultPath(safeDecodeURIComponent(target), source)
+        const path = resolveVaultPath(target, source)
         return path && view.app.vault.getAbstractFileByPath(path) instanceof TFile ? path : null
       })
     if (outgoing.length) {

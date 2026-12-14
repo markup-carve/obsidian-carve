@@ -59,7 +59,7 @@ test('outgoing links cover wiki links, embeds, local links and includes', () => 
   const metadata = extractMetadata(':wiki[child] :wiki[child]{embed} :wiki[missing]\n\n[local](file%20name.crv)\n\n{{ nested.crv }}\n')
   const wiki = (target) => target === 'missing' ? null : 'folder/child.crv'
   const file = (target, source) => target === 'file%20name.crv' ? `${source.slice(0, source.lastIndexOf('/') + 1)}file name.crv` : 'folder/nested.crv'
-  assert.deepEqual(outgoingLinks(metadata, 'folder/source.crv', wiki, file), [
+  assert.deepEqual(outgoingLinks(metadata, 'folder/source.crv', wiki, file, file), [
     { kind: 'Wiki link', target: 'child', path: 'folder/child.crv' },
     { kind: 'Embed', target: 'child', path: 'folder/child.crv' },
     { kind: 'Wiki link', target: 'missing', path: null },
@@ -70,8 +70,19 @@ test('outgoing links cover wiki links, embeds, local links and includes', () => 
 
 test('outgoing links collapse repeated destinations of the same kind', () => {
   const metadata = extractMetadata(':wiki[child] and :wiki[child#heading] and :wiki[child]\n\n[one](asset.png) [two](asset.png)\n')
-  assert.deepEqual(outgoingLinks(metadata, 'source.crv', (target) => target.startsWith('child') ? 'child.crv' : null, (target) => target), [
+  assert.deepEqual(outgoingLinks(metadata, 'source.crv', (target) => target.startsWith('child') ? 'child.crv' : null, (target) => target, () => null), [
     { kind: 'Wiki link', target: 'child', path: 'child.crv' },
     { kind: 'Local link', target: 'asset.png', path: 'asset.png' },
+  ])
+})
+
+test('local links and includes can resolve the same spelling differently', () => {
+  const metadata = extractMetadata('[child](child)\n\n{{ file%20name.crv }}\n')
+  const outgoing = outgoingLinks(metadata, 'folder/source.crv', () => null,
+    (target) => target === 'child' ? 'folder/child.crv' : null,
+    (target) => target === 'file%20name.crv' ? 'folder/file%20name.crv' : null)
+  assert.deepEqual(outgoing, [
+    { kind: 'Local link', target: 'child', path: 'folder/child.crv' },
+    { kind: 'Include', target: 'file%20name.crv', path: 'folder/file%20name.crv' },
   ])
 })
