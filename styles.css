@@ -474,6 +474,12 @@ settings:
   --carve-table-continuation: #85e89d;
 }
 
+.carve-view pre:is(.language-carve, .language-crv),
+.carve-source-editor .cm-editor { color: var(--carve-syntax-foreground); background: var(--carve-syntax-background); }
+.carve-view :where(.language-carve, .language-crv) .token.code,
+.carve-source-editor .carve-tok-code,
+.carve-source-editor .carve-tok-code-block { background: var(--carve-syntax-code-background); }
+
 .carve-view :where(.language-carve, .language-crv) .token.definition-term,
 .carve-view :where(.language-carve, .language-crv) .token.definition-term .token.punctuation,
 .carve-view :where(.language-carve, .language-crv) .token.definition-list > .token.punctuation { color: var(--carve-syntax-definition); }
