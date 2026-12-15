@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.7 (2026-12-15)
+
+You can now link directly to a block, browse outgoing links in the inspector, and customize syntax colors in Obsidian.
+
+### Improvements
+
+- Run **Carve: Copy link to this block** in Source or Live split to copy a link. The command adds an ID if needed. Link completion also suggests existing block IDs. (#246)
+- See outgoing wiki links, embeds, includes, and local links in the Carve inspector. (#244)
+- Customize light and dark syntax colors with the Style Settings plugin. (#245)
+- Built on Carve 0.2.2, with carve-lsp 0.2.2 for list editing and carve-grammars 0.2.5 for syntax highlighting. (#247)
+
+**Full Changelog**: https://github.com/markup-carve/obsidian-carve/compare/0.2.6...0.2.7
+
 ## 0.2.6 (2026-12-13)
 
 The plugin bundle now fits within Obsidian Sync Standard's file size limit.
