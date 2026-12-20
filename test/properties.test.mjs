@@ -254,3 +254,14 @@ test('review round 12: quoted TOML dates, rounded numbers, TOML escapes', () => 
   const escaped = '---toml\ntags = ["\\U0000006Fld", "x"]\n---\n'
   assert.equal(applyAll(escaped, frontmatterTagEdits(escaped, 'old', 'new')), '---toml\ntags = ["new", "x"]\n---\n')
 })
+
+test('review round 13: per-token precision, mixed-list merges, JSON escapes, inherited names', () => {
+  assert.deepEqual([...inexactProperties('---json\n{"a": [1e-400, "x"], "b": [0.10000000000000001], "c": [1e3, 1000, "10"], "d": -2.5e-3}\n---\n')], ['a', 'b'])
+  assert.deepEqual([...inexactProperties('---toml\na = 1_000\nb = [ 0.5, "x1" ]\n---\n')], [])
+  const mixed = '---\ntags: [old, new, 2026]\n---\n'
+  assert.deepEqual(extractMetadata(applyAll(mixed, frontmatterTagEdits(mixed, 'old', 'new'))).properties.tags, ['new', 2026])
+  const json = '---json\n{"tags": ["old\\/child"]}\n---\n'
+  assert.deepEqual(extractMetadata(applyAll(json, frontmatterTagEdits(json, 'old', 'new'))).properties.tags, ['new/child'])
+  assert.ok(!(setProperty('Body', 'constructor', 'x') instanceof Error))
+  assert.ok(!(renameProperty('---\na: 1\n---\n', 'a', 'toString') instanceof Error))
+})

@@ -230,22 +230,44 @@ function located(source: string): Located | Error | null {
 /** An edit inside the body: offsets move to the note, and new lines follow the note's line endings. */
 const inBody = (found: Located, from: number, to: number, insert: string): SourceEdit => ({ from: found.body.from + from, to: found.body.from + to, insert: found.eol === '\n' ? insert : insert.replace(/\n/g, found.eol) })
 
+/** A decimal as `digits` and `exponent` with zeros trimmed, so `1e3`, `1000` and `1_000` compare equal; null for anything else. */
+function decimalKey(token: string): string | null {
+  const match = /^([+-]?)(\d[\d_]*)?(?:\.([\d_]*))?(?:[eE]([+-]?\d+))?$/.exec(token)
+  if (!match || (!match[2] && !match[3])) return null
+  const whole = (match[2] ?? '').replace(/_/g, ''), fraction = (match[3] ?? '').replace(/_/g, '')
+  const digits = `${whole}${fraction}`.replace(/^0+/, '')
+  if (!digits) return '0'
+  const exponent = Number(match[4] ?? 0) + whole.length - (`${whole}${fraction}`.length - digits.length)
+  const trimmed = digits.replace(/0+$/, '')
+  return `${match[1] === '-' ? '-' : ''}${trimmed}e${exponent}`
+}
+
 /**
  * Keys whose numbers did not survive parsing as written (`1e-400`, `0.123456789012345678`):
  * an editor would write the rounded value back, so their rows stay read-only.
  */
-export function inexactProperties(source: string): Set<string> {
-  const found = located(source)
+function inexactKeys(found: Located): Set<string> {
   const keys = new Set<string>()
-  if (!found || found instanceof Error) return keys
   for (const entry of found.entries) {
     const value = found.values[entry.key]
     const numbers = (Array.isArray(value) ? value : [value]).filter((item): item is number => typeof item === 'number')
-    const raw = found.text.slice(entry.valueFrom, entry.valueTo)
-    if (numbers.some((number) => !raw.includes(String(number)))) keys.add(entry.key)
+    if (!numbers.length) continue
+    // Every number needs a token in the source that is the same decimal; strings are blanked so their digits do not count.
+    const raw = found.text.slice(entry.valueFrom, entry.valueTo).replace(/"(?:\\.|[^"\\\n])*"|'[^'\n]*'/g, '""')
+    const written = new Set((raw.match(/[+-]?(?:\d[\d_]*)?\.?[\d_]+(?:[eE][+-]?\d+)?/g) ?? []).map(decimalKey))
+    if (numbers.some((number) => !written.has(decimalKey(String(number))))) keys.add(entry.key)
   }
   return keys
 }
+
+/** The editable view of the frontmatter in one parse: its values and the keys whose numbers would be rewritten rounded. */
+export function propertyState(source: string): { values: Record<string, unknown>; inexact: Set<string> } | Error {
+  const found = located(source)
+  if (found instanceof Error) return found
+  return found ? { values: found.values, inexact: inexactKeys(found) } : { values: {}, inexact: new Set() }
+}
+
+export function inexactProperties(source: string): Set<string> { const state = propertyState(source); return state instanceof Error ? new Set() : state.inexact }
 
 /** The frontmatter's top-level values as the editor sees them, or why it cannot edit them. */
 export function propertyValues(source: string): Record<string, unknown> | Error {
@@ -275,7 +297,7 @@ export function setProperty(source: string, key: string, value: PropertyValue, t
     if (body.format === 'json') return inBody(found, entry.valueFrom, entry.valueTo, serializeValue('json', value, type))
     return inBody(found, entry.from, entry.to, serializeEntry(body.format, key, value, type, entry.flow))
   }
-  if (key in found.values) return new Error(`${key} is a table. Edit it in the source.`)
+  if (Object.hasOwn(found.values, key)) return new Error(`${key} is a table. Edit it in the source.`)
   if (body.format === 'json') {
     const close = text.lastIndexOf('}')
     if (close < 0) return inBody(found, 0, text.length, `{\n  ${serializeEntry('json', key, value, type)}\n}\n`)
@@ -311,7 +333,7 @@ export function renameProperty(source: string, key: string, name: string): Sourc
   if (found instanceof Error) return found
   const entry = found?.entries.find((item) => item.key === key)
   if (!found || !entry) return new Error(`No property ${key}.`)
-  if (name in found.values) return new Error(`A property ${name} already exists.`)
+  if (Object.hasOwn(found.values, name)) return new Error(`A property ${name} already exists.`)
   const { format } = found.body
   const insert = format === 'json' ? JSON.stringify(name) : format === 'toml' ? tomlKey(name) : stringifyYaml({ [name]: null }).replace(/: null\n$/, '')
   return inBody(found, entry.keyFrom, entry.keyTo, insert)
@@ -348,7 +370,7 @@ function renamedTagText(value: string, from: string, to: string, split: boolean)
 }
 
 /** String tokens that are the value itself or a direct element of its array; comments and nested values are skipped. */
-function directStrings(value: string): { at: number; raw: string; text: string; element: boolean }[] {
+function directStrings(value: string, json: boolean): { at: number; raw: string; text: string; element: boolean }[] {
   const found: { at: number; raw: string; text: string; element: boolean }[] = []
   const open: string[] = []
   for (let index = 0; index < value.length; index++) {
@@ -363,8 +385,8 @@ function directStrings(value: string): { at: number; raw: string; text: string; 
     while (end < value.length && value[end] !== char && value[end] !== '\n') end += char === '"' && value[end] === '\\' ? 2 : 1
     const raw = value.slice(index, end + 1)
     let text: string | null = raw.slice(1, -1)
-    // TOML's escapes (`\U0000006F`) are a superset of JSON's, so its own parser decodes the token.
-    if (char === '"') { try { text = (parseToml(`v = ${raw}`) as { v: string }).v } catch { text = null } }
+    // Each format decodes its own escapes: TOML's `\U0000006F`, JSON's `\/`.
+    if (char === '"') { try { text = json ? JSON.parse(raw) as string : (parseToml(`v = ${raw}`) as { v: string }).v } catch { text = null } }
     if (text !== null && (open.length === 0 || (open.length === 1 && open[0] === '['))) found.push({ at: index, raw, text, element: open.length === 1 })
     index = end
   }
@@ -372,12 +394,13 @@ function directStrings(value: string): { at: number; raw: string; text: string; 
 }
 
 /** The tag list after the rename when it would hold a tag twice, so the merged list replaces the entry. */
-function mergedTags(value: unknown, from: string, to: string): string[] | null {
-  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) return null
-  const renamed = value.map((item) => renamedTagText(item, from, to, false) ?? item)
-  const produced = new Set(renamed.filter((item, index) => item !== value[index]).map(bare))
+function mergedTags(value: unknown, from: string, to: string): Array<string | number> | null {
+  // Other scalars (a year in the list) stay as they are; nested values make the list one the editor does not rewrite.
+  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string' || typeof item === 'number')) return null
+  const renamed = value.map((item) => typeof item === 'string' ? renamedTagText(item, from, to, false) ?? item : item)
+  const produced = new Set(renamed.filter((item, index) => item !== value[index]).map((item) => bare(String(item))))
   const seen = new Set<string>()
-  const merged = renamed.filter((item) => { const key = bare(item); if (produced.has(key) && seen.has(key)) return false; seen.add(key); return true })
+  const merged = renamed.filter((item) => { if (typeof item !== 'string') return true; const key = bare(item); if (produced.has(key) && seen.has(key)) return false; seen.add(key); return true })
   return merged.length < renamed.length ? merged : null
 }
 
@@ -404,7 +427,7 @@ export function frontmatterTagEdits(source: string, from: string, to: string): S
       }
       continue
     }
-    for (const token of directStrings(text.slice(entry.valueFrom, entry.valueTo))) {
+    for (const token of directStrings(text.slice(entry.valueFrom, entry.valueTo), body.format === 'json')) {
       const renamed = renamedTagText(token.text, from, to, !token.element)
       if (renamed !== null) edits.push(inBody(found, entry.valueFrom + token.at, entry.valueFrom + token.at + token.raw.length, JSON.stringify(renamed)))
     }

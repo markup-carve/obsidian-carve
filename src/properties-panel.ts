@@ -1,7 +1,7 @@
 import { Notice } from 'obsidian'
 import type { CarveView } from './main.js'
 import { renderPropertyValue } from './reading-decorate.js'
-import { dateText, inexactProperties, propertyType, propertyValues, removeProperty, renameProperty, setProperty, type PropertyType, type PropertyValue, type SourceEdit } from './properties.js'
+import { dateText, propertyState, propertyType, propertyValues, removeProperty, renameProperty, setProperty, type PropertyType, type PropertyValue, type SourceEdit } from './properties.js'
 import { textInputModal } from './text-input-modal.js'
 
 /** One edit to the note's frontmatter, computed against the buffer as it is now; a refused edit says why. */
@@ -69,15 +69,15 @@ function valueEditor(view: CarveView, parent: HTMLElement, key: string, value: u
 /** Editable frontmatter: values by type, keys renamed in place, keys added and removed. */
 export function drawProperties(view: CarveView, parent: HTMLElement, shown: Record<string, unknown>, types: Readonly<Record<string, string>>): void {
   // Read from the buffer itself: the rendered metadata shows an empty or broken block as raw text.
-  const properties = propertyValues(view.getViewData())
-  if (properties instanceof Error) {
+  const state = propertyState(view.getViewData())
+  if (state instanceof Error) {
     parent.createEl('h3', { text: 'Properties' }); const list = parent.createEl('dl')
     for (const [key, value] of Object.entries(shown)) { list.createEl('dt', { text: key }); renderPropertyValue(list.createEl('dd'), key, value) }
-    parent.createEl('p', { cls: 'carve-property-note', text: properties.message })
+    parent.createEl('p', { cls: 'carve-property-note', text: state.message })
     return
   }
+  const { values: properties, inexact } = state
   const entries = Object.entries(properties)
-  const inexact = inexactProperties(view.getViewData())
   parent.createEl('h3', { text: 'Properties' })
   const list = parent.createDiv({ cls: 'carve-properties' })
   for (const [key, value] of entries) {
@@ -101,7 +101,7 @@ export function drawProperties(view: CarveView, parent: HTMLElement, shown: Reco
       if (!key) return
       const type = propertyType(undefined, types[key]) ?? 'text'
       // Checked on the buffer as it is now: a sync may have added the key while the dialog was open.
-      edit(view, (source) => { const current = propertyValues(source); return current instanceof Error ? current : key in current ? new Error(`A property ${key} already exists.`) : setProperty(source, key, EMPTY[type], type) })
+      edit(view, (source) => { const current = propertyValues(source); return current instanceof Error ? current : Object.hasOwn(current, key) ? new Error(`A property ${key} already exists.`) : setProperty(source, key, EMPTY[type], type) })
     })
   })
 }
