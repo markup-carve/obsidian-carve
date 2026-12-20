@@ -13,7 +13,7 @@ export interface CarveTask { line: number; offset: number; state: TaskState; tex
 
 interface TreeNode { type?: string; children?: TreeNode[]; value?: unknown; name?: unknown; task?: { mark?: string }; attrs?: { keyValues?: [string, string][] }; pos?: { startLine?: number; startOffset?: number } }
 
-interface InlineNode extends TreeNode { fallback?: TreeNode[]; target?: unknown; href?: unknown; text?: unknown }
+interface InlineNode extends TreeNode { fallback?: TreeNode[]; target?: unknown; href?: unknown; text?: unknown; glyph?: unknown }
 
 /** What a reader sees: an extension's fallback (a wiki link's label), a mention's name, an autolink's text. */
 function inlineText(nodes: readonly InlineNode[]): string {
@@ -23,7 +23,10 @@ function inlineText(nodes: readonly InlineNode[]): string {
     if (node.type === 'autolink') return typeof node.text === 'string' ? node.text : typeof node.href === 'string' ? node.href : ''
     // A nested list holds other tasks.
     if (node.type === 'list') return ''
-    if (node.type === 'soft_break') return ' '
+    if (node.type === 'soft_break' || node.type === 'hard_break' || node.type === 'non_breaking_space') return ' '
+    // As the word count reads them: a typographic glyph as shown, a symbol as written.
+    if (node.type === 'smart_punctuation' && typeof node.glyph === 'string') return node.glyph
+    if (node.type === 'symbol' && typeof node.name === 'string') return `:${node.name}:`
     // Comments are hidden in the reading view, so they stay out of the label.
     if (node.type === 'critic_comment' || node.type === 'comment') return ''
     if (typeof node.value === 'string') return node.value

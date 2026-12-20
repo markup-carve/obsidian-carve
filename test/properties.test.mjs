@@ -164,3 +164,22 @@ test('review round 4: unknown formats, comments in entries, key twins, CRLF TOML
   assert.equal(apply(crlf, setProperty(crlf, 'a', 2)), crlf.replace('a = 1', 'a = 2'))
   assert.equal(propertyType(extractMetadata('---toml\nwhen = 04:32:00\n---\n').properties.when), null)
 })
+
+test('review round 5: BOM notes, parsed YAML comments, null keys, atomic list tags, comment-only YAML', () => {
+  const bom = '\uFEFF# Heading\r\n'
+  const next = apply(bom, setProperty(bom, 'a', 1))
+  assert.equal(next, '\uFEFF---\r\na: 1\r\n---\r\n\r\n# Heading\r\n')
+  assert.equal(extractMetadata(next).headings.length, 1)
+  const apostrophe = "---\ntags:\n  - bob's # don't change this\n  - old\n  - new\n---\n"
+  assert.match(applyAll(apostrophe, frontmatterTagEdits(apostrophe, 'old', 'new')), /# don't change this/)
+  const hash = '---\nlang: C#\nurl: https://example.com/doc#topic\ncount: 3 # kept\n---\n'
+  assert.equal(apply(hash, setProperty(hash, 'lang', 'Go')), hash.replace('C#', 'Go'))
+  assert.equal(apply(hash, setProperty(hash, 'count', 4)), hash.replace('count: 3', 'count: 4'))
+  assert.ok(propertyValues('---\n~: original\n---\n') instanceof Error)
+  const phrase = '---\ntags: ["old project", other, old]\n---\n'
+  assert.equal(applyAll(phrase, frontmatterTagEdits(phrase, 'old', 'new')), '---\ntags: ["old project", other, new]\n---\n')
+  assert.equal(applyAll(phrase, frontmatterTagEdits(phrase, 'old project', 'p')), '---\ntags: ["p", other, old]\n---\n')
+  const commentOnly = '---\n# just a note\n---\n'
+  assert.deepEqual(propertyValues(commentOnly), {})
+  assert.deepEqual(propertyValues(apply(commentOnly, setProperty(commentOnly, 'a', 1))), { a: 1 })
+})

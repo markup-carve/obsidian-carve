@@ -83,3 +83,7 @@ test('review round 4: child tasks stay out of a quoted parent; fragments are not
   assert.deepEqual(tasks.map((task) => [task.text, task.tags]), [['test', []], ['another #kid', ['kid']]])
   assert.deepEqual(extractMetadata('[[Page #frag|label]] #real').tags, ['real'])
 })
+
+test('review round 5: task labels keep punctuation and symbols', () => {
+  assert.deepEqual(extractMetadata("- [ ] don't forget...\n- [ ] :heart:\n").tasks.map((task) => task.text), ['don\u2019t forget\u2026', ':heart:'])
+})

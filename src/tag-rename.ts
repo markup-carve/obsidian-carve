@@ -34,6 +34,7 @@ export function frontmatterTagMissed(source: string, from: string, to: string): 
   const { properties } = extractMetadata(after)
   return ['tags', 'tag'].some((key) => {
     const value = properties[key]
+    // A list element is one tag; only a plain string is split, as the picker reads them.
     const items = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,\s]+/) : []
     return items.some((item) => typeof item === 'string' && renamedTag(item.replace(/^#/, ''), from, from) !== null)
   })

@@ -141,7 +141,9 @@ export class CarveView extends TextFileView implements HoverParent {
     if (Platform.isMobile) { this.issueAction = this.addAction('alert-triangle', 'Carve issues', () => showIssueNotice(this.issues)); this.issueAction.hide() }
     // Index writes include this view's own debounced saves. Redrawing an active
     // editor here would destroy its selection and browser undo history.
-    this.registerEvent(this.plugin.index.on('changed', () => { if (this.mode === 'preview' && !this.editingInspector()) void this.draw() }))
+    this.registerEvent(this.plugin.index.on('changed', () => { if (this.mode === 'preview') this.redraw() }))
+    // A redraw skipped while a property was being typed runs once the inspector loses focus.
+    this.registerDomEvent(this.contentEl, 'focusout', () => window.setTimeout(() => { if (this.pendingRedraw && !this.editingInspector()) { this.pendingRedraw = false; this.redraw() } }, 0))
     this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf) => { if (leaf !== this.leaf) this.releaseHeldRender() }))
     this.registerEvent(this.app.metadataCache.on('resolved', () => { if (this.mode !== 'visual') { if (this.resolveTimer !== null) window.clearTimeout(this.resolveTimer); this.resolveTimer = window.setTimeout(() => { this.resolveTimer = null; this.refreshLinks() }, 120) } }))
   }
@@ -174,6 +176,7 @@ export class CarveView extends TextFileView implements HoverParent {
    * and rebuilds the editor.
    */
   redraw(): void {
+    if (this.editingInspector()) { this.pendingRedraw = true; return }
     if (this.mode === 'preview') void this.draw()
     // A held preview renders the latest source and dependencies when the hold releases.
     else if (this.mode === 'split' && this.splitPreview && this.heldLine === null) void this.renderPreview(this.splitPreview)
@@ -185,9 +188,10 @@ export class CarveView extends TextFileView implements HoverParent {
     this.markUnresolved(this.contentEl)
     this.resolveImages(this.contentEl, this.file?.path ?? '')
     const aside = this.contentEl.querySelector<HTMLElement>('.carve-inspector')
-    if (aside && this.inspectorMetadata && !this.editingInspector()) { aside.empty(); this.drawInspector(aside, this.inspectorMetadata) }
+    if (aside && this.inspectorMetadata) { if (this.editingInspector()) this.pendingRedraw = true; else { aside.empty(); this.drawInspector(aside, this.inspectorMetadata) } }
   }
   /** A property being typed lives only in its input until committed, so a redraw then would drop it. */
+  private pendingRedraw = false
   private editingInspector(): boolean { return this.contentEl.querySelector('.carve-inspector')?.contains(activeDocument.activeElement) ?? false }
   getMode(): CarveViewMode { return this.mode }
   runSourceCommand(command: (view: EditorView) => boolean): boolean {
