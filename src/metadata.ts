@@ -71,8 +71,8 @@ export function blocksFromDocument(document: DocumentNode, source = ''): CarveBl
   return blocks
 }
 
-export function headingIdFromSource(source: string, heading: string): string | null {
-  const document = parseCarve(source, { positions: true, extensions: WIKI_EXTENSIONS })
+export function headingIdFromSource(source: string, heading: string, extensions: NonNullable<Parameters<typeof parseCarve>[1]>['extensions'] = WIKI_EXTENSIONS): string | null {
+  const document = parseCarve(source, { positions: true, extensions })
   const headings = headingsFromDocument(document)
   const found = headings.find((item) => item.id === heading)
   if (found?.id) return found.id

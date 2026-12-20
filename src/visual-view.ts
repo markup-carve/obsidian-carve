@@ -5,7 +5,7 @@ import { appendOpaqueConstruct, editOpaqueWithPrompts, opaqueBlock, renderOpaque
 import { addTableColumn, addTableRow, alignTableColumn, createTable, deleteTableColumn, deleteTableRow, ensureCellPlaceholder, ensureTablePlaceholders, focusCell, isSimpleTable, moveTableColumn, moveTableRow, parseTableSize, selectionCell, setTableCaption, sortTableColumn, tableCellRectangle, tableCellsToTsv, toggleTableHeader, toggleTableHeaderAxis } from './visual-table.js'
 import { applyVisualInputRule, backspaceVisualListItem, normalizeVisualTaskCaret, visualTaskCaretKey, clearVisualFormatting, continueVisualList, formatVisualBlock, indentVisualListItem, insertFormattedText, insertPlainText, insertSanitizedHtml, insertVisualLink, insertVisualRule, toggleVisualList, toggleVisualTask, toggleVisualTaskAtSelection, unlinkVisualSelection, wrapVisualSelection } from './visual-editing.js'
 import { captureVisualSnapshot, restoreVisualSnapshot, type VisualSnapshot } from './visual-history.js'
-import type { ExtensionSettings } from './standard-extensions.js'
+import type { RenderSettings } from './standard-extensions.js'
 
 declare global { interface HTMLElementTagNameMap { 'carve-opaque': HTMLElement } }
 
@@ -16,14 +16,14 @@ export interface VisualHost {
   visualOriginal: string
   saveTimer: number | null
   visualCleanup: (() => void) | null
-  plugin: { scheduleStatus(): void; settings: { extensions: ExtensionSettings } }
+  plugin: { scheduleStatus(): void; renderSettings(): RenderSettings }
   decorateVisualRich(root: HTMLElement): Promise<void>
   requestSave(): void
   draw(): Promise<void>
 }
 
 class CarveConstructModal extends Modal {
-  constructor(app: App, private item: OpaqueConstruct, private save: (source: string) => void, private extensions: ExtensionSettings) { super(app) }
+  constructor(app: App, private item: OpaqueConstruct, private save: (source: string) => void, private extensions: RenderSettings) { super(app) }
   onOpen(): void {
     this.titleEl.setText(`Edit ${this.item.kind.replace(/_/g, ' ')}`)
     this.contentEl.addClass('carve-construct-editor')
@@ -66,7 +66,7 @@ class VisualEditorSession {
 
   constructor(private readonly host: VisualHost) {
     host.visualOriginal = host.source
-    this.visual = sourceToVisualDocument(host.source, host.plugin.settings.extensions)
+    this.visual = sourceToVisualDocument(host.source, host.plugin.renderSettings())
     this.shell = host.contentEl.createDiv({ cls: 'carve-visual-shell' })
     this.toolbar = this.shell.createDiv({ cls: 'carve-visual-toolbar', attr: { role: 'toolbar', 'aria-label': 'Visual formatting' } })
     this.surface = this.shell.createEl('article', { cls: ['carve-visual-editor', 'markdown-rendered'], attr: { contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Carve visual editor', spellcheck: 'true' } })
@@ -204,7 +204,7 @@ class VisualEditorSession {
       island.contentEditable = 'false'; island.setAttribute('role', 'button'); island.tabIndex = 0
       island.setAttribute('aria-label', `Edit ${kind} construct`)
       island.title = 'Double-click for live source editing; Enter for structured fields'
-      island.replaceChildren(parseTrustedHtml(renderOpaqueConstruct(created.item, this.host.plugin.settings.extensions), island.ownerDocument))
+      island.replaceChildren(parseTrustedHtml(renderOpaqueConstruct(created.item, this.host.plugin.renderSettings()), island.ownerDocument))
       const anchor = isDomInstance(range?.commonAncestorContainer, Element) ? range.commonAncestorContainer : range?.commonAncestorContainer.parentElement
       const block = anchor?.closest('p,h1,h2,h3,h4,h5,h6,blockquote,ul,ol,pre,table')
       if (opaqueBlock(created.item) && block && this.surface.contains(block)) block.after(island)
@@ -424,7 +424,7 @@ class VisualEditorSession {
     const next = await editOpaqueWithPrompts(this.visual.opaque[index], (label, value) => textInputModal(this.host.app, label, value))
     if (next === null) return true
     const updated = updateOpaqueConstruct(this.visual.opaque, index, next)
-    if (updated) { island.replaceChildren(parseTrustedHtml(renderOpaqueConstruct(updated, this.host.plugin.settings.extensions), island.ownerDocument)); void this.host.decorateVisualRich(island) }
+    if (updated) { island.replaceChildren(parseTrustedHtml(renderOpaqueConstruct(updated, this.host.plugin.renderSettings()), island.ownerDocument)); void this.host.decorateVisualRich(island) }
     this.status.setText('Protected construct updated byte-for-byte.'); this.status.removeClass('is-warning')
     this.sync(); island.focus()
     return true
@@ -437,10 +437,10 @@ class VisualEditorSession {
     new CarveConstructModal(this.host.app, this.visual.opaque[index], (next) => {
       const updated = updateOpaqueConstruct(this.visual.opaque, index, next)
       if (updated) {
-        island.replaceChildren(parseTrustedHtml(renderOpaqueConstruct(updated, this.host.plugin.settings.extensions), island.ownerDocument))
+        island.replaceChildren(parseTrustedHtml(renderOpaqueConstruct(updated, this.host.plugin.renderSettings()), island.ownerDocument))
         void this.host.decorateVisualRich(island); this.sync(); this.status.setText('Construct updated from the live editor.')
       }
-    }, this.host.plugin.settings.extensions).open()
+    }, this.host.plugin.renderSettings()).open()
     return true
   }
 

@@ -4,7 +4,7 @@ import { mappedNodes } from './engine.js'
 import { withCrvExtension } from './metadata.js'
 import { splitFrontmatter } from './frontmatter.js'
 import { renderCarve } from './render.js'
-import type { ExtensionSettings } from './standard-extensions.js'
+import type { RenderSettings } from './standard-extensions.js'
 import { parseTrustedHtml } from './dom-html.js'
 import { escapeWikiTarget, includePathToken } from './wiki-source.js'
 
@@ -97,7 +97,7 @@ export async function editOpaqueWithPrompts(item: OpaqueConstruct, requestText: 
   return requestText('Exact Carve source', item.source)
 }
 
-export function renderOpaqueConstruct(item: OpaqueConstruct, extensions?: ExtensionSettings): string {
+export function renderOpaqueConstruct(item: OpaqueConstruct, extensions?: RenderSettings): string {
   const rendered = renderCarve(item.source, extensions).trim()
   if (!rendered || !rendered.replace(/<[^>]*>/g, '').trim()) return `<code>${escapeHtml(item.label)}</code>`
   if (!opaqueBlock(item)) {
@@ -245,7 +245,7 @@ function visualHtmlToCarve(html: string): HtmlConversion {
   return found ? { ...converted, value: converted.value.split(token).join('') } : converted
 }
 
-export function sourceToVisualDocument(source: string, extensions?: ExtensionSettings): VisualDocument {
+export function sourceToVisualDocument(source: string, extensions?: RenderSettings): VisualDocument {
   const { frontmatter, body } = splitFrontmatter(source)
   const protectedBody = protectAdvanced(body)
   // The engine renders task boxes disabled; a disabled box never fires `change`.

@@ -1,7 +1,7 @@
 import { parse, render, type DocumentNode, type InlineExtensionNode } from '@markup-carve/carve'
 import { wikilinks, withExtensions } from '@markup-carve/carve/extensions'
 import { byteToUtf16, mappedNodes, type MappedNode } from './engine.js'
-import { DEFAULT_EXTENSIONS, standardExtensions, type ExtensionSettings } from './standard-extensions.js'
+import { DEFAULT_EXTENSIONS, standardExtensions, type RenderSettings } from './standard-extensions.js'
 import { escapeWikiTarget } from './wiki-source.js'
 import { stampTaskOffsets } from './task-preview.js'
 
@@ -11,7 +11,7 @@ const encodePath = (path: string): string => path.split('/').map(encodeSegment).
 const wiki = wikilinks({ urlGenerator: encodePath, cssClass: 'carve-wikilink' })
 export const WIKI_EXTENSIONS = wiki.extensions
 export const RENDER_OPTIONS = { rawHtml: false, ...wiki } as const
-export function previewExtensions(settings: ExtensionSettings = DEFAULT_EXTENSIONS) {
+export function previewExtensions(settings: RenderSettings = DEFAULT_EXTENSIONS) {
   return withExtensions(wiki, standardExtensions(settings))
 }
 
@@ -56,7 +56,7 @@ function stampImages(node: unknown): void {
 }
 
 /** `sourceLines` writes `data-source-line` on every block, for Live split's caret sync. */
-export function renderCarve(source: string, settings?: ExtensionSettings, interactiveTasks = false, sourceLines = false): string {
+export function renderCarve(source: string, settings?: RenderSettings, interactiveTasks = false, sourceLines = false): string {
   const rewritten = rewriteLegacyForRendering(source)
   const stamped = (extensions: NonNullable<Parameters<typeof parse>[1]>['extensions']): DocumentNode => {
     const tree = parse(rewritten, { positions: true, ...(extensions ? { extensions } : {}) })
