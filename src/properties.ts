@@ -296,6 +296,8 @@ export function setProperty(source: string, key: string, value: PropertyValue, t
   }
   const { body, text, entries } = found
   const entry = entries.find((item) => item.key === key)
+  // TOML rolls `2026-02-31` over into March instead of refusing it.
+  if (body.format === 'toml' && (type === 'date' || type === 'datetime') && typeof value === 'string' && !realDate(value)) return new Error(`${value} is not a calendar date.`)
   if (body.format === 'toml') { try { parseToml(serializeEntry('toml', key, value, type)) } catch { return new Error(`${String(value)} is not a valid ${type ?? 'value'} here.`) } }
   // A quoted TOML string that looks like a date stays a string; only a date literal is written bare.
   if (entry && body.format === 'toml' && /^["']/.test(text.slice(entry.valueFrom))) type = undefined
@@ -489,6 +491,13 @@ export function propertyType(value: unknown, assigned?: string): PropertyType | 
   if (value instanceof Date) { const text = dateText(value); return text.length === 10 ? 'date' : /^\d{4}-\d{2}-\d{2}T/.test(text) && !text.includes('.') ? 'datetime' : null }
   if (typeof value === 'string') return /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'date' : /^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}/.test(value) ? 'datetime' : 'text'
   return value === null || value === undefined ? 'text' : null
+}
+
+function realDate(text: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(text)
+  if (!match) return true
+  const day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+  return day.getUTCMonth() === Number(match[2]) - 1 && day.getUTCDate() === Number(match[3])
 }
 
 /** A TOML date (smol-toml's `TomlDate`); its ISO text pads whole seconds with `.000`, which is dropped again. */

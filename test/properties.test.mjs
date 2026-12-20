@@ -294,3 +294,9 @@ test('review round 16: YAML number tokens, multi-line tags', () => {
   const multi = '---\ntags:\n  - old\n  - new\n  - "a\\n\\n"\n---\n'
   assert.equal(propertyValues(applyAll(multi, frontmatterTagEdits(multi, 'old', 'new'))).tags[2], 'a\n\n')
 })
+
+test('review round 17: TOML refuses impossible calendar days', () => {
+  assert.ok(setProperty('---toml\nwhen = 2026-01-01T10:00:00Z\n---\n', 'when', '2026-02-31T10:00:00Z', 'datetime') instanceof Error)
+  assert.ok(setProperty('---toml\nday = 2026-01-01\n---\n', 'day', '2026-02-30', 'date') instanceof Error)
+  assert.ok(!(setProperty('---toml\nday = 2026-01-01\n---\n', 'day', '2028-02-29', 'date') instanceof Error))
+})
