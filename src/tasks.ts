@@ -12,8 +12,19 @@ export interface CarveTask { line: number; offset: number; state: TaskState; tex
 
 interface TreeNode { type?: string; children?: TreeNode[]; value?: unknown; name?: unknown; task?: { mark?: string }; attrs?: { keyValues?: [string, string][] }; pos?: { startLine?: number; startOffset?: number } }
 
-function inlineText(nodes: readonly TreeNode[]): string {
-  return nodes.map((node) => node.type === 'tag' && typeof node.name === 'string' ? `#${node.name}` : typeof node.value === 'string' && node.type !== 'critic_comment' ? node.value : node.type === 'soft_break' ? ' ' : node.children ? inlineText(node.children) : '').join('')
+interface InlineNode extends TreeNode { fallback?: TreeNode[]; target?: unknown; href?: unknown; text?: unknown }
+
+/** What a reader sees: an extension's fallback (a wiki link's label), a mention's name, an autolink's text. */
+function inlineText(nodes: readonly InlineNode[]): string {
+  return nodes.map((node): string => {
+    if (node.type === 'tag' && typeof node.name === 'string') return `#${node.name}`
+    if (node.type === 'mention' && typeof node.target === 'string') return `@${node.target}`
+    if (node.type === 'autolink') return typeof node.text === 'string' ? node.text : typeof node.href === 'string' ? node.href : ''
+    if (node.type === 'soft_break') return ' '
+    if (typeof node.value === 'string' && node.type !== 'critic_comment') return node.value
+    if (node.children?.length) return inlineText(node.children)
+    return node.fallback ? inlineText(node.fallback) : ''
+  }).join('')
 }
 
 function visitInline(nodes: readonly TreeNode[], task: CarveTask): void {

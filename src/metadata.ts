@@ -129,10 +129,13 @@ function collectReferences(source: string, document: DocumentNode): { references
 /** Tags and wikilinks come from the tree, so neither is indexed from code, comments or front matter. */
 export function extractMetadata(source: string): CarveMetadata { return metadataOf(source, parseCarve(source, { positions: true, extensions: WIKI_EXTENSIONS })) }
 
-/** The index's entry: tasks and review marks are read only here, so a render does not pay for them. */
+/**
+ * The index's entry: tasks and review marks are read only here, so a render does not pay for them.
+ * Marks are counted on the review panel's own parse, so both agree on a mark inside a wiki label.
+ */
 export function extractVaultMetadata(source: string): VaultMetadata {
   const document = parseCarve(source, { positions: true, extensions: WIKI_EXTENSIONS })
-  return { ...metadataOf(source, document), tasks: tasksFromDocument(document, source), reviewMarks: countReviewMarks(source, document) }
+  return { ...metadataOf(source, document), tasks: tasksFromDocument(document, source), reviewMarks: countReviewMarks(source) }
 }
 
 function metadataOf(source: string, document: DocumentNode): CarveMetadata {

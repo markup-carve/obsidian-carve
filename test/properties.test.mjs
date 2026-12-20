@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { frontmatterTagEdits, propertyType, removeProperty, renameProperty, setProperty } from '../dist-test/properties.js'
+import { frontmatterTagEdits, propertyType, propertyValues, removeProperty, renameProperty, setProperty } from '../dist-test/properties.js'
 import { extractMetadata } from '../dist-test/metadata.js'
 
 const apply = (source, edit) => { if (edit instanceof Error) throw edit; return source.slice(0, edit.from) + edit.insert + source.slice(edit.to) }
@@ -70,4 +70,50 @@ test('picks an editor per value', () => {
   assert.equal(propertyType('x', 'tags'), 'list')
   assert.equal(propertyType({ a: 1 }), null)
   assert.equal(propertyType(extractMetadata(toml).properties.when), 'date')
+})
+
+test('keeps CRLF and BOM notes in one frontmatter block', () => {
+  const crlf = '---\r\na: 1\r\nb: 2\r\n---\r\n\r\nBody'
+  assert.equal(apply(crlf, setProperty(crlf, 'c', 3)), '---\r\na: 1\r\nb: 2\r\nc: 3\r\n---\r\n\r\nBody')
+  assert.equal(apply(crlf, removeProperty(crlf, 'a')), '---\r\nb: 2\r\n---\r\n\r\nBody')
+  const bom = '\uFEFF---\na: 1\n---\n\nBody'
+  assert.equal(apply(bom, setProperty(bom, 'a', 2)), '\uFEFF---\na: 2\n---\n\nBody')
+})
+
+test('TOML: tables, nested arrays and multi-line strings stay intact', () => {
+  const nested = '---toml\nm = [\n  [1, 2],\n]\ns = """\n[x]\n"""\n---\n'
+  const next = apply(nested, setProperty(nested, 'k', 'v'))
+  assert.equal(JSON.stringify(extractMetadata(next).properties), JSON.stringify({ m: [[1, 2]], s: '[x]\n', k: 'v' }))
+  const table = '---toml\na = 1\n[title]\nx = 2\n---\n'
+  assert.ok(renameProperty(table, 'a', 'title') instanceof Error)
+  assert.ok(setProperty(table, 'title', 'x') instanceof Error)
+  assert.ok(setProperty('---toml\na = 1\na = 2\n---\n', 'b', 1) instanceof Error)
+})
+
+test('YAML shapes that a splice would break are read-only', () => {
+  assert.ok(propertyValues('---\n  a: A\n  b: B\n---\n') instanceof Error)
+  assert.ok(propertyValues('---\na: &base Hello\nb: *base\n---\n') instanceof Error)
+  assert.deepEqual(propertyValues('---\n---\n\nBody'), {})
+  assert.deepEqual(propertyValues('Body'), {})
+})
+
+test('tag edits: block scalars, comments, delimited strings, merges', () => {
+  const block = '---\ntags: >-\n  old\n---\nBody'
+  assert.deepEqual(frontmatterTagEdits(block, 'old', 'new'), [])
+  const comment = '---toml\ntags = ["old"] # "old"\nnested = { tags = "old" }\n---\n'
+  assert.equal(applyAll(comment, frontmatterTagEdits(comment, 'old', 'new')), comment.replace('["old"]', '["new"]'))
+  for (const source of ['---json\n{"tags": "old, other"}\n---\n', '---toml\ntags = "old, other"\n---\n']) assert.match(applyAll(source, frontmatterTagEdits(source, 'old', 'new')), /"new, other"/)
+  const merge = '---\ntags: [old, new, x]\n---\n'
+  assert.deepEqual(extractMetadata(applyAll(merge, frontmatterTagEdits(merge, 'old', 'new'))).properties.tags, ['new', 'x'])
+  const mergeJson = '---json\n{"tags": ["old", "new"], "a": 1}\n---\n'
+  assert.deepEqual(extractMetadata(applyAll(mergeJson, frontmatterTagEdits(mergeJson, 'old', 'new'))).properties, { tags: ['new'], a: 1 })
+})
+
+test('nested and multi-line values stay read-only whatever the assigned type', () => {
+  assert.equal(propertyType({ a: 1 }, 'text'), null)
+  assert.equal(propertyType([{ a: 1 }], 'multitext'), null)
+  assert.equal(propertyType('one\ntwo'), null)
+  assert.equal(propertyType('abc', 'number'), 'text')
+  assert.equal(propertyType(undefined, 'checkbox'), 'checkbox')
+  assert.deepEqual(extractMetadata(apply('---\nn: [1, 2]\n---\n', setProperty('---\nn: [1, 2]\n---\n', 'n', [1]))).properties.n, [1])
 })

@@ -1,7 +1,7 @@
 import { Notice } from 'obsidian'
 import type { CarveView } from './main.js'
 import { renderPropertyValue } from './reading-decorate.js'
-import { dateText, frontmatterProblem, propertyType, removeProperty, renameProperty, setProperty, type PropertyType, type PropertyValue, type SourceEdit } from './properties.js'
+import { dateText, propertyType, propertyValues, removeProperty, renameProperty, setProperty, type PropertyType, type PropertyValue, type SourceEdit } from './properties.js'
 import { textInputModal } from './text-input-modal.js'
 
 /** One edit to the note's frontmatter, computed against the buffer as it is now; a refused edit says why. */
@@ -17,11 +17,12 @@ function valueEditor(view: CarveView, parent: HTMLElement, key: string, value: u
   const set = (next: PropertyValue): void => edit(view, (source) => setProperty(source, key, next, type))
   const text = value instanceof Date ? dateText(value) : typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : ''
   if (type === 'list') {
-    const items = Array.isArray(value) ? value.map(String) : text ? [text] : []
+    // Elements keep their own type, so removing one pill does not turn the numbers around it into text.
+    const items: Array<string | number> = Array.isArray(value) ? value.filter((item): item is string | number => typeof item === 'string' || typeof item === 'number') : text ? [text] : []
     const pills = parent.createDiv({ cls: 'carve-property-pills' })
     items.forEach((item, index) => {
-      const pill = pills.createSpan({ cls: 'carve-property-pill', text: key === 'tags' ? `#${item.replace(/^#/, '')}` : item })
-      pill.createEl('button', { cls: 'carve-property-remove', text: '×', attr: { 'aria-label': `Remove ${item}` } }).addEventListener('click', () => set(items.filter((_, at) => at !== index)))
+      const pill = pills.createSpan({ cls: 'carve-property-pill', text: key === 'tags' ? `#${String(item).replace(/^#/, '')}` : String(item) })
+      pill.createEl('button', { cls: 'carve-property-remove', text: '×', attr: { 'aria-label': `Remove ${String(item)}` } }).addEventListener('click', () => set(items.filter((_, at) => at !== index)))
     })
     const input = pills.createEl('input', { type: 'text', attr: { 'aria-label': `Add to ${key}`, placeholder: 'Add' } })
     input.addEventListener('keydown', (event) => { if (event.key === 'Enter' && input.value.trim()) { event.preventDefault(); set([...items, input.value.trim().replace(key === 'tags' ? /^#/ : /^$/, '')]) } })
@@ -44,15 +45,16 @@ function valueEditor(view: CarveView, parent: HTMLElement, key: string, value: u
 }
 
 /** Editable frontmatter: values by type, keys renamed in place, keys added and removed. */
-export function drawProperties(view: CarveView, parent: HTMLElement, properties: Record<string, unknown>, types: Readonly<Record<string, string>>): void {
-  const entries = Object.entries(properties)
-  const problem = frontmatterProblem(view.getViewData())
-  if (problem) {
+export function drawProperties(view: CarveView, parent: HTMLElement, shown: Record<string, unknown>, types: Readonly<Record<string, string>>): void {
+  // Read from the buffer itself: the rendered metadata shows an empty or broken block as raw text.
+  const properties = propertyValues(view.getViewData())
+  if (properties instanceof Error) {
     parent.createEl('h3', { text: 'Properties' }); const list = parent.createEl('dl')
-    for (const [key, value] of entries) { list.createEl('dt', { text: key }); renderPropertyValue(list.createEl('dd'), key, value) }
-    parent.createEl('p', { cls: 'carve-property-note', text: problem })
+    for (const [key, value] of Object.entries(shown)) { list.createEl('dt', { text: key }); renderPropertyValue(list.createEl('dd'), key, value) }
+    parent.createEl('p', { cls: 'carve-property-note', text: properties.message })
     return
   }
+  const entries = Object.entries(properties)
   parent.createEl('h3', { text: 'Properties' })
   const list = parent.createDiv({ cls: 'carve-properties' })
   for (const [key, value] of entries) {

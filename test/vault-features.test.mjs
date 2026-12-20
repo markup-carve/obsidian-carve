@@ -21,9 +21,14 @@ test('indexes every task box state, nested tasks, tags and dates', () => {
   assert.equal(extractMetadata('- [ ]{due=2026-12-10} not a task\n').tasks.length, 0)
 })
 
+test('task labels show wiki labels, mentions and autolinks', () => {
+  assert.deepEqual(extractMetadata('- [ ] :wiki[Foo|Label] @alice <https://x.y>\n').tasks.map((task) => task.text), ['Label @alice https://x.y'])
+})
+
 test('counts open review marks; code and replies do not add', () => {
   assert.equal(extractMetadata('plain #x').reviewMarks, 0)
   assert.equal(extractMetadata('{+a+} {-b-}{+c+}{#reply#} {=x=}{#note#} `{+code+}`').reviewMarks, 3)
+  assert.equal(extractMetadata(':wiki[foo|{+x+}]').reviewMarks, 1)
 })
 
 test('renames tags in text and frontmatter, nowhere else', () => {
