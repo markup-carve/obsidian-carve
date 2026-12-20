@@ -23,7 +23,8 @@ export function renderCarveSection(source: string, fragment: string, settings?: 
   const bundle = settings === undefined ? undefined : previewExtensions(settings)
   const extensions = bundle?.extensions ?? WIKI_EXTENSIONS
   // Ids come from the same text and extensions the selection parses with.
-  const id = headingIdFromSource(text, fragment, extensions)
+  // The index's heading text comes from the wiki-only parse, so that spelling still finds its heading.
+  const id = headingIdFromSource(text, fragment, extensions) ?? headingIdFromSource(text, fragment)
   if (id === null) return null
   // Only the outer directive reads the note; an include inside the section stays as a plain embed shows it.
   const { tree, diagnostics } = parseWithDiagnostics(`{{ ${EMBED_ID}#${id} }}`, { positions: true, extensions, includes: (request) => request.from === undefined ? { text, id: EMBED_ID } : { error: 'not-found' } })

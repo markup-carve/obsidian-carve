@@ -72,3 +72,8 @@ test('section ids come from the extensions the section renders with', () => {
   const id = renderCarve(source, settings).match(/<section id="([^"]+)">\s*<h2/)[1]
   assert.match(renderCarveSection(source, id, settings), /<h2>How/)
 })
+
+test('the index spelling of a heading with an extension still finds it', () => {
+  const source = '= T\n\n{#fixed}\n== How :cite[Doe] works\n\nbody\n'
+  assert.match(renderCarveSection(source, 'How Doe works', { ...DEFAULT_EXTENSIONS }), /<section id="fixed">/)
+})

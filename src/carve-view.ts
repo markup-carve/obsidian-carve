@@ -8,7 +8,7 @@ import { FuzzySuggestModal, HoverPopover, Menu, Modal, Notice, Platform, TFile, 
 import { blocksFromDocument, extractMetadata, frontmatterOf, headingsFromDocument, withCrvExtension, type CarveMetadata } from './metadata'
 import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, previewExtensions, renderCarve, safeDecodeURIComponent } from './render'
 import { embedFragment, renderCarveSection } from './embed-section'
-import { renderQueries } from './query'
+import { refreshQueries, renderQueries } from './query'
 import { citationChoices, citeContext, documentCitationKeys } from './citations'
 import { directiveSiteAt, includeNavigation } from './include-navigation'
 import { renderCarveWithIncludes, resolveVaultPath, type IncludeDiagnostic } from './includes'
@@ -144,7 +144,7 @@ export class CarveView extends TextFileView implements HoverParent {
     if (Platform.isMobile) { this.issueAction = this.addAction('alert-triangle', 'Carve issues', () => showIssueNotice(this.issues)); this.issueAction.hide() }
     // Index writes include this view's own debounced saves. Redrawing an active
     // editor here would destroy its selection and browser undo history.
-    this.registerEvent(this.plugin.index.on('changed', () => { if (this.mode === 'preview') void this.draw(); else if (this.mode === 'split' && this.splitPreview?.querySelector('.carve-query')) this.redraw() }))
+    this.registerEvent(this.plugin.index.on('changed', () => { if (this.mode === 'preview') void this.draw(); else if (this.mode === 'split' && this.splitPreview) refreshQueries(this.splitPreview, () => this.plugin.index.all()) }))
     this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf) => { if (leaf !== this.leaf) this.releaseHeldRender() }))
     this.registerEvent(this.app.metadataCache.on('resolved', () => { if (this.mode !== 'visual') { if (this.resolveTimer !== null) window.clearTimeout(this.resolveTimer); this.resolveTimer = window.setTimeout(() => { this.resolveTimer = null; this.refreshLinks() }, 120) } }))
   }

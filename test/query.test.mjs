@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Window } from 'happy-dom'
 import { installObsidianDom } from './setup-dom.mjs'
-import { evaluateQuery, parseQuery, renderQueries } from '../dist-test/query.js'
+import { evaluateQuery, parseQuery, refreshQueries, renderQueries } from '../dist-test/query.js'
 import { extractMetadata } from '../dist-test/metadata.js'
 import { renderCarve } from '../dist-test/render.js'
 
@@ -95,4 +95,20 @@ test('the result keeps the fence id, source line and origin', () => {
   renderQueries(root, () => notes)
   const box = root.querySelector('.carve-query')
   assert.deepEqual(['id', 'data-source-line', 'data-carve-origin'].map((name) => box.getAttribute(name)), ['q', '3', 'Sub/Inc.crv'])
+})
+
+test('a list an alias repeats is listed each time', () => {
+  const own = [['P.crv', extractMetadata('---\nparts: [&p [red, blue], end, *p]\n---\n= P\n')]]
+  assert.deepEqual(evaluateQuery('fields: parts', own).rows[0].values, ['red, blue, end, red, blue'])
+})
+
+test('a refresh re-evaluates results in place and keeps the box', () => {
+  const root = document.createElement('div')
+  root.innerHTML = '<pre id="q"><code class="language-carve-query">tag: work</code></pre><p>after</p>'
+  renderQueries(root, () => notes)
+  const box = root.querySelector('.carve-query')
+  refreshQueries(root, () => notes.slice(0, 1))
+  assert.equal(root.querySelector('.carve-query'), box)
+  assert.deepEqual([...box.querySelectorAll('a')].map((link) => link.textContent), ['Alpha'])
+  assert.equal(box.id, 'q')
 })

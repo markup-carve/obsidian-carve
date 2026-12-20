@@ -40,9 +40,9 @@ export function citeContext(source: string, head: number): { from: number; to: n
   const keys = match[1]
   const last = keys.slice(keys.lastIndexOf(';') + 1)
   const query = last.trimStart()
-  // Accepting a key replaces the rest of the key under the caret too.
-  const rest = /^[^;\]\n]*/.exec(source.slice(head))?.[0] ?? ''
-  return { from: head - query.length, to: head + rest.trimEnd().length, query }
+  // Accepting a key replaces the rest of the key under the caret, never prose after an unclosed one.
+  const rest = (/^[\p{L}\p{N}_\-:.+/]*/u.exec(source.slice(head))?.[0] ?? '').replace(/[.:]+$/, '')
+  return { from: head - query.length, to: head + rest.length, query }
 }
 
 export interface CitationChoice { key: string; detail: string }

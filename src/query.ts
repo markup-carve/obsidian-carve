@@ -6,6 +6,7 @@ import { ORIGIN_ATTRIBUTE } from './render.js'
  * `key: value` per line; filters combine with AND.
  */
 export const QUERY_LANGUAGE = 'carve-query'
+const QUERY_ATTRIBUTE = 'data-carve-query'
 
 type Condition = { key: string; op: 'has' | '=' | '!='; value: string }
 export interface CarveQuery {
@@ -67,10 +68,16 @@ export function parseQuery(text: string): { query: CarveQuery; errors: string[] 
 const folderOf = (path: string): string => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(/\.crv$/i, '')
 
-function scalars(value: unknown, seen = new Set<unknown>()): string[] {
+function scalars(value: unknown, path = new Set<unknown>()): string[] {
   if (value === null || value === undefined) return []
-  // YAML aliases can make a list hold itself.
-  if (Array.isArray(value)) { if (seen.has(value)) return []; seen.add(value); return value.flatMap((item) => scalars(item, seen)) }
+  // YAML aliases can make a list hold itself; a list repeated by an alias is still listed each time.
+  if (Array.isArray(value)) {
+    if (path.has(value)) return []
+    path.add(value)
+    const flat = value.flatMap((item) => scalars(item, path))
+    path.delete(value)
+    return flat
+  }
   if (value instanceof Date) return [value.toISOString().slice(0, 10)]
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return [String(value)]
   try { return [JSON.stringify(value)] } catch { return [] }
@@ -127,7 +134,7 @@ export function evaluateQuery(text: string, notes: Iterable<readonly [string, Ca
 const encodePath = (path: string): string => path.split('/').map((segment) => encodeURIComponent(segment)).join('/')
 
 function noteLink(parent: HTMLElement, row: QueryRow): void {
-  parent.createEl('a', { cls: 'carve-wikilink', text: row.name, attr: { href: `/${encodePath(row.path)}` } })
+  parent.createEl('a', { cls: ['carve-wikilink', 'internal-link'], text: row.name, attr: { href: `/${encodePath(row.path)}` } })
 }
 
 /** The result as a table or list; links are vault-root wiki links the reading view already wires. */
@@ -161,11 +168,19 @@ export function renderQueries(root: HTMLElement, notes: () => Iterable<readonly 
     const fence = code.parentElement
     if (!fence) continue
     const result = queryElement(evaluateQuery(code.textContent ?? '', notes()))
+    result.setAttribute(QUERY_ATTRIBUTE, code.textContent ?? '')
     // Block links, Live split's caret sync and an include's origin all read these.
     for (const name of ['id', 'data-source-line', ORIGIN_ATTRIBUTE]) {
       const value = fence.getAttribute(name) ?? code.getAttribute(name)
       if (value !== null) result.setAttribute(name, value)
     }
     fence.replaceWith(result)
+  }
+}
+
+/** Re-evaluates rendered results in place, so the rest of the preview keeps its scroll and state. */
+export function refreshQueries(root: HTMLElement, notes: () => Iterable<readonly [string, CarveMetadata]>): void {
+  for (const box of Array.from(root.querySelectorAll<HTMLElement>(`.carve-query[${QUERY_ATTRIBUTE}]`))) {
+    box.replaceChildren(...Array.from(queryElement(evaluateQuery(box.getAttribute(QUERY_ATTRIBUTE) ?? '', notes())).childNodes))
   }
 }
