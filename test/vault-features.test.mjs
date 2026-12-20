@@ -87,3 +87,7 @@ test('review round 4: child tasks stay out of a quoted parent; fragments are not
 test('review round 5: task labels keep punctuation and symbols', () => {
   assert.deepEqual(extractMetadata("- [ ] don't forget...\n- [ ] :heart:\n").tasks.map((task) => task.text), ['don\u2019t forget\u2026', ':heart:'])
 })
+
+test('review round 6: task labels show abbreviations', () => {
+  assert.equal(extractMetadata('- [ ] Fix API\n\n*[API]: Application programming interface\n').tasks[0].text, 'Fix API')
+})

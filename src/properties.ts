@@ -59,6 +59,8 @@ function yamlEntries(text: string): Parsed | Error {
     const value = pair.value as { range?: [number, number, number] } | null
     // An empty value's range sits on a following comment; the entry then ends at its colon, so the comment keeps its space.
     const empty = !value?.range || value.range[0] === value.range[1]
+    // `title: !!str` puts its tag between the colon and the empty range, where a splice would leave it behind.
+    if (empty && pair.value && 'tag' in pair.value && pair.value.tag) return new Error('The YAML frontmatter has a tagged empty value. Edit it in the source.')
     const colon = text.indexOf(':', keyTo) + 1
     // `1:` and `"1":` are two keys to YAML but one property to the editor.
     const raw = pair.key.value
@@ -71,6 +73,8 @@ function yamlEntries(text: string): Parsed | Error {
     // The value's own trailing comment lies after its range and survives a rewrite; any other comment is inside.
     const own = pair.value
     if (own) visit(own, { Node: (_, node) => { if (node.commentBefore || (node !== own && node.comment)) commented = true } })
+    // A flow list or block scalar can hold its own comment inside its range: `[a, # note` or `>- # note`.
+    if (own && 'comment' in own && own.comment && /(?:^|\s)#/.test(text.slice(valueFrom, valueTo))) commented = true
     entries.push({ key: name, keyFrom, keyTo, valueFrom, valueTo, from: keyFrom, to: valueTo, commented })
   }
   return { entries, end: yamlEnd(text), values: record(document.toJS()) }
@@ -101,28 +105,29 @@ function tomlEntries(text: string): Parsed | Error {
     const span = lines.slice(index, end + 1).join('\n')
     const valueFrom = at + key[0].length + (/^[ \t]*/.exec(span.slice(key[0].length))?.[0].length ?? 0)
     // A trailing comment is not part of the value, so a rewrite keeps it.
-    const comment = tomlComment(span)
-    const valueEnd = at + (comment >= span.lastIndexOf('\n') + 1 ? comment : span.length)
-    entries.push({ key: Object.keys(parsed)[0] ?? '', keyFrom: at, keyTo: at + key[1].length, valueFrom, valueTo: trimEnd(text, valueFrom, valueEnd), from: at, to: trimEnd(text, at, valueEnd), commented: comment < valueEnd - at })
+    const comments = tomlComments(span)
+    const trailing = comments.at(-1) ?? -1
+    const valueEnd = at + (trailing >= span.lastIndexOf('\n') + 1 ? trailing : span.length)
+    entries.push({ key: Object.keys(parsed)[0] ?? '', keyFrom: at, keyTo: at + key[1].length, valueFrom, valueTo: trimEnd(text, valueFrom, valueEnd), from: at, to: trimEnd(text, at, valueEnd), commented: comments.some((start) => start < valueEnd - at) })
     at += span.length + 1
     index = end + 1
   }
   return { entries, end: text.length, values }
 }
 
-/** Where the entry's last comment starts, or the entry's length; strings, multi-line ones included, are skipped whole. */
-function tomlComment(span: string): number {
-  let last = span.length
+/** Where each comment in the entry starts; strings, multi-line ones included, are skipped whole. */
+function tomlComments(span: string): number[] {
+  const starts: number[] = []
   for (let index = 0; index < span.length; index++) {
     const char = span[index]
-    if (char === '#') { last = index; index = span.indexOf('\n', index); if (index < 0) break; continue }
+    if (char === '#') { starts.push(index); index = span.indexOf('\n', index); if (index < 0) break; continue }
     if (char !== '"' && char !== "'") continue
     const quote = span.startsWith(char.repeat(3), index) ? char.repeat(3) : char
     let end = index + quote.length
     while (end < span.length && !span.startsWith(quote, end)) end += char === '"' && span[end] === '\\' ? 2 : 1
     index = end + quote.length - 1
   }
-  return last
+  return starts
 }
 
 /** End of the JSON value starting at `at`. Strings are skipped whole, so a bracket inside one does not count. */
@@ -359,11 +364,13 @@ function yamlTagEdit(scalar: Scalar, from: string, to: string, split: boolean): 
   return { from: scalar.range[0], to: scalar.range[1], insert }
 }
 
-const isListValue = (value: unknown): boolean => Array.isArray(value) && value.every((item) => typeof item === 'string' || typeof item === 'number')
+/** A number the parser may already have rounded (past 2^53) cannot be written back as it stood. */
+const exactNumber = (value: number): boolean => Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value))
+const isListValue = (value: unknown): boolean => Array.isArray(value) && value.every((item) => (typeof item === 'string' && !item.includes('\n')) || (typeof item === 'number' && exactNumber(item)))
 const ASSIGNED: Record<string, PropertyType> = { multitext: 'list', tags: 'list', aliases: 'list', number: 'number', checkbox: 'checkbox', date: 'date', datetime: 'datetime', text: 'text' }
 const FITS: Record<PropertyType, (value: unknown) => boolean> = {
   list: (value) => isListValue(value) || typeof value === 'string',
-  number: (value) => typeof value === 'number',
+  number: (value) => typeof value === 'number' && exactNumber(value),
   checkbox: (value) => typeof value === 'boolean',
   date: (value) => typeof value === 'string' || value instanceof Date,
   datetime: (value) => typeof value === 'string' || value instanceof Date,
@@ -380,7 +387,7 @@ export function propertyType(value: unknown, assigned?: string): PropertyType | 
   if (type && (value === null || value === undefined || FITS[type](value))) return type
   if (Array.isArray(value)) return isListValue(value) ? 'list' : null
   if (typeof value === 'boolean') return 'checkbox'
-  if (typeof value === 'number') return 'number'
+  if (typeof value === 'number') return exactNumber(value) ? 'number' : null
   // A TOML local time has no date part and no editor that writes it back as a time.
   if (value instanceof Date) { const text = dateText(value); return text.length === 10 ? 'date' : /^\d{4}-\d{2}-\d{2}T/.test(text) ? 'datetime' : null }
   if (typeof value === 'string') return /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'date' : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) ? 'datetime' : 'text'

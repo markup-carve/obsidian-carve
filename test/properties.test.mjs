@@ -183,3 +183,16 @@ test('review round 5: BOM notes, parsed YAML comments, null keys, atomic list ta
   assert.deepEqual(propertyValues(commentOnly), {})
   assert.deepEqual(propertyValues(apply(commentOnly, setProperty(commentOnly, 'a', 1))), { a: 1 })
 })
+
+test('review round 6: comments inside values, rounded numbers, multi-line elements, tagged empties', () => {
+  const toml = '---toml\ntags = [\n  "old", # important\n  "new"\n] # list\n---\n'
+  assert.match(applyAll(toml, frontmatterTagEdits(toml, 'old', 'new')), /# important/)
+  assert.ok(setProperty(toml, 'tags', ['x']) instanceof Error)
+  const flow = '---\ntags: [old, new, # important\n]\n---\n'
+  assert.match(applyAll(flow, frontmatterTagEdits(flow, 'old', 'new')), /# important/)
+  assert.ok(setProperty('---\ntitle: >- # important\n  Hello\n---\n', 'title', 'x') instanceof Error)
+  assert.equal(propertyType([9007199254740993, 'x']), null)
+  assert.equal(propertyType(9007199254740993), null)
+  assert.equal(propertyType(['a\nb\n\n', 'x']), null)
+  assert.ok(propertyValues('---\ntitle: !!str\n---\n') instanceof Error)
+})

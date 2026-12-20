@@ -19,14 +19,26 @@ function valueEditor(view: CarveView, parent: HTMLElement, key: string, value: u
   const text = value instanceof Date ? dateText(value) : typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : ''
   if (type === 'list') {
     // Elements keep their own type, so removing one pill does not turn the numbers around it into text.
-    const items: Array<string | number> = Array.isArray(value) ? value.filter((item): item is string | number => typeof item === 'string' || typeof item === 'number') : text && (key === 'tags' || key === 'tag') ? text.split(/[,\s]+/).filter(Boolean) : text ? [text] : []
-    const pills = parent.createDiv({ cls: 'carve-property-pills' })
-    items.forEach((item, index) => {
-      const pill = pills.createSpan({ cls: 'carve-property-pill', text: key === 'tags' ? `#${String(item).replace(/^#/, '')}` : String(item) })
-      pill.createEl('button', { cls: 'carve-property-remove', text: '×', attr: { 'aria-label': `Remove ${String(item)}` } }).addEventListener('click', () => set(items.filter((_, at) => at !== index)))
+    const listOf = (current: unknown): Array<string | number> => Array.isArray(current) ? current.filter((item): item is string | number => typeof item === 'string' || typeof item === 'number')
+      : typeof current === 'string' && current ? (key === 'tags' || key === 'tag' ? current.split(/[,\s]+/).filter(Boolean) : [current]) : []
+    // The list is read again from the buffer at edit time: a held preview may not have redrawn since the last pill edit.
+    const change = (next: (items: Array<string | number>) => Array<string | number>): boolean => edit(view, (source) => {
+      const values = propertyValues(source)
+      return values instanceof Error ? values : setProperty(source, key, next(listOf(values[key])), type)
     })
+    const items = listOf(value)
+    const pills = parent.createDiv({ cls: 'carve-property-pills' })
+    for (const item of items) {
+      const pill = pills.createSpan({ cls: 'carve-property-pill', text: key === 'tags' ? `#${String(item).replace(/^#/, '')}` : String(item) })
+      pill.createEl('button', { cls: 'carve-property-remove', text: '×', attr: { 'aria-label': `Remove ${String(item)}` } }).addEventListener('click', () => change((current) => { const at = current.indexOf(item); return at < 0 ? current : current.filter((_, index) => index !== at) }))
+    }
     const input = pills.createEl('input', { type: 'text', attr: { 'aria-label': `Add to ${key}`, placeholder: 'Add' } })
-    input.addEventListener('keydown', (event) => { if (event.key === 'Enter' && input.value.trim()) { event.preventDefault(); set([...items, input.value.trim().replace(key === 'tags' ? /^#/ : /^$/, '')]) } })
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || !input.value.trim()) return
+      event.preventDefault()
+      const added = input.value.trim().replace(key === 'tags' ? /^#/ : /^$/, '')
+      if (change((current) => [...current, added])) input.value = ''
+    })
     return
   }
   if (type === 'checkbox') {
