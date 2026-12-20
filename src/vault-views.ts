@@ -6,11 +6,16 @@ import { filterTasks, reviewMarkNotes, vaultTags, type StateFilter } from './vau
 import { frontmatterTagMissed, renameTagEdits, validTagName } from './tag-rename.js'
 import { textInputModal } from './text-input-modal.js'
 import { CARVE_VIEW_TYPE, CarveView } from './carve-view.js'
-import { preferChangedWikiBuffer } from './wiki-convert.js'
 import { applyLinkEdits } from './rename-links.js'
 
 export const CARVE_REVIEW_MARKS_TYPE = 'carve-review-marks'
 export const CARVE_TASKS_TYPE = 'carve-tasks'
+
+/** The leaf with unsaved edits; the editor holds LF, so a CRLF file compares with its line endings folded. */
+function changedBuffer(views: readonly CarveView[], cached: string): CarveView | undefined {
+  const saved = cached.replace(/\r\n/g, '\n')
+  return views.find((view) => view.getViewData().replace(/\r\n/g, '\n') !== saved) ?? views[0]
+}
 
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`
 
@@ -51,7 +56,7 @@ export class CarveTasksView extends IndexView {
   private async openTask(path: string, task: CarveTask): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(path)
     const views = this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).filter((view): view is CarveView => view instanceof CarveView && view.file?.path === path)
-    const view = file instanceof TFile ? preferChangedWikiBuffer(views, await this.app.vault.cachedRead(file)) : undefined
+    const view = file instanceof TFile ? changedBuffer(views, await this.app.vault.cachedRead(file)) : undefined
     let offset = task.offset
     if (view) {
       // Same label, state and dates first, so a done twin of an open task is not picked; then the label alone.
@@ -120,7 +125,7 @@ export async function renameTag(plugin: CarvePlugin, from: string): Promise<void
       // Looked up per note: a leaf can move to another note while earlier notes are written.
       const views = plugin.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).filter((view): view is CarveView => view instanceof CarveView && view.file === file)
       // Of several leaves on one note, the one with unsaved edits is the note.
-      const view = preferChangedWikiBuffer(views, cached)
+      const view = changedBuffer(views, cached)
       if (frontmatterTagMissed(view?.getViewData() ?? cached, from, to)) missed.push(file.path)
       if (view) { if (view.rewriteSource((source) => renameTagEdits(source, from, to))) { await view.save(); notes++ } continue }
       // `process` writes even an unchanged file, so a note without the tag is not touched.

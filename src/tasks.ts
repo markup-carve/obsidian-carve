@@ -39,7 +39,8 @@ function inlineText(nodes: readonly InlineNode[]): string {
 function visitInline(nodes: readonly TreeNode[], task: CarveTask, linked: (node: TreeNode) => boolean): void {
   for (const node of nodes) {
     if (node.type === 'list') continue
-    if (node.type === 'tag' && typeof node.name === 'string' && !task.tags.includes(node.name) && !linked(node)) task.tags.push(node.name)
+    // Only a tag on the task's own line files the task under it; a continuation line is the task's notes.
+    if (node.type === 'tag' && typeof node.name === 'string' && !task.tags.includes(node.name) && !linked(node) && (node.pos?.startLine ?? task.line) === task.line) task.tags.push(node.name)
     for (const [key, value] of node.attrs?.keyValues ?? []) if ((TASK_DATE_KEYS as readonly string[]).includes(key) && !task.dates[key as TaskDateKey]) task.dates[key as TaskDateKey] = value
     if (node.children) visitInline(node.children, task, linked)
   }

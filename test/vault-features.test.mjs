@@ -104,3 +104,7 @@ test('review round 8: admonition task titles, empty tags, explicit references', 
   const full = '[see #old][k]\n\n[k]: place.crv\n'
   assert.equal(apply(full, renameTagEdits(full, 'old', 'new')), '[see #new][k]\n\n[k]: place.crv\n')
 })
+
+test('review round 9: only tags on the task line file the task', () => {
+  assert.deepEqual(extractMetadata('- [ ] Ship #now\n  Background #later\n').tasks[0].tags, ['now'])
+})

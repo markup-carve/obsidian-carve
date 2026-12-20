@@ -115,7 +115,8 @@ export default class CarvePlugin extends Plugin {
     this.reviewItem.hide()
     this.reviewItem.addEventListener('click', () => void this.openReviewPanel())
     void this.loadPropertyTypes()
-    this.registerEvent(this.app.workspace.on('active-leaf-change', () => { this.scheduleStatus(); this.refreshReview() }))
+    // Obsidian may change an assigned property type at any time; reading it again on a leaf change keeps the inspector close.
+    this.registerEvent(this.app.workspace.on('active-leaf-change', () => { this.scheduleStatus(); this.refreshReview(); void this.loadPropertyTypes() }))
     this.addSettingTab(new CarveSettingTab(this.app, this))
     this.registerView(CARVE_REVIEW_TYPE, (leaf) => new CarveReviewView(leaf, this))
     this.registerView(CARVE_REVIEW_MARKS_TYPE, (leaf) => new CarveReviewMarksView(leaf, this))
@@ -231,7 +232,12 @@ export default class CarvePlugin extends Plugin {
   private async loadPropertyTypes(): Promise<void> {
     try {
       const stored = JSON.parse(await this.app.vault.adapter.read(normalizePath(`${this.app.vault.configDir}/types.json`))) as { types?: unknown }
-      if (stored.types && typeof stored.types === 'object') this.propertyTypes = Object.fromEntries(Object.entries(stored.types).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+      if (!stored.types || typeof stored.types !== 'object') return
+      const types = Object.fromEntries(Object.entries(stored.types).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+      if (JSON.stringify(types) === JSON.stringify(this.propertyTypes)) return
+      this.propertyTypes = types
+      // refreshLinks redraws the inspector, and waits while a property is being typed.
+      for (const leaf of this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE)) if (leaf.view instanceof CarveView) leaf.view.refreshLinks()
     } catch { /* No types.json: every value picks its editor from its own shape. */ }
   }
   async openSideView(type: string): Promise<void> {

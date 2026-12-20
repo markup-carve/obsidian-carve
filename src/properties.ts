@@ -37,7 +37,9 @@ export function frontmatterBody(source: string): FrontmatterBody | Error | null 
   return { format: node.format, from, to }
 }
 
-const trimEnd = (text: string, from: number, to: number): number => { while (to > from && /\s/.test(text[to - 1])) to--; return to }
+// Only YAML/TOML separation characters: a no-break space can end a plain value.
+const trimEnd = (text: string, from: number, to: number): number => { while (to > from && /[ \t\r\n]/.test(text[to - 1])) to--; return to }
+const trimLines = (text: string): string => text.replace(/[ \t\r\n]+$/, '')
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 
 function yamlEntries(text: string): Parsed | Error {
@@ -197,14 +199,14 @@ function serializeValue(format: FrontmatterFormat, value: PropertyValue, type?: 
   // A date stays a date literal in TOML; YAML's core schema reads it as text either way.
   if (format === 'toml' && (type === 'date' || type === 'datetime') && typeof value === 'string' && /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/.test(value)) return value
   if (format === 'toml') return stringifyToml({ v: value }).trim().replace(/^v = /, '')
-  return stringifyYaml(value).trimEnd()
+  return trimLines(stringifyYaml(value))
 }
 
 function serializeEntry(format: FrontmatterFormat, key: string, value: PropertyValue, type?: PropertyType): string {
   if (format === 'json') return `${JSON.stringify(key)}: ${serializeValue(format, value, type)}`
   if (format === 'toml') return `${tomlKey(key)} = ${serializeValue(format, value, type)}`
   // Lists go in block style, the form Obsidian writes.
-  return stringifyYaml({ [key]: value }).trimEnd()
+  return trimLines(stringifyYaml({ [key]: value }))
 }
 
 function located(source: string): Located | Error | null {
@@ -386,8 +388,9 @@ function yamlTagEdit(scalar: Scalar, from: string, to: string, split: boolean): 
   if (typeof scalar.value !== 'string' || !scalar.range || scalar.type === 'BLOCK_LITERAL' || scalar.type === 'BLOCK_FOLDED') return null
   const next = renamedTagText(scalar.value, from, to, split)
   if (next === null) return null
-  const plain = stringifyYaml(next).trimEnd()
-  const insert = scalar.type === 'QUOTE_SINGLE' ? `'${next.replaceAll("'", "''")}'` : scalar.type === 'QUOTE_DOUBLE' || plain !== next ? JSON.stringify(next) : next
+  const plain = trimLines(stringifyYaml(next))
+  // A line break inside single quotes would need continuation indentation; double quotes escape it.
+  const insert = scalar.type === 'QUOTE_SINGLE' && !next.includes('\n') ? `'${next.replaceAll("'", "''")}'` : scalar.type === 'QUOTE_DOUBLE' || plain !== next ? JSON.stringify(next) : next
   return { from: scalar.range[0], to: scalar.range[1], insert }
 }
 
@@ -400,7 +403,7 @@ const FITS: Record<PropertyType, (value: unknown) => boolean> = {
   number: (value) => typeof value === 'number' && exactNumber(value),
   checkbox: (value) => typeof value === 'boolean',
   date: (value) => typeof value === 'string' || value instanceof Date,
-  datetime: (value) => typeof value === 'string' || value instanceof Date,
+  datetime: (value) => typeof value === 'string' || (value instanceof Date && !dateText(value).includes('.')),
   text: (value) => typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean',
 }
 
@@ -422,5 +425,5 @@ export function propertyType(value: unknown, assigned?: string): PropertyType | 
   return value === null || value === undefined ? 'text' : null
 }
 
-/** A TOML date (smol-toml's `TomlDate`) prints with the precision it was written with. */
-export function dateText(value: Date): string { return value.toISOString() }
+/** A TOML date (smol-toml's `TomlDate`); its ISO text pads whole seconds with `.000`, which is dropped again. */
+export function dateText(value: Date): string { return value.toISOString().replace(/\.000(?=Z|[+-]\d|$)/, '') }

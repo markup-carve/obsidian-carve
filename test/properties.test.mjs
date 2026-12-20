@@ -212,3 +212,15 @@ test('review round 8: CRLF empty frontmatter, fractional TOML timestamps', () =>
   assert.equal(apply(empty, setProperty(empty, 'a', 1)), '---\r\na: 1\r\n---\r\nBody')
   assert.equal(propertyType(extractMetadata('---toml\nat = 2026-01-01T12:23:34.123456+12:00\n---\n').properties.at), null)
 })
+
+test('review round 9: multi-line single quotes, TOML datetimes, no-break spaces', () => {
+  const quoted = "---\ntags: 'old\n\n  other'\n---\n"
+  const renamed = applyAll(quoted, frontmatterTagEdits(quoted, 'old', 'new'))
+  assert.equal(extractMetadata(renamed).properties.tags, 'new\nother')
+  const toml = '---toml\nat = 2026-01-01T10:00:23Z\n---\n'
+  assert.equal(propertyType(extractMetadata(toml).properties.at), 'datetime')
+  assert.equal(propertyType(extractMetadata(toml).properties.at, 'datetime'), 'datetime')
+  assert.equal(propertyType(extractMetadata('---toml\nat = 2026-01-01T10:00:23.5Z\n---\n').properties.at, 'datetime'), null)
+  const nbsp = '---\ntitle: Hello\u00a0\nnext: 1\n---\n'
+  assert.deepEqual(propertyValues(apply(nbsp, setProperty(nbsp, 'title', ''))), { title: '', next: 1 })
+})
