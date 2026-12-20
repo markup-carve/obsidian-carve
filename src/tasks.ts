@@ -12,7 +12,7 @@ export type TaskDateKey = typeof TASK_DATE_KEYS[number]
 /** `offset` counts a CRLF as one character, as the editor does. */
 export interface CarveTask { line: number; offset: number; state: TaskState; text: string; tags: string[]; dates: Partial<Record<TaskDateKey, string>> }
 
-interface TreeNode { type?: string; children?: TreeNode[]; title?: unknown; value?: unknown; name?: unknown; task?: { mark?: string }; attrs?: { keyValues?: [string, string][] }; pos?: { startLine?: number; startOffset?: number } }
+interface TreeNode { type?: string; children?: TreeNode[]; title?: unknown; value?: unknown; name?: unknown; task?: { mark?: string }; attrs?: { keyValues?: [string, string][] }; pos?: { startLine?: number; startOffset?: number; endOffset?: number } }
 
 interface InlineNode extends TreeNode { fallback?: TreeNode[]; target?: unknown; href?: unknown; text?: unknown; glyph?: unknown; key?: unknown; alt?: unknown }
 
@@ -65,12 +65,15 @@ function visitInline(nodes: readonly TreeNode[], task: CarveTask, linked: (node:
 }
 
 /** A paragraph or heading reads as one line; a container's title and blocks are joined by spaces. */
-function label(own: TreeNode | undefined): string {
+function label(own: TreeNode | undefined, links: readonly string[]): string {
   if (!own) return ''
-  const text = own.type === 'paragraph' || own.type === 'heading' ? inlineText(own.children ?? []).trim() : inlineText([own]).replace(/\s+/g, ' ').trim()
-  // A legacy `[[Page#Section|label]]` reads as the reading view shows it: the label, else the page.
-  return text.includes('[[') ? text.replace(/!?\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (whole, target: string, alias?: string) => alias || target.trim() || whole) : text
+  let text = own.type === 'paragraph' || own.type === 'heading' ? inlineText(own.children ?? []).trim() : inlineText([own]).replace(/\s+/g, ' ').trim()
+  // A legacy `[[Page#Section|label]]` reads as the reading view shows it: the label, else the page; code keeps its text.
+  for (const link of links) text = text.split(link).join(LEGACY.exec(link)?.[2] || LEGACY.exec(link)?.[1]?.trim() || link)
+  return text
 }
+
+const LEGACY = /^!?\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]$/
 
 /** Every task item, nested ones included; only the item's own first block counts, not its sub-items. */
 export function tasksFromDocument(document: DocumentNode, source: string, skip: readonly { from: number; to: number }[] = []): CarveTask[] {
@@ -87,6 +90,17 @@ export function tasksFromDocument(document: DocumentNode, source: string, skip: 
     while (next !== -1 && next < value) { crlf++; next = source.indexOf('\r\n', next + 2) }
     return value - crlf
   }
+  // The legacy links written in an item, as their source text; skip ranges start where each link does.
+  const legacyLinks = (node: TreeNode): string[] => {
+    if (!skip.length || node.pos?.startOffset === undefined || node.pos.endOffset === undefined) return []
+    const from = toUtf16(node.pos.startOffset), to = toUtf16(node.pos.endOffset)
+    // Ranges are in document order, so the first one in the item is found by bisection.
+    let low = 0, high = skip.length
+    while (low < high) { const middle = (low + high) >> 1; if (skip[middle].from < from) low = middle + 1; else high = middle }
+    const links: string[] = []
+    for (let index = low; index < skip.length && skip[index].from < to; index++) links.push(source.slice(skip[index].from, source.indexOf(']]', skip[index].from) + 2))
+    return links
+  }
   const visit = (nodes: readonly TreeNode[]): void => {
     for (const node of nodes) {
       const mark = node.type === 'list_item' ? node.task?.mark : undefined
@@ -95,7 +109,7 @@ export function tasksFromDocument(document: DocumentNode, source: string, skip: 
         const own = (node.children ?? []).find((child) => child.type !== 'list')
         // An admonition keeps its title apart from its children.
         const inline = own ? [own] : []
-        const task: CarveTask = { line: node.pos.startLine ?? 1, offset: offset(node.pos.startOffset), state: TASK_STATES[mark] ?? 'other', text: label(own), tags: [], dates: {} }
+        const task: CarveTask = { line: node.pos.startLine ?? 1, offset: offset(node.pos.startOffset), state: TASK_STATES[mark] ?? 'other', text: label(own, legacyLinks(node)), tags: [], dates: {} }
         visitInline(inline, task, linked)
         tasks.push(task)
       }

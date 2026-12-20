@@ -143,3 +143,8 @@ test('review round 19: task labels show wiki labels, not fragments', () => {
   const { tasks } = extractMetadata('- [ ] Read [[Page#Section|instructions]] and [[Other#Frag]]\n- [ ] Read :wiki[Page#Section] and :wiki[P|Lab]\n')
   assert.deepEqual(tasks.map((task) => task.text), ['Read instructions and Other', 'Read Page and Lab'])
 })
+
+test('review round 20: code keeps wiki text in task labels', () => {
+  const { tasks } = extractMetadata('- [ ] write `[[A|B]]` and [[C|D]]\n')
+  assert.deepEqual(tasks.map((task) => task.text), ['write [[A|B]] and D'])
+})

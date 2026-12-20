@@ -296,8 +296,11 @@ export function setProperty(source: string, key: string, value: PropertyValue, t
   }
   const { body, text, entries } = found
   const entry = entries.find((item) => item.key === key)
-  // A bare TOML date stays a date: text that is no date literal is refused rather than written as a string.
-  if (entry && body.format === 'toml' && (type === 'date' || type === 'datetime') && typeof value === 'string' && /^\d/.test(text.slice(entry.valueFrom)) && !TOML_DATE.test(value)) return new Error(`${value} is not a TOML date.`)
+  // A bare TOML date stays a date whichever control edits it: other text is refused rather than written as a string.
+  if (entry && body.format === 'toml' && TOML_DATE.test(text.slice(entry.valueFrom, entry.valueTo).trim())) {
+    if (typeof value !== 'string' || !TOML_DATE.test(value)) return new Error(`${String(value)} is not a TOML date.`)
+    type = value.length === 10 ? 'date' : 'datetime'
+  }
   // TOML rolls `2026-02-31` over into March instead of refusing it.
   if (body.format === 'toml' && (type === 'date' || type === 'datetime') && typeof value === 'string' && !realDate(value)) return new Error(`${value} is not a calendar date.`)
   if (body.format === 'toml') { try { parseToml(serializeEntry('toml', key, value, type)) } catch { return new Error(`${String(value)} is not a valid ${type ?? 'value'} here.`) } }

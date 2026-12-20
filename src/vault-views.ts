@@ -55,9 +55,10 @@ export class CarveTasksView extends IndexView {
   /** The index holds the saved note; an open leaf with unsaved edits may have moved the task, so it is found again there. */
   private async openTask(path: string, task: CarveTask): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(path)
-    const views = this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).filter((view): view is CarveView => view instanceof CarveView && view.file?.path === path)
     if (!(file instanceof TFile)) { new Notice('That note is gone.'); this.refresh(); return }
     const saved = await this.app.vault.cachedRead(file)
+    // Looked up after the read: a leaf may have switched notes meanwhile.
+    const views = this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).filter((view): view is CarveView => view instanceof CarveView && view.file?.path === path)
     // The list may predate the last save or an unsaved edit, so the task is found again in the text that will be shown.
     const view = views.find((item) => item.getViewData().replace(/\r\n/g, '\n') !== saved.replace(/\r\n/g, '\n')) ?? views[0]
     // Same label, state and dates first, so a done twin of an open task is not picked; then the label alone.
@@ -111,7 +112,11 @@ class TagPicker extends FuzzySuggestModal<string> {
   onChooseItem(item: string): void { this.pick(item) }
 }
 
-export function pickTagToRename(plugin: CarvePlugin): void { new TagPicker(plugin, (tag) => void renameTag(plugin, tag)).open() }
+/** Open notes are indexed first, so a tag typed a moment ago is offered too. */
+export async function pickTagToRename(plugin: CarvePlugin): Promise<void> { await plugin.indexOpenNotes(); new TagPicker(plugin, (tag) => void renameTag(plugin, tag)).open() }
+
+// Renames run one after another: `#a` to `#b` then `#b` to `#c` must not overtake each other.
+let renaming: Promise<void> = Promise.resolve()
 
 /** Rewrites the tag in every Carve note: an open note's buffer, unsaved edits included, else the file. */
 export async function renameTag(plugin: CarvePlugin, from: string): Promise<void> {
@@ -120,6 +125,12 @@ export async function renameTag(plugin: CarvePlugin, from: string): Promise<void
   const to = answer?.trim().replace(/^#/, '')
   if (!to || to === from) return
   if (!validTagName(to)) { new Notice(`Carve would not read #${to} as one tag.`); return }
+  const run = renaming.then(() => renameEverywhere(plugin, from, to))
+  renaming = run.catch(() => undefined)
+  await run
+}
+
+async function renameEverywhere(plugin: CarvePlugin, from: string, to: string): Promise<void> {
   let notes = 0
   const failed: string[] = [], missed: string[] = []
   for (const file of plugin.app.vault.getFiles().filter((entry) => entry.extension === 'crv')) {

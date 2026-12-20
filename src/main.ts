@@ -560,7 +560,7 @@ export default class CarvePlugin extends Plugin {
     if (offset !== undefined && leaf.view instanceof CarveView) leaf.view.revealOffset(offset)
   }
   private resolvedPath = (target: string, sourcePath: string): string | null => this.resolveWiki(target, sourcePath)?.path ?? null
-  private async indexOpenNotes(): Promise<void> {
+  async indexOpenNotes(): Promise<void> {
     const open = new Map<TFile, CarveView[]>()
     for (const leaf of this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE)) if (leaf.view instanceof CarveView && leaf.view.file) open.set(leaf.view.file, [...open.get(leaf.view.file) ?? [], leaf.view])
     for (const [file, views] of open) { const view = preferChangedWikiBuffer(views, await this.app.vault.cachedRead(file)); if (view) this.index.update(file.path, view.getViewData()) }

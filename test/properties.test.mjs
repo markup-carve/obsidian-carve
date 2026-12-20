@@ -311,3 +311,9 @@ test('review round 18: TOML tag escapes, bare TOML dates stay dates', () => {
 test('review round 19: TOML multi-line strings do not vouch for numbers', () => {
   assert.deepEqual([...inexactProperties('---toml\ntags = ["old", "new", 0.10000000000000001, """\n0.1"""]\n---\n')], ['tags'])
 })
+
+test('review round 20: a bare TOML date assigned text stays a date', () => {
+  const source = '---toml\nrelease = 2026-02-02\n---\n'
+  assert.equal(applyAll(source, [setProperty(source, 'release', '2026-02-03', 'text')]), '---toml\nrelease = 2026-02-03\n---\n')
+  assert.ok(setProperty(source, 'release', 'soon', 'text') instanceof Error)
+})
