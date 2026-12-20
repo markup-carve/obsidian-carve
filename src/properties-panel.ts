@@ -1,7 +1,7 @@
 import { Notice } from 'obsidian'
 import type { CarveView } from './main.js'
 import { renderPropertyValue } from './reading-decorate.js'
-import { dateText, propertyType, propertyValues, removeProperty, renameProperty, setProperty, type PropertyType, type PropertyValue, type SourceEdit } from './properties.js'
+import { dateText, inexactProperties, propertyType, propertyValues, removeProperty, renameProperty, setProperty, type PropertyType, type PropertyValue, type SourceEdit } from './properties.js'
 import { textInputModal } from './text-input-modal.js'
 
 /** One edit to the note's frontmatter, computed against the buffer as it is now; a refused edit says why. */
@@ -9,6 +9,7 @@ function edit(view: CarveView, make: (source: string) => SourceEdit | Error): bo
   let failure: Error | null = null
   view.rewriteSource((source) => { const result = make(source); if (result instanceof Error) { failure = result; return [] } return [result] })
   if (failure) new Notice((failure as Error).message)
+  else view.redrawInspector()
   return failure === null
 }
 
@@ -76,12 +77,13 @@ export function drawProperties(view: CarveView, parent: HTMLElement, shown: Reco
     return
   }
   const entries = Object.entries(properties)
+  const inexact = inexactProperties(view.getViewData())
   parent.createEl('h3', { text: 'Properties' })
   const list = parent.createDiv({ cls: 'carve-properties' })
   for (const [key, value] of entries) {
     const row = list.createDiv({ cls: 'carve-property' })
-    const type = propertyType(value, types[key])
-    // A nested or multi-line value has no editor here; its row is read-only and is edited in the source.
+    const type = inexact.has(key) ? null : propertyType(value, types[key])
+    // A nested, multi-line or rounded value has no editor here; its row is read-only and is edited in the source.
     if (type === null) {
       row.createSpan({ cls: 'carve-property-key', text: key })
       renderPropertyValue(row.createDiv({ cls: 'carve-property-value' }), key, value)

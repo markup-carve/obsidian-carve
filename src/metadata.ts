@@ -148,6 +148,11 @@ function metadataOf(source: string, document: DocumentNode): CarveMetadata {
     const target = match.target.trim()
     if (target) links.push({ target, label: match.alias.trim() || target, embed: match.embed, line: lineAt(source, match.start), offset: match.start })
   }
+  return { headings, blocks, links, ...collectReferences(source, document), ...tagsAndProperties(source, document, matches) }
+}
+
+/** The note's tags (not a legacy wiki link's `#frag`) and its parsed frontmatter, without the per-link work of full metadata. */
+export function tagsAndProperties(source: string, document: DocumentNode, matches = wikilinkMatches(source, document)): Pick<CarveMetadata, 'tags' | 'properties'> {
   const tags: string[] = []
   const destinations = legacyWikiDestinations(matches)
   const toUtf16 = byteToUtf16(source)
@@ -164,7 +169,7 @@ function metadataOf(source: string, document: DocumentNode): CarveMetadata {
       else properties = { format: frontmatter.format, raw: frontmatter.value }
     } catch { properties = { format: frontmatter.format, raw: frontmatter.value, parseError: true } }
   }
-  return { headings, blocks, links, ...collectReferences(source, document), tags, properties }
+  return { tags, properties }
 }
 
 export function withCrvExtension(target: string): string {

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { frontmatterTagEdits, propertyType, propertyValues, removeProperty, renameProperty, setProperty } from '../dist-test/properties.js'
+import { frontmatterTagEdits, inexactProperties, propertyType, propertyValues, removeProperty, renameProperty, setProperty } from '../dist-test/properties.js'
 import { extractMetadata } from '../dist-test/metadata.js'
 
 const apply = (source, edit) => { if (edit instanceof Error) throw edit; return source.slice(0, edit.from) + edit.insert + source.slice(edit.to) }
@@ -243,4 +243,14 @@ test('review round 11: TOML datetime spellings keep their type', () => {
     const next = apply(toml, setProperty(toml, 'when', value.replace('01-01', '01-02'), 'datetime'))
     assert.ok(extractMetadata(next).properties.when instanceof Date, literal)
   }
+})
+
+test('review round 12: quoted TOML dates, rounded numbers, TOML escapes', () => {
+  const quoted = '---toml\nrelease = "2026-01-01"\n---\n'
+  assert.equal(apply(quoted, setProperty(quoted, 'release', '2026-01-02', 'date')), quoted.replace('01"', '02"'))
+  const bare = '---toml\nrelease = 2026-01-01\n---\n'
+  assert.equal(apply(bare, setProperty(bare, 'release', '2026-01-02', 'date')), bare.replace('01-01', '01-02'))
+  assert.deepEqual([...inexactProperties('---json\n{"nums": [1e-400, 0.123456789012345678, "x"], "ok": [1, 0.5], "n": 3}\n---\n')], ['nums'])
+  const escaped = '---toml\ntags = ["\\U0000006Fld", "x"]\n---\n'
+  assert.equal(applyAll(escaped, frontmatterTagEdits(escaped, 'old', 'new')), '---toml\ntags = ["new", "x"]\n---\n')
 })

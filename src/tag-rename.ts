@@ -1,8 +1,8 @@
 import { parse } from '@markup-carve/carve'
 import { mappedNodes } from './engine.js'
 import { frontmatterTagEdits, renamedTag, type SourceEdit } from './properties.js'
-import { extractMetadata } from './metadata.js'
-import { insideRanges, legacyWikiDestinations, wikilinkMatches } from './render.js'
+import { tagsAndProperties } from './metadata.js'
+import { WIKI_EXTENSIONS, insideRanges, legacyWikiDestinations, wikilinkMatches } from './render.js'
 import { applyLinkEdits } from './rename-links.js'
 
 /** True when `name` reads back as exactly that one tag. */
@@ -33,8 +33,10 @@ export function renameTagEdits(source: string, from: string, to: string): Source
 
 /** True when the note still has the tag after the rename: a reference link label, or frontmatter the splice editor leaves alone. */
 export function tagRenameMissed(source: string, from: string, to: string): boolean {
-  if (!source.includes(from)) return false
-  const after = extractMetadata(applyLinkEdits(source, renameTagEdits(source, from, to)))
+  // A TOML escape can spell the tag without its plain text.
+  if (!source.includes(from) && !source.includes('\\')) return false
+  const text = applyLinkEdits(source, renameTagEdits(source, from, to))
+  const after = tagsAndProperties(text, parse(text, { positions: true, extensions: WIKI_EXTENSIONS }))
   if (after.tags.includes(from)) return true
   return ['tags', 'tag'].some((key) => {
     const value = after.properties[key]

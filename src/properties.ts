@@ -230,6 +230,23 @@ function located(source: string): Located | Error | null {
 /** An edit inside the body: offsets move to the note, and new lines follow the note's line endings. */
 const inBody = (found: Located, from: number, to: number, insert: string): SourceEdit => ({ from: found.body.from + from, to: found.body.from + to, insert: found.eol === '\n' ? insert : insert.replace(/\n/g, found.eol) })
 
+/**
+ * Keys whose numbers did not survive parsing as written (`1e-400`, `0.123456789012345678`):
+ * an editor would write the rounded value back, so their rows stay read-only.
+ */
+export function inexactProperties(source: string): Set<string> {
+  const found = located(source)
+  const keys = new Set<string>()
+  if (!found || found instanceof Error) return keys
+  for (const entry of found.entries) {
+    const value = found.values[entry.key]
+    const numbers = (Array.isArray(value) ? value : [value]).filter((item): item is number => typeof item === 'number')
+    const raw = found.text.slice(entry.valueFrom, entry.valueTo)
+    if (numbers.some((number) => !raw.includes(String(number)))) keys.add(entry.key)
+  }
+  return keys
+}
+
 /** The frontmatter's top-level values as the editor sees them, or why it cannot edit them. */
 export function propertyValues(source: string): Record<string, unknown> | Error {
   const found = located(source)
@@ -250,6 +267,8 @@ export function setProperty(source: string, key: string, value: PropertyValue, t
   const { body, text, entries } = found
   const entry = entries.find((item) => item.key === key)
   if (body.format === 'toml') { try { parseToml(serializeEntry('toml', key, value, type)) } catch { return new Error(`${String(value)} is not a valid ${type ?? 'value'} here.`) } }
+  // A quoted TOML string that looks like a date stays a string; only a date literal is written bare.
+  if (entry && body.format === 'toml' && /^["']/.test(text.slice(entry.valueFrom))) type = undefined
   if (entry) {
     // A rewrite of the whole entry would drop a comment inside it.
     if (body.format !== 'json' && entry.commented) return new Error(`${key} has comments in its value. Edit it in the source.`)
@@ -344,7 +363,8 @@ function directStrings(value: string): { at: number; raw: string; text: string; 
     while (end < value.length && value[end] !== char && value[end] !== '\n') end += char === '"' && value[end] === '\\' ? 2 : 1
     const raw = value.slice(index, end + 1)
     let text: string | null = raw.slice(1, -1)
-    if (char === '"') { try { text = JSON.parse(raw) as string } catch { text = null } }
+    // TOML's escapes (`\U0000006F`) are a superset of JSON's, so its own parser decodes the token.
+    if (char === '"') { try { text = (parseToml(`v = ${raw}`) as { v: string }).v } catch { text = null } }
     if (text !== null && (open.length === 0 || (open.length === 1 && open[0] === '['))) found.push({ at: index, raw, text, element: open.length === 1 })
     index = end
   }

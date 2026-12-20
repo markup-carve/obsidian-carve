@@ -192,6 +192,8 @@ export class CarveView extends TextFileView implements HoverParent {
   }
   /** A property being typed lives only in its input until committed, so a redraw then would drop it. */
   private pendingRedraw = false
+  /** After a committed property edit: a held split preview would otherwise keep controls bound to the old keys. */
+  redrawInspector(): void { const aside = this.contentEl.querySelector<HTMLElement>('.carve-inspector'); if (aside && this.inspectorMetadata) { aside.empty(); this.drawInspector(aside, this.inspectorMetadata) } }
   private editingInspector(): boolean { return this.contentEl.querySelector('.carve-inspector')?.contains(activeDocument.activeElement) ?? false }
   getMode(): CarveViewMode { return this.mode }
   runSourceCommand(command: (view: EditorView) => boolean): boolean {
