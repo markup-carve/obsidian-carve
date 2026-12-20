@@ -85,3 +85,10 @@ test('the index spelling of a generated heading id maps to the preview heading o
   assert.match(html, /body/)
   assert.doesNotMatch(html, /other/)
 })
+
+test('the index spelling is looked up in the source as written, before the legacy rewrite', () => {
+  const source = '= T\n\n== How [[Person|Doe]] :cite[2000] works\n\nfirst\n\n== How Doe :cite[2000] works\n\nsecond\n'
+  const html = renderCarveSection(source, 'How Doe 2000 works', { ...DEFAULT_EXTENSIONS })
+  assert.match(html, /second/)
+  assert.doesNotMatch(html, /first/)
+})

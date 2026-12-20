@@ -24,8 +24,9 @@ export function embedFragment(href: string | null): string {
  * can give it other text and another generated id there. Such a fragment finds
  * its heading in that parse, and the heading on the same line supplies the id.
  */
-function indexedHeadingId(text: string, fragment: string, extensions: Extensions): string | null {
-  const indexed = headingsFromDocument(parse(text, { positions: true, extensions: WIKI_EXTENSIONS }))
+function indexedHeadingId(source: string, text: string, fragment: string, extensions: Extensions): string | null {
+  // The index reads the source as written; the legacy rewrite keeps every line where it was.
+  const indexed = headingsFromDocument(parse(source, { positions: true, extensions: WIKI_EXTENSIONS }))
   const match = indexed.find((heading) => heading.id === fragment) ?? indexed.find((heading) => heading.text === fragment)
   if (!match) return null
   return headingsFromDocument(parse(text, { positions: true, extensions })).find((heading) => heading.line === match.line)?.id ?? null
@@ -36,7 +37,7 @@ export function renderCarveSection(source: string, fragment: string, settings?: 
   const bundle = settings === undefined ? undefined : previewExtensions(settings)
   const extensions = bundle?.extensions ?? WIKI_EXTENSIONS
   // Ids come from the same text and extensions the selection parses with.
-  const id = headingIdFromSource(text, fragment, extensions) ?? indexedHeadingId(text, fragment, extensions)
+  const id = headingIdFromSource(text, fragment, extensions) ?? indexedHeadingId(source, text, fragment, extensions)
   if (id === null) return null
   // Only the outer directive reads the note; an include inside the section stays as a plain embed shows it.
   const { tree, diagnostics } = parseWithDiagnostics(`{{ ${EMBED_ID}#${id} }}`, { positions: true, extensions, includes: (request) => request.from === undefined ? { text, id: EMBED_ID } : { error: 'not-found' } })

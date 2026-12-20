@@ -32,6 +32,16 @@ export function documentCitationKeys(source: string): string[] {
   return [...new Set(keys.filter(Boolean))]
 }
 
+/** Offset of the `]` that closes the citation, skipping escaped brackets; -1 when another `[` or nothing closes it. */
+function closingBracket(text: string): number {
+  for (let at = 0; at < text.length; at++) {
+    if (text[at] === '\\') at++
+    else if (text[at] === '[') return -1
+    else if (text[at] === ']') return at
+  }
+  return -1
+}
+
 /** The key being typed inside `:cite[...]`, after any `;`-separated keys before it. */
 export function citeContext(source: string, head: number): { from: number; to: number; query: string } | null {
   const line = source.slice(source.lastIndexOf('\n', head - 1) + 1, head)
@@ -43,8 +53,8 @@ export function citeContext(source: string, head: number): { from: number; to: n
   // Accepting a key replaces the rest of the key under the caret: up to the next `;` or `]` in a closed
   // citation, and only key characters in an unclosed one, so the prose after it stays.
   const after = source.slice(head, source.indexOf('\n', head) < 0 ? source.length : source.indexOf('\n', head))
-  const closed = /^[^[\]]*\]/.test(after)
-  const rest = closed ? /^[^;\]]*/.exec(after)![0].trimEnd() : (/^[\p{L}\p{N}_\-:.+/@]*/u.exec(after)?.[0] ?? '').replace(/[.:]+$/, '')
+  const close = closingBracket(after)
+  const rest = close >= 0 ? after.slice(0, close).split(';')[0].trimEnd() : (/^[\p{L}\p{N}_\-:.+/@]*/u.exec(after)?.[0] ?? '').replace(/[.:]+$/, '')
   return { from: head - query.length, to: head + rest.length, query }
 }
 
