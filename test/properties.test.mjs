@@ -117,3 +117,24 @@ test('nested and multi-line values stay read-only whatever the assigned type', (
   assert.equal(propertyType(undefined, 'checkbox'), 'checkbox')
   assert.deepEqual(extractMetadata(apply('---\nn: [1, 2]\n---\n', setProperty('---\nn: [1, 2]\n---\n', 'n', [1]))).properties.n, [1])
 })
+
+test('review round 2: CRLF TOML, comments, empty JSON, YAML terminator, datetimes', () => {
+  const crlfToml = '---toml\r\na = 42\r\nb = "keep"\r\n---\r\n'
+  assert.equal(apply(crlfToml, setProperty(crlfToml, 'a', 1)), crlfToml.replace('a = 42', 'a = 1'))
+  const commented = '---\ntitle: # description\nnext: 1\n---\n'
+  assert.equal(apply(commented, setProperty(commented, 'title', 'Hello')), '---\ntitle: Hello # description\nnext: 1\n---\n')
+  assert.deepEqual(extractMetadata(apply('---json\n---\n', setProperty('---json\n---\n', 'a', 1))).properties, { a: 1 })
+  const terminated = '---\na: 1\n...\n---\n'
+  assert.deepEqual(propertyValues(apply(terminated, setProperty(terminated, 'b', 2))), { a: 1, b: 2 })
+  const offset = '---toml\nat = 2026-01-01T10:00:23+01:00\n---\n'
+  assert.equal(apply(offset, setProperty(offset, 'at', '2026-01-02T10:00:23+01:00', 'datetime')), offset.replace('01T', '02T'))
+})
+
+test('review round 2: tag merges keep comments and merge delimited strings', () => {
+  const toml = '---toml\ntags = ["old", "new"] # keep this\n---\n'
+  assert.match(applyAll(toml, frontmatterTagEdits(toml, 'old', 'new')), /# keep this/)
+  const yaml = '---\ntags: old, new\n---\n'
+  assert.equal(applyAll(yaml, frontmatterTagEdits(yaml, 'old', 'new')), '---\ntags: new\n---\n')
+  const three = '---\ntags: a, old, new, b\n---\n'
+  assert.equal(applyAll(three, frontmatterTagEdits(three, 'old', 'new')), '---\ntags: a, new, b\n---\n')
+})

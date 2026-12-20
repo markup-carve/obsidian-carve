@@ -8,6 +8,7 @@ export const TASK_STATES: Record<string, TaskState> = { ' ': 'todo', _: 'todo', 
 export const TASK_DATE_KEYS = ['due', 'scheduled', 'done'] as const
 export type TaskDateKey = typeof TASK_DATE_KEYS[number]
 
+/** `offset` counts a CRLF as one character, as the editor does. */
 export interface CarveTask { line: number; offset: number; state: TaskState; text: string; tags: string[]; dates: Partial<Record<TaskDateKey, string>> }
 
 interface TreeNode { type?: string; children?: TreeNode[]; value?: unknown; name?: unknown; task?: { mark?: string }; attrs?: { keyValues?: [string, string][] }; pos?: { startLine?: number; startOffset?: number } }
@@ -21,7 +22,9 @@ function inlineText(nodes: readonly InlineNode[]): string {
     if (node.type === 'mention' && typeof node.target === 'string') return `@${node.target}`
     if (node.type === 'autolink') return typeof node.text === 'string' ? node.text : typeof node.href === 'string' ? node.href : ''
     if (node.type === 'soft_break') return ' '
-    if (typeof node.value === 'string' && node.type !== 'critic_comment') return node.value
+    // Comments are hidden in the reading view, so they stay out of the label.
+    if (node.type === 'critic_comment' || node.type === 'comment') return ''
+    if (typeof node.value === 'string') return node.value
     if (node.children?.length) return inlineText(node.children)
     return node.fallback ? inlineText(node.fallback) : ''
   }).join('')
@@ -35,15 +38,24 @@ function visitInline(nodes: readonly TreeNode[], task: CarveTask): void {
   }
 }
 
-/** Every task item, nested ones included; only the item's own paragraph counts, not its sub-items. */
+/** Every task item, nested ones included; only the item's own first block counts, not its sub-items. */
 export function tasksFromDocument(document: DocumentNode, source: string): CarveTask[] {
   const tasks: CarveTask[] = []
-  const offset = byteToUtf16(source)
+  const toUtf16 = byteToUtf16(source)
+  // The editor folds CRLF into one line break, so an offset into the file would land later on every such line.
+  // Tasks come in document order, so one forward scan counts the CRLFs before each.
+  let scanned = 0, crlf = 0
+  const offset = (at: number): number => {
+    const value = toUtf16(at)
+    for (let next = source.indexOf('\r\n', scanned); next !== -1 && next < value; next = source.indexOf('\r\n', next + 2)) { crlf++; scanned = next + 2 }
+    return value - crlf
+  }
   const visit = (nodes: readonly TreeNode[]): void => {
     for (const node of nodes) {
       const mark = node.type === 'list_item' ? node.task?.mark : undefined
       if (mark !== undefined && node.pos?.startOffset !== undefined) {
-        const own = (node.children ?? []).filter((child) => child.type === 'paragraph')[0]
+        // The item's own first block (a paragraph, heading or quote); its sub-list holds other tasks.
+        const own = (node.children ?? []).find((child) => child.type !== 'list')
         const task: CarveTask = { line: node.pos.startLine ?? 1, offset: offset(node.pos.startOffset), state: TASK_STATES[mark] ?? 'other', text: own?.children ? inlineText(own.children).trim() : '', tags: [], dates: {} }
         if (own?.children) visitInline(own.children, task)
         tasks.push(task)

@@ -34,8 +34,10 @@ function valueEditor(view: CarveView, parent: HTMLElement, key: string, value: u
     box.addEventListener('change', () => set(box.checked))
     return
   }
-  const input = parent.createEl('input', { type: type === 'datetime' ? 'datetime-local' : type, attr: { 'aria-label': key } })
-  input.value = type === 'datetime' ? text.slice(0, 16) : text
+  // The picker holds minutes and no offset, so a value with seconds or an offset is edited as text instead of being cut.
+  const picker = type === 'datetime' ? (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text) || !text ? 'datetime-local' : 'text') : type === 'date' && text && !/^\d{4}-\d{2}-\d{2}$/.test(text) ? 'text' : type
+  const input = parent.createEl('input', { type: picker, attr: { 'aria-label': key } })
+  input.value = text
   // Committed on change, not per keystroke: every edit redraws the inspector.
   input.addEventListener('change', () => {
     if (type !== 'number') { set(input.value); return }
@@ -59,14 +61,17 @@ export function drawProperties(view: CarveView, parent: HTMLElement, shown: Reco
   const list = parent.createDiv({ cls: 'carve-properties' })
   for (const [key, value] of entries) {
     const row = list.createDiv({ cls: 'carve-property' })
+    const type = propertyType(value, types[key])
+    // A nested or multi-line value has no editor here; its row is read-only and is edited in the source.
+    if (type === null) {
+      row.createSpan({ cls: 'carve-property-key', text: key })
+      renderPropertyValue(row.createDiv({ cls: 'carve-property-value' }), key, value)
+      continue
+    }
     const name = row.createEl('input', { type: 'text', cls: 'carve-property-key', attr: { 'aria-label': 'Property name' } })
     name.value = key
     name.addEventListener('change', () => { const next = name.value.trim(); if (next && next !== key) edit(view, (source) => renameProperty(source, key, next)); else name.value = key })
-    const cell = row.createDiv({ cls: 'carve-property-value' })
-    const type = propertyType(value, types[key])
-    // A nested table or object has no editor here; it stays as text and is edited in the source.
-    if (type === null) renderPropertyValue(cell, key, value)
-    else valueEditor(view, cell, key, value, type)
+    valueEditor(view, row.createDiv({ cls: 'carve-property-value' }), key, value, type)
     row.createEl('button', { cls: 'carve-property-remove', text: '×', attr: { 'aria-label': `Remove ${key}` } }).addEventListener('click', () => edit(view, (source) => removeProperty(source, key)))
   }
   parent.createEl('button', { cls: 'carve-property-add', text: 'Add property' }).addEventListener('click', () => {

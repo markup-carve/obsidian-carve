@@ -53,11 +53,16 @@ function yamlEntries(text: string): Parsed | Error {
     const keyFrom = pair.key.range[0], keyTo = pair.key.range[1]
     if (keyFrom !== text.lastIndexOf('\n', keyFrom - 1) + 1) return new Error('The YAML frontmatter is indented. Edit it in the source.')
     const value = pair.value as { range?: [number, number, number] } | null
-    const valueFrom = value?.range ? value.range[0] : keyTo
-    const valueTo = Math.max(keyTo, trimEnd(text, valueFrom, value?.range ? value.range[1] : keyTo))
+    // An empty value's range sits on a following comment; the entry then ends at its colon, so the comment keeps its space.
+    const empty = !value?.range || value.range[0] === value.range[1]
+    const colon = text.indexOf(':', keyTo) + 1
+    const valueFrom = empty ? colon : value.range![0]
+    const valueTo = empty ? colon : Math.max(keyTo, trimEnd(text, valueFrom, value.range![1]))
     entries.push({ key: String(pair.key.value), keyFrom, keyTo, valueFrom, valueTo, from: keyFrom, to: valueTo })
   }
-  return { entries, end: text.length, values: record(document.toJS()) }
+  // New keys go before an explicit `...` end of the document.
+  const terminator = /^\.\.\.[ \t]*\r?$/m.exec(text)
+  return { entries, end: terminator ? terminator.index : text.length, values: record(document.toJS()) }
 }
 
 const TOML_KEY = /^([A-Za-z0-9_-]+|"(?:\\.|[^"\\\n])*"|'[^'\n]*')[ \t]*=/
@@ -77,7 +82,7 @@ function tomlEntries(text: string): Parsed | Error {
     if (!key) return new Error('The TOML frontmatter has a dotted or indented key. Edit it in the source.')
     // A value may run over several lines; it ends at the first line that completes it.
     let end = index, parsed: Record<string, unknown> | null = null
-    for (; end < lines.length; end++) { try { parsed = parseToml(lines.slice(index, end + 1).join('\n')); break } catch { /* the value continues */ } }
+    for (; end < lines.length; end++) { try { parsed = parseToml(lines.slice(index, end + 1).join('\n').replace(/\r$/gm, '')); break } catch { /* the value continues */ } }
     if (!parsed) return new Error('The TOML frontmatter has errors. Fix it in the source first.')
     const span = lines.slice(index, end + 1).join('\n')
     const valueFrom = at + key[0].length + (/^[ \t]*/.exec(span.slice(key[0].length))?.[0].length ?? 0)
@@ -125,7 +130,7 @@ const tomlKey = (key: string): string => /^[A-Za-z0-9_-]+$/.test(key) ? key : JS
 function serializeValue(format: FrontmatterFormat, value: PropertyValue, type?: PropertyType): string {
   if (format === 'json') return JSON.stringify(value)
   // A date stays a date literal in TOML; YAML's core schema reads it as text either way.
-  if (format === 'toml' && (type === 'date' || type === 'datetime') && typeof value === 'string' && /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/.test(value)) return value
+  if (format === 'toml' && (type === 'date' || type === 'datetime') && typeof value === 'string' && /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/.test(value)) return value
   if (format === 'toml') return stringifyToml({ v: value }).trim().replace(/^v = /, '')
   return stringifyYaml(value).trimEnd()
 }
@@ -169,6 +174,7 @@ export function setProperty(source: string, key: string, value: PropertyValue, t
   if (key in found.values) return new Error(`${key} is a table. Edit it in the source.`)
   if (body.format === 'json') {
     const close = text.lastIndexOf('}')
+    if (close < 0) return inBody(found, 0, text.length, `{\n  ${serializeEntry('json', key, value, type)}\n}\n`)
     const last = entries.at(-1)
     const indent = last ? /[ \t]*$/.exec(text.slice(0, last.from))?.[0] ?? '' : '  '
     return last ? inBody(found, last.to, last.to, `,\n${indent}${serializeEntry('json', key, value, type)}`)
@@ -214,15 +220,24 @@ export function renamedTag(tag: string, from: string, to: string): string | null
   return tag.startsWith(`${from}/`) ? `${to}${tag.slice(from.length)}` : null
 }
 
-/** A tag value with `from` renamed; Obsidian also reads a plain "a, b" string as several tags. Null when nothing changes. */
+/**
+ * A tag value with `from` renamed; Obsidian also reads a plain "a, b" string as several tags.
+ * A token the rename makes a duplicate is dropped with its delimiter. Null when nothing changes.
+ */
 function renamedTagText(value: string, from: string, to: string): string | null {
+  const parts = value.split(/(,\s*|\s+)/)
   let changed = false
-  const next = value.split(/(,\s*|\s+)/).map((part, index) => {
-    const renamed = index % 2 === 1 ? null : renamedTag(bare(part), from, to)
-    if (renamed === null) return part
-    changed = true
-    return `${part.startsWith('#') ? '#' : ''}${renamed}`
-  }).join('')
+  const seen = new Set<string>()
+  let next = ''
+  for (let index = 0; index < parts.length; index += 2) {
+    const part = parts[index]
+    const renamed = renamedTag(bare(part), from, to)
+    const token = renamed === null ? part : `${part.startsWith('#') ? '#' : ''}${renamed}`
+    if (renamed !== null) changed = true
+    if (token && seen.has(bare(token))) { changed = true; continue }
+    if (token) seen.add(bare(token))
+    next += (next && index > 0 ? parts[index - 1] : '') + token
+  }
   return changed ? next : null
 }
 
@@ -265,7 +280,8 @@ export function frontmatterTagEdits(source: string, from: string, to: string): S
   const { body, text, entries } = found
   const edits: SourceEdit[] = []
   for (const entry of entries.filter((item) => item.key === 'tags' || item.key === 'tag')) {
-    const merged = mergedTags(found.values[entry.key], from, to)
+    // A merge rewrites the whole entry, so an entry with a comment keeps its tokens (and the duplicate) instead.
+    const merged = /#/.test(text.slice(entry.valueFrom, entry.valueTo).replace(/"(?:\\.|[^"\\\n])*"|'[^'\n]*'/g, '')) ? null : mergedTags(found.values[entry.key], from, to)
     if (merged) {
       edits.push(body.format === 'json' ? inBody(found, entry.valueFrom, entry.valueTo, JSON.stringify(merged)) : inBody(found, entry.from, entry.to, serializeEntry(body.format, entry.key, merged)))
       continue

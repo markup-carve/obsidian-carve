@@ -2,7 +2,7 @@ import { FuzzySuggestModal, ItemView, Notice, type WorkspaceLeaf } from 'obsidia
 import type CarvePlugin from './main.js'
 import { TASK_STATES } from './tasks.js'
 import { filterTasks, reviewMarkNotes, vaultTags, type StateFilter } from './vault-lists.js'
-import { renameTagEdits, validTagName } from './tag-rename.js'
+import { frontmatterTagMissed, renameTagEdits, validTagName } from './tag-rename.js'
 import { textInputModal } from './text-input-modal.js'
 import { CARVE_VIEW_TYPE, CarveView } from './carve-view.js'
 import { preferChangedWikiBuffer } from './wiki-convert.js'
@@ -92,15 +92,16 @@ export async function renameTag(plugin: CarvePlugin, from: string): Promise<void
   const to = answer?.trim().replace(/^#/, '')
   if (!to || to === from) return
   if (!validTagName(to)) { new Notice(`Carve would not read #${to} as one tag.`); return }
-  const open = new Map<string, CarveView[]>()
-  for (const leaf of plugin.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE)) if (leaf.view instanceof CarveView && leaf.view.file) open.set(leaf.view.file.path, [...open.get(leaf.view.file.path) ?? [], leaf.view])
   let notes = 0
-  const failed: string[] = []
+  const failed: string[] = [], missed: string[] = []
   for (const file of plugin.app.vault.getFiles().filter((entry) => entry.extension === 'crv')) {
     try {
       const cached = await plugin.app.vault.cachedRead(file)
+      // Looked up per note: a leaf can move to another note while earlier notes are written.
+      const views = plugin.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).filter((view): view is CarveView => view instanceof CarveView && view.file === file)
       // Of several leaves on one note, the one with unsaved edits is the note.
-      const view = preferChangedWikiBuffer(open.get(file.path) ?? [], cached)
+      const view = preferChangedWikiBuffer(views, cached)
+      if (frontmatterTagMissed(view?.getViewData() ?? cached, from)) missed.push(file.path)
       if (view) { if (view.rewriteSource((source) => renameTagEdits(source, from, to))) { await view.save(); notes++ } continue }
       // `process` writes even an unchanged file, so a note without the tag is not touched.
       if (!renameTagEdits(cached, from, to).length) continue
@@ -108,5 +109,6 @@ export async function renameTag(plugin: CarvePlugin, from: string): Promise<void
       notes++
     } catch (error) { failed.push(file.path); console.error(`Carve: renaming #${from} in ${file.path} failed`, error) }
   }
-  new Notice(`Renamed #${from} to #${to} in ${plural(notes, 'Carve note')}.${failed.length ? ` ${plural(failed.length, 'note')} could not be changed: ${failed.join(', ')}` : ''}`, failed.length ? 10000 : undefined)
+  const problems = [failed.length ? `${plural(failed.length, 'note')} could not be changed: ${failed.join(', ')}.` : '', missed.length ? `Frontmatter that can only be edited in the source still has #${from}: ${missed.join(', ')}.` : ''].filter(Boolean)
+  new Notice([`Renamed #${from} to #${to} in ${plural(notes, 'Carve note')}.`, ...problems].join(' '), problems.length ? 10000 : undefined)
 }

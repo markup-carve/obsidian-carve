@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { extractVaultMetadata as extractMetadata } from '../dist-test/metadata.js'
 import { isOpenTask } from '../dist-test/tasks.js'
-import { renameTagEdits, validTagName } from '../dist-test/tag-rename.js'
+import { frontmatterTagMissed, renameTagEdits, validTagName } from '../dist-test/tag-rename.js'
 
 const apply = (source, edits) => [...edits].sort((a, b) => b.from - a.from).reduce((text, edit) => text.slice(0, edit.from) + edit.insert + text.slice(edit.to), source)
 
@@ -55,4 +55,15 @@ test('vault lists sort review notes by count and filter tasks by state and tag',
   assert.deepEqual(filterTasks(entries, 'all', 'x')[0].tasks.length, 2)
   assert.deepEqual(filterTasks(entries, 'done', '').map((group) => group.path), ['b.crv'])
   assert.deepEqual(vaultTags(entries), ['fm', 'hash', 'x', 'y', 'z'])
+})
+
+test('review round 2: wiki fragments, unreachable frontmatter, task blocks, comments, CRLF offsets', () => {
+  const wiki = '[[Note #old|here #old]] and #old'
+  assert.equal(apply(wiki, renameTagEdits(wiki, 'old', 'new')), '[[Note #old|here #new]] and #new')
+  assert.equal(frontmatterTagMissed('---\n{tags: [old]}\n---\n#old', 'old'), true)
+  assert.equal(frontmatterTagMissed('---\ntags: [old]\n---\n#old', 'old'), false)
+  const tasks = extractMetadata('- [ ] # Heading #work\n- [ ] Call {% private %} Alice\n').tasks
+  assert.deepEqual(tasks.map((task) => [task.text, task.tags]), [['Heading #work', ['work']], ['Call  Alice', []]])
+  const crlf = 'a\r\n\r\n- [ ] one\r\n- [ ] two\r\n'
+  assert.deepEqual(extractMetadata(crlf).tasks.map((task) => task.offset), [3, 13].map((at) => crlf.replace(/\r\n/g, '\n').indexOf(at === 3 ? '- [ ] one' : '- [ ] two')))
 })
