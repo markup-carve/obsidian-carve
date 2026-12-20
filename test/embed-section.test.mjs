@@ -92,3 +92,8 @@ test('the index spelling is looked up in the source as written, before the legac
   assert.match(html, /second/)
   assert.doesNotMatch(html, /first/)
 })
+
+test('the rendered spelling of a heading with a legacy link still finds it', () => {
+  const source = '= T\n\n== How [[Person|Doe]] :cite[2000] works\n\nfirst\n'
+  assert.match(renderCarveSection(source, 'How Doe 2000 works', { ...DEFAULT_EXTENSIONS }), /first/)
+})

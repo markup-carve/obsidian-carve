@@ -25,11 +25,14 @@ export function embedFragment(href: string | null): string {
  * its heading in that parse, and the heading on the same line supplies the id.
  */
 function indexedHeadingId(source: string, text: string, fragment: string, extensions: Extensions): string | null {
-  // The index reads the source as written; the legacy rewrite keeps every line where it was.
-  const indexed = headingsFromDocument(parse(source, { positions: true, extensions: WIKI_EXTENSIONS }))
-  const match = indexed.find((heading) => heading.id === fragment) ?? indexed.find((heading) => heading.text === fragment)
-  if (!match) return null
-  return headingsFromDocument(parse(text, { positions: true, extensions })).find((heading) => heading.line === match.line)?.id ?? null
+  // The index reads the source as written, then the rewritten text spells a legacy link as it renders;
+  // the rewrite keeps every line where it was.
+  for (const spelling of [source, text]) {
+    const indexed = headingsFromDocument(parse(spelling, { positions: true, extensions: WIKI_EXTENSIONS }))
+    const match = indexed.find((heading) => heading.id === fragment) ?? indexed.find((heading) => heading.text === fragment)
+    if (match) return headingsFromDocument(parse(text, { positions: true, extensions })).find((heading) => heading.line === match.line)?.id ?? null
+  }
+  return null
 }
 
 export function renderCarveSection(source: string, fragment: string, settings?: RenderSettings): string | null {

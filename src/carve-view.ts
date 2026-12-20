@@ -32,7 +32,7 @@ import { imageSourceForPath, pastedImageExtension, pastedImageName } from './sou
 import { pasteRanges, startPasteRange, stopPasteRange } from './source-paste-range'
 import { runSourceFold, sourceFolding } from './source-fold'
 import { sourceEditorSetup } from './source-setup'
-import { EMBED_BODY, footnoteBody } from './footnote-hover'
+import { footnoteBody } from './footnote-hover'
 import { blockForLine, lineForClick, revealInPreview } from './split-sync'
 import { editorConfig } from './editor-config'
 import { vim } from '@replit/codemirror-vim'
@@ -176,13 +176,18 @@ export class CarveView extends TextFileView implements HoverParent {
    * In split mode only the preview pane is redrawn, because `draw()` destroys
    * and rebuilds the editor.
    */
-  /** Each embed's index entry when it rendered; the index replaces an entry only when its file changes. */
-  private embedEntries = new WeakMap<Element, { path: string; entry: CarveMetadata | undefined }>()
-  /** Queries refresh in place unless an embedded note holding one changed, which can change the query itself. */
+  /** What each embed showed when it rendered; the index replaces an entry only when its file changes. */
+  private embedEntries = new WeakMap<Element, { target: string; origin: string; path: string | null; entry: CarveMetadata | undefined }>()
+  /**
+   * Query results refresh in place, unless an embed now resolves elsewhere or
+   * its note changed: that note's queries, or new ones, may differ.
+   */
   private refreshSplitQueries(preview: HTMLElement): void {
     const changed = Array.from(preview.querySelectorAll('.carve-embedded-note')).some((box) => {
       const rendered = this.embedEntries.get(box)
-      return rendered !== undefined && box.querySelector(`${EMBED_BODY} .carve-query`) !== null && this.plugin.index.get(rendered.path) !== rendered.entry
+      if (!rendered) return false
+      const path = this.plugin.resolveCarve(rendered.target, rendered.origin)?.path ?? null
+      return path !== rendered.path || (path !== null && this.plugin.index.get(path) !== rendered.entry)
     })
     if (changed) this.redraw()
     else refreshQueries(preview, () => this.plugin.index.all())
@@ -1129,7 +1134,7 @@ export class CarveView extends TextFileView implements HoverParent {
       const source = file && depth < 3 ? await this.app.vault.cachedRead(file) : ''
       const html = !file || depth >= 3 ? null : fragment ? renderCarveSection(source, fragment, this.plugin.renderSettings()) : renderCarve(source, this.plugin.renderSettings())
       const box = createDiv(); box.addClass('carve-embedded-note')
-      if (file) this.embedEntries.set(box, { path: file.path, entry: this.plugin.index.get(file.path) })
+      this.embedEntries.set(box, { target: target ?? '', origin, path: file?.path ?? null, entry: file ? this.plugin.index.get(file.path) : undefined })
       if (!file) box.createDiv({ cls: 'carve-embed-error', text: `Missing embed: ${target ?? ''}` })
       else if (depth >= 3) box.createDiv({ cls: 'carve-embed-error', text: `Embed depth limit: ${file.path}` })
       // An unknown section is missing, as an include of one is (C2-N-027).
