@@ -154,3 +154,10 @@ test('review round 21: a heading named by a reference link keeps its tag', () =>
   assert.equal(apply(source, renameTagEdits(source, 'old', 'new')), '= Hello #old\n\n[Jump][Hello #old] and #new\n')
   assert.equal(tagRenameMissed(source, 'old', 'new'), true)
 })
+
+test('review round 22: heading tags stay, whatever names the heading', () => {
+  for (const source of ['# Hello #old\n\n[Jump][Hello #old] and #old\n', '= *Hello* #old\n\n[Jump](#Hello-old) and #old\n']) {
+    assert.match(apply(source, renameTagEdits(source, 'old', 'new')), /#old\n\n.*#new\n$/)
+    assert.equal(tagRenameMissed(source, 'old', 'new'), true)
+  }
+})

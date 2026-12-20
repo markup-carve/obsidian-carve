@@ -148,6 +148,6 @@ async function renameEverywhere(plugin: CarvePlugin, from: string, to: string): 
       notes++
     } catch (error) { failed.push(file.path); console.error(`Carve: renaming #${from} in ${file.path} failed`, error) }
   }
-  const problems = [failed.length ? `${plural(failed.length, 'note')} could not be changed: ${failed.join(', ')}.` : '', missed.length ? `#${from} is left where a rename would break the note (a reference link label or the heading it names, or frontmatter edited in the source): ${missed.join(', ')}.` : ''].filter(Boolean)
+  const problems = [failed.length ? `${plural(failed.length, 'note')} could not be changed: ${failed.join(', ')}.` : '', missed.length ? `#${from} is left where a rename would break the note (a heading, a reference link label, or frontmatter edited in the source): ${missed.join(', ')}.` : ''].filter(Boolean)
   new Notice([`Renamed #${from} to #${to} in ${plural(notes, 'Carve note')}.`, ...problems].join(' '), problems.length ? 10000 : undefined)
 }

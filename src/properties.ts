@@ -16,7 +16,7 @@ export interface FrontmatterBody { format: FrontmatterFormat; from: number; to: 
  * One top-level key. `from`/`to` cover the key through its value on the note's
  * text; untouched keys are never re-serialized, so they stay byte-for-byte.
  */
-interface Entry { key: string; keyFrom: number; keyTo: number; valueFrom: number; valueTo: number; from: number; to: number; /** A comment sits inside the entry, so rewriting it whole would drop that comment. */ commented: boolean; /** A YAML flow list keeps its style, and with it a trailing comment's place. */ flow?: boolean; /** YAML number tokens as written. */ numbers?: string[] }
+interface Entry { key: string; keyFrom: number; keyTo: number; valueFrom: number; valueTo: number; from: number; to: number; /** A comment sits inside the entry, so rewriting it whole would drop that comment. */ commented: boolean; /** A YAML flow list keeps its style, and with it a trailing comment's place. */ flow?: boolean; /** YAML number tokens as written. */ numbers?: string[]; /** A YAML tag (`!ref`) a rewrite would drop. */ tagged?: boolean }
 /** `end` is where a new top-level key goes; `values` is the whole body, parsed. */
 interface Parsed { entries: Entry[]; end: number; values: Record<string, unknown> }
 interface Located extends Parsed { body: FrontmatterBody; text: string; eol: string }
@@ -81,8 +81,12 @@ function yamlEntries(text: string): Parsed | Error {
     if (own && 'comment' in own && own.comment && /(?:^|\s)#/.test(text.slice(valueFrom, valueTo))) commented = true
     // Each number's own token, so digits inside a plain string (`phrase 1`) cannot vouch for it.
     const numbers: string[] = []
-    if (own) visit(own, { Scalar: (_, node) => { if (typeof node.value === 'number' && node.range) numbers.push(text.slice(node.range[0], node.range[1])) } })
-    entries.push({ key: name, keyFrom, keyTo, valueFrom, valueTo, from: keyFrom, to: valueTo, commented, flow: isSeq(own) && own.flow === true, numbers })
+    let tagged = false
+    if (own) visit(own, { Node: (_, node) => {
+      if (node.tag) tagged = true
+      if (isScalar(node) && typeof node.value === 'number' && node.range) numbers.push(text.slice(node.range[0], node.range[1]))
+    } })
+    entries.push({ key: name, keyFrom, keyTo, valueFrom, valueTo, from: keyFrom, to: valueTo, commented, flow: isSeq(own) && own.flow === true, numbers, tagged })
   }
   return { entries, end: yamlEnd(text), values: record(document.toJS()) }
 }
@@ -262,11 +266,16 @@ function numberTokens(found: Located, entry: Entry): string[] {
 function inexactKeys(found: Located): Set<string> {
   const keys = new Set<string>()
   for (const entry of found.entries) {
+    if (entry.tagged) { keys.add(entry.key); continue }
     const value = found.values[entry.key]
     const numbers = (Array.isArray(value) ? value : [value]).filter((item): item is number => typeof item === 'number')
     if (!numbers.length) continue
     // Each token answers for one number, so an exact `0.1` cannot vouch for a rounded twin.
-    const written = numberTokens(found, entry).map(decimalKey)
+    const tokens = numberTokens(found, entry)
+    // `1.0` or `1_000` would come back as `1` or `1000`, a TOML float as an integer.
+    // Only a list is rewritten around untouched numbers; JSON has one number type.
+    if (Array.isArray(value) && found.body.format !== 'json' && tokens.some((token) => String(Number(token)) !== token)) { keys.add(entry.key); continue }
+    const written = tokens.map(decimalKey)
     if (numbers.some((number) => { const at = written.indexOf(decimalKey(String(number))); if (at < 0) return true; written.splice(at, 1); return false })) keys.add(entry.key)
   }
   return keys

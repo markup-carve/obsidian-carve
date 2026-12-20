@@ -340,7 +340,9 @@ keeping link text, titles, attributes, queries, and fragments intact.
 - `Carve: Rename tag` picks a tag used in any Carve note and renames it.
   Right-clicking a tag in the Tags inspector does the same. Tag nodes in the
   text and entries of the `tags` (or `tag`) frontmatter key change, also nested
-  `old/child` entries there; code, comments and other keys do not. Renaming to
+  `old/child` entries there; code, comments and other keys do not. Tags in
+  headings stay, because links and includes may name a heading by its generated
+  id, and the notice lists those notes. Renaming to
   an existing tag merges the two. Open notes are rewritten in the editor, the
   rest on disk, and a notice reports how many notes changed.
 - `Carve: Open task list` opens a side panel with the tasks of every Carve

@@ -324,3 +324,8 @@ test('review round 21: a tag merge keeps numbers and YAML tags as written', () =
   const yaml = '---\ntags: [old, new, !custom x]\n---\n'
   assert.match(applyAll(yaml, frontmatterTagEdits(yaml, 'old', 'new')), /!custom x/)
 })
+
+test('review round 22: respelled numbers and YAML tags are read-only', () => {
+  assert.deepEqual([...inexactProperties('---toml\nvalues = [1.0, 2.0]\nn = 3\n---\n')], ['values'])
+  assert.deepEqual([...inexactProperties('---\nitems: [!ref post, other]\nplain: [a]\n---\n')], ['items'])
+})
