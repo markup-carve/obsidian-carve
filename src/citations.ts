@@ -33,14 +33,16 @@ export function documentCitationKeys(source: string): string[] {
 }
 
 /** The key being typed inside `:cite[...]`, after any `;`-separated keys before it. */
-export function citeContext(source: string, head: number): { from: number; query: string } | null {
+export function citeContext(source: string, head: number): { from: number; to: number; query: string } | null {
   const line = source.slice(source.lastIndexOf('\n', head - 1) + 1, head)
   const match = /:cite\[([^\]\n]*)$/.exec(line)
   if (!match || openFenceBefore(source, head) !== null) return null
   const keys = match[1]
   const last = keys.slice(keys.lastIndexOf(';') + 1)
   const query = last.trimStart()
-  return { from: head - query.length, query }
+  // Accepting a key replaces the rest of the key under the caret too.
+  const rest = /^[^;\]\n]*/.exec(source.slice(head))?.[0] ?? ''
+  return { from: head - query.length, to: head + rest.trimEnd().length, query }
 }
 
 export interface CitationChoice { key: string; detail: string }

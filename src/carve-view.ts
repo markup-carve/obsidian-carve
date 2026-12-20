@@ -144,7 +144,7 @@ export class CarveView extends TextFileView implements HoverParent {
     if (Platform.isMobile) { this.issueAction = this.addAction('alert-triangle', 'Carve issues', () => showIssueNotice(this.issues)); this.issueAction.hide() }
     // Index writes include this view's own debounced saves. Redrawing an active
     // editor here would destroy its selection and browser undo history.
-    this.registerEvent(this.plugin.index.on('changed', () => { if (this.mode === 'preview') void this.draw() }))
+    this.registerEvent(this.plugin.index.on('changed', () => { if (this.mode === 'preview') void this.draw(); else if (this.mode === 'split' && this.splitPreview?.querySelector('.carve-query')) this.redraw() }))
     this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf) => { if (leaf !== this.leaf) this.releaseHeldRender() }))
     this.registerEvent(this.app.metadataCache.on('resolved', () => { if (this.mode !== 'visual') { if (this.resolveTimer !== null) window.clearTimeout(this.resolveTimer); this.resolveTimer = window.setTimeout(() => { this.resolveTimer = null; this.refreshLinks() }, 120) } }))
   }
@@ -599,7 +599,7 @@ export class CarveView extends TextFileView implements HoverParent {
       const options = citationChoices(documentCitationKeys(source), this.plugin.bibliography ?? [])
         .filter((choice) => !cite.query || fuzzy(choice.key) || fuzzy(choice.detail))
         .map((choice) => ({ label: choice.key, detail: choice.detail }))
-      return { from: cite.from, options, filter: false }
+      return { from: cite.from, to: cite.to, options, filter: false }
     }
     const site = wikiContext(source, context.pos)
     const standard = site ? null : linkFragmentContext(source, context.pos)

@@ -59,6 +59,7 @@ export default class CarvePlugin extends Plugin {
   /** The loaded citation library; undefined without one, so no empty pool changes the output. */
   bibliography: CslEntry[] | undefined
   private bibliographyError = ''
+  private bibliographyLoad = 0
   includeCache = new IncludeCache()
   private prismLoad: Promise<Prism | null> | null = null
   private statusItem: HTMLElement | null = null
@@ -210,16 +211,24 @@ export default class CarvePlugin extends Plugin {
 
   /** Reads the CSL-JSON library the settings name; a problem is shown once until it changes. */
   async loadBibliography(notify = true): Promise<void> {
+    const load = ++this.bibliographyLoad
     const path = this.settings.bibliographyPath === '' ? '' : normalizePath(this.settings.bibliographyPath)
     const file = path === '' ? null : this.app.vault.getAbstractFileByPath(path)
+    let entries: CslEntry[] | undefined
     let error = ''
-    if (path === '') this.bibliography = undefined
-    else if (!(file instanceof TFile)) { this.bibliography = undefined; error = 'file not found' }
-    else {
-      const result = parseCslJson(await this.app.vault.cachedRead(file))
-      this.bibliography = result.error && !result.entries.length ? undefined : result.entries
-      error = result.error ?? ''
+    if (path !== '' && !(file instanceof TFile)) error = 'file not found'
+    else if (file instanceof TFile) {
+      let text: string | null = null
+      try { text = await this.app.vault.cachedRead(file) } catch (failure) { error = `could not be read: ${(failure as Error).message}` }
+      if (text !== null) {
+        const result = parseCslJson(text)
+        entries = result.error && !result.entries.length ? undefined : result.entries
+        error = result.error ?? ''
+      }
     }
+    // A later load, after another save or file change, owns the result.
+    if (load !== this.bibliographyLoad) return
+    this.bibliography = entries
     if (notify && error && error !== this.bibliographyError) new Notice(`Carve: citation library ${path}: ${error}`)
     this.bibliographyError = error
   }

@@ -7,6 +7,7 @@ import type { ExtensionSettings } from './standard-extensions.js'
 const VIEW_MODE_LABELS: Record<CarveViewMode, string> = { source: 'Source (editing)', preview: 'Reading', split: 'Live split', visual: 'Visual (experimental)' }
 type ToggleExtensionKey = Exclude<keyof ExtensionSettings, 'quoteLocale' | 'citationMode'>
 const CITATION_MODES: Record<CitationMode, string> = { numbered: 'Numbered [1]', 'author-date': 'Author-date (Doe 2020)' }
+const LIBRARY_DESC = 'Vault path of a CSL-JSON file, such as a Better BibTeX export. :cite[key] resolves against the note\'s own references directive first, then this file. Leave empty for none.'
 const isCitationMode = (value: unknown): value is CitationMode => value === 'numbered' || value === 'author-date'
 const EXTENSION_GROUPS: ReadonlyArray<{ key: ToggleExtensionKey; name: string; desc: string }> = [
   { key: 'disclosures', name: 'Details and spoilers', desc: 'Render disclosure blocks and hidden inline text.' },
@@ -30,6 +31,7 @@ export class CarveSettingTab extends PluginSettingTab {
       ...EXTENSION_GROUPS.map(({ key, name, desc }) => ({ name, desc, control: { type: 'toggle' as const, key: `extensions.${key}` } })),
       { name: 'Quote locale', desc: 'Glyphs used for smart quotation marks.', control: { type: 'dropdown', key: 'extensions.quoteLocale', options: Object.fromEntries(smartQuoteLocales().map((locale) => [locale, locale])) } },
       { name: 'Citation style', desc: 'How :cite[key] renders.', control: { type: 'dropdown', key: 'extensions.citationMode', options: CITATION_MODES } },
+      { name: 'Citation library', desc: LIBRARY_DESC, control: { type: 'file', key: 'bibliographyPath', placeholder: 'library.json', filter: (file) => file.extension === 'json' } },
     ]
   }
   getControlValue(key: string): unknown {
@@ -39,6 +41,7 @@ export class CarveSettingTab extends PluginSettingTab {
     if (key === 'includes.enabled') return this.plugin.settings.includes.enabled
     if (key === 'extensions.quoteLocale') return this.plugin.settings.extensions.quoteLocale
     if (key === 'extensions.citationMode') return this.plugin.settings.extensions.citationMode
+    if (key === 'bibliographyPath') return this.plugin.settings.bibliographyPath
     const group = EXTENSION_GROUPS.find((entry) => `extensions.${entry.key}` === key)
     if (group) return this.plugin.settings.extensions[group.key]
     return undefined
@@ -46,6 +49,7 @@ export class CarveSettingTab extends PluginSettingTab {
   async setControlValue(key: string, value: unknown): Promise<void> {
     if (key === 'defaultMode') { if (isViewMode(value)) { this.plugin.settings.defaultMode = value; await this.plugin.saveSettings() } return }
     if (key === 'extensions.quoteLocale') { if (typeof value === 'string' && smartQuoteLocales().includes(value)) { this.plugin.settings.extensions.quoteLocale = value; await this.plugin.saveSettings() } return }
+    if (key === 'bibliographyPath') { if (typeof value === 'string') { this.plugin.settings.bibliographyPath = value.trim(); await this.plugin.saveSettings() } return }
     if (key === 'extensions.citationMode') { if (isCitationMode(value)) { this.plugin.settings.extensions.citationMode = value; await this.plugin.saveSettings() } return }
     if (typeof value !== 'boolean') return
     if (key === 'updateLinksOnRename') this.plugin.settings.updateLinksOnRename = value
@@ -123,7 +127,7 @@ export class CarveSettingTab extends PluginSettingTab {
         await this.plugin.saveSettings()
       }))
     new Setting(this.containerEl).setName('Citation library')
-      .setDesc('Vault path of a CSL-JSON file, such as a Better BibTeX export. :cite[key] resolves against the note\'s own references directive first, then this file. Leave empty for none.')
+      .setDesc(LIBRARY_DESC)
       .addText((text) => text.setPlaceholder('library.json').setValue(this.plugin.settings.bibliographyPath).onChange(async (value) => {
         this.plugin.settings.bibliographyPath = value.trim()
         await this.plugin.saveSettings()

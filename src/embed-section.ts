@@ -19,13 +19,15 @@ export function embedFragment(href: string | null): string {
  * the caller shows as a missing embed.
  */
 export function renderCarveSection(source: string, fragment: string, settings?: RenderSettings): string | null {
-  const id = headingIdFromSource(source, fragment)
-  if (id === null) return null
   const text = rewriteLegacyForRendering(source)
   const bundle = settings === undefined ? undefined : previewExtensions(settings)
   const extensions = bundle?.extensions ?? WIKI_EXTENSIONS
-  const { tree, diagnostics } = parseWithDiagnostics(`{{ ${EMBED_ID}#${id} }}`, { positions: true, extensions, includes: () => ({ text, id: EMBED_ID }) })
+  // Ids come from the same text and extensions the selection parses with.
+  const id = headingIdFromSource(text, fragment, extensions)
+  if (id === null) return null
+  // Only the outer directive reads the note; an include inside the section stays as a plain embed shows it.
+  const { tree, diagnostics } = parseWithDiagnostics(`{{ ${EMBED_ID}#${id} }}`, { positions: true, extensions, includes: (request) => request.from === undefined ? { text, id: EMBED_ID } : { error: 'not-found' } })
   // An id the directive cannot spell stays a literal paragraph, not an include.
-  if (tree.children[0]?.type !== 'include' || diagnostics.some((entry) => entry.code.startsWith('include-'))) return null
+  if (tree.children[0]?.type !== 'include' || diagnostics.some((entry) => entry.path === '/children/0')) return null
   return render(tree, bundle ? { rawHtml: false, extensions, renderers: bundle.renderers } : RENDER_OPTIONS)
 }

@@ -75,3 +75,24 @@ test('an empty result and an error say so', () => {
   assert.equal(root.querySelector('.carve-query-empty').textContent, 'No notes match this query.')
   assert.equal(root.querySelector('.carve-query-error').textContent, 'Line 1: expected "key: value"')
 })
+
+test('where reads frontmatter only, not the built-in fields', () => {
+  const own = [['A.crv', extractMetadata('---\nname: Alice\n---\n= A\n')], ['B.crv', extractMetadata('= B\n\n#inline\n')]]
+  assert.deepEqual(evaluateQuery('where: name', own).rows.map((row) => row.path), ['A.crv'])
+  assert.deepEqual(evaluateQuery('where: name = Alice', own).rows.map((row) => row.path), ['A.crv'])
+  assert.deepEqual(evaluateQuery('where: name = A', own).rows, [])
+  assert.deepEqual(evaluateQuery('where: tags', own).rows, [])
+})
+
+test('a self-referencing YAML list does not stop other queries', () => {
+  const own = [['Loop.crv', extractMetadata('---\ntags: &t [a, *t]\nx: &o {self: *o}\n---\n= L\n')], ['Ok.crv', extractMetadata('---\ntags: [a]\n---\n= O\n')]]
+  assert.deepEqual(evaluateQuery('tag: a\nfields: x', own).rows.map((row) => row.path), ['Loop.crv', 'Ok.crv'])
+})
+
+test('the result keeps the fence id, source line and origin', () => {
+  const root = document.createElement('div')
+  root.innerHTML = '<pre id="q" data-source-line="3" data-carve-origin="Sub/Inc.crv"><code class="language-carve-query">tag: work</code></pre>'
+  renderQueries(root, () => notes)
+  const box = root.querySelector('.carve-query')
+  assert.deepEqual(['id', 'data-source-line', 'data-carve-origin'].map((name) => box.getAttribute(name)), ['q', '3', 'Sub/Inc.crv'])
+})

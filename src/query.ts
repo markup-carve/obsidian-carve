@@ -1,4 +1,5 @@
 import type { CarveMetadata } from './metadata.js'
+import { ORIGIN_ATTRIBUTE } from './render.js'
 
 /**
  * The `carve-query` fence: a read-only list of indexed Carve notes. One
@@ -66,12 +67,13 @@ export function parseQuery(text: string): { query: CarveQuery; errors: string[] 
 const folderOf = (path: string): string => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(/\.crv$/i, '')
 
-function scalars(value: unknown): string[] {
+function scalars(value: unknown, seen = new Set<unknown>()): string[] {
   if (value === null || value === undefined) return []
-  if (Array.isArray(value)) return value.flatMap(scalars)
+  // YAML aliases can make a list hold itself.
+  if (Array.isArray(value)) { if (seen.has(value)) return []; seen.add(value); return value.flatMap((item) => scalars(item, seen)) }
   if (value instanceof Date) return [value.toISOString().slice(0, 10)]
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return [String(value)]
-  return [JSON.stringify(value)]
+  try { return [JSON.stringify(value)] } catch { return [] }
 }
 
 /** Inline `#tags` and a `tags` frontmatter key, lower-cased. */
@@ -94,8 +96,9 @@ function matches(path: string, data: CarveMetadata, query: CarveQuery): boolean 
   const tags = noteTags(data)
   if (!query.tags.every((tag) => tags.some((own) => own === tag || own.startsWith(`${tag}/`)))) return false
   if (!query.folders.every((folder) => folder === '' || path.startsWith(`${folder}/`))) return false
+  // `where` reads frontmatter only, so a key named like a built-in field is still the author's.
   return query.where.every(({ key, op, value }) => {
-    const values = fieldValues(path, data, key)
+    const values = Object.hasOwn(data.properties, key) ? scalars(data.properties[key]) : []
     if (op === 'has') return values.length > 0
     const equal = values.includes(value)
     return op === '=' ? equal : !equal
@@ -155,6 +158,14 @@ export function queryElement(result: QueryResult): HTMLElement {
 /** Replaces every `carve-query` fence in `root` with its result. */
 export function renderQueries(root: HTMLElement, notes: () => Iterable<readonly [string, CarveMetadata]>): void {
   for (const code of Array.from(root.querySelectorAll<HTMLElement>(`pre > code.language-${QUERY_LANGUAGE}`))) {
-    code.parentElement?.replaceWith(queryElement(evaluateQuery(code.textContent ?? '', notes())))
+    const fence = code.parentElement
+    if (!fence) continue
+    const result = queryElement(evaluateQuery(code.textContent ?? '', notes()))
+    // Block links, Live split's caret sync and an include's origin all read these.
+    for (const name of ['id', 'data-source-line', ORIGIN_ATTRIBUTE]) {
+      const value = fence.getAttribute(name) ?? code.getAttribute(name)
+      if (value !== null) result.setAttribute(name, value)
+    }
+    fence.replaceWith(result)
   }
 }

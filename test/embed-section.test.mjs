@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { embedFragment, renderCarveSection } from '../dist-test/embed-section.js'
 import { renderCarve } from '../dist-test/render.js'
+import { DEFAULT_EXTENSIONS } from '../dist-test/standard-extensions.js'
 
 const plan = '= Plan\n\nIntro\n\n{#scope}\n== Scope\n\nIn scope.\n\n=== Detail\n\nDeep.\n\n== Budget\n\nMoney.\n\n{#note}\nA note.\n\nAfter.\n'
 
@@ -58,4 +59,16 @@ test('generated section variants select exactly the blocks under the heading', (
     assert.equal(renderCarveSection(source, `part-${at}`), null)
   }
   assert.equal(checked, 180)
+})
+
+test('an include inside the section stays as a plain embed shows it, not a missing embed', () => {
+  const html = renderCarveSection('= T\n\n== Scope\n\nx\n\n{{ Other.crv }}\n\n== B\n\ny\n', 'Scope')
+  assert.equal(html, '<section id="Scope">\n  <h2>Scope</h2>\n  <p>x</p>\n  <p>{{ Other.crv }}</p>\n</section>')
+})
+
+test('section ids come from the extensions the section renders with', () => {
+  const source = '= T\n\n== How :cite[Doe] works\n\nbody\n'
+  const settings = { ...DEFAULT_EXTENSIONS }
+  const id = renderCarve(source, settings).match(/<section id="([^"]+)">\s*<h2/)[1]
+  assert.match(renderCarveSection(source, id, settings), /<h2>How/)
 })

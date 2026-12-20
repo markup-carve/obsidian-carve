@@ -45,10 +45,13 @@ test('turning citations off leaves the core fallback', () => {
 
 test('completion starts after :cite[ and after each ;', () => {
   const at = (text) => citeContext(text, text.length)
-  assert.deepEqual(at('See :cite['), { from: 10, query: '' })
-  assert.deepEqual(at('See :cite[do'), { from: 10, query: 'do' })
-  assert.deepEqual(at('See :cite[doe2019; ro'), { from: 19, query: 'ro' })
-  assert.deepEqual(at('See :cite[doe2019;ro'), { from: 18, query: 'ro' })
+  assert.deepEqual(at('See :cite['), { from: 10, to: 10, query: '' })
+  assert.deepEqual(at('See :cite[do'), { from: 10, to: 12, query: 'do' })
+  assert.deepEqual(at('See :cite[doe2019; ro'), { from: 19, to: 21, query: 'ro' })
+  assert.deepEqual(at('See :cite[doe2019;ro'), { from: 18, to: 20, query: 'ro' })
+  const editing = 'See :cite[doe2019; roe] now'
+  assert.deepEqual(citeContext(editing, 12), { from: 10, to: 17, query: 'do' })
+  assert.deepEqual(citeContext(editing, 20), { from: 19, to: 22, query: 'r' })
   assert.equal(at('See :cite[doe2019] and'), null)
   assert.equal(at('See :cit[do'), null)
   assert.equal(at('```\n:cite[do'), null)
