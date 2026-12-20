@@ -447,7 +447,7 @@ export function frontmatterTagEdits(source: string, from: string, to: string): S
     // Numbers and YAML tags (`!custom`) would not keep their spelling through a rewrite of the whole list.
     const raw = text.slice(entry.valueFrom, entry.valueTo)
     const respelled = numberTokens(found, entry).some((token) => String(Number(token)) !== token)
-    const merged = entry.commented || respelled || (body.format === 'yaml' && raw.includes('!')) ? null : mergedTags(found.values[entry.key], from, to)
+    const merged = entry.commented || entry.tagged || respelled || inexactKeys(found).has(entry.key) || (body.format === 'yaml' && raw.includes('!')) ? null : mergedTags(found.values[entry.key], from, to)
     if (merged) {
       edits.push(body.format === 'json' ? inBody(found, entry.valueFrom, entry.valueTo, JSON.stringify(merged)) : inBody(found, entry.from, entry.to, serializeEntry(body.format, entry.key, merged, undefined, entry.flow)))
       continue

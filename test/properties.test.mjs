@@ -329,3 +329,10 @@ test('review round 22: respelled numbers and YAML tags are read-only', () => {
   assert.deepEqual([...inexactProperties('---toml\nvalues = [1.0, 2.0]\nn = 3\n---\n')], ['values'])
   assert.deepEqual([...inexactProperties('---\nitems: [!ref post, other]\nplain: [a]\n---\n')], ['items'])
 })
+
+test('review round 23: tagged collections and hex numbers keep their spelling in a merge', () => {
+  const yaml = '---\ntags: !custom [old, new]\n---\n'
+  assert.match(applyAll(yaml, frontmatterTagEdits(yaml, 'old', 'new')), /!custom/)
+  const toml = '---toml\ntags = ["old", "new", 0x10]\n---\n'
+  assert.match(applyAll(toml, frontmatterTagEdits(toml, 'old', 'new')), /0x10/)
+})
