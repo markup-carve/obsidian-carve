@@ -32,7 +32,7 @@ import { imageSourceForPath, pastedImageExtension, pastedImageName } from './sou
 import { pasteRanges, startPasteRange, stopPasteRange } from './source-paste-range'
 import { runSourceFold, sourceFolding } from './source-fold'
 import { sourceEditorSetup } from './source-setup'
-import { footnoteBody } from './footnote-hover'
+import { EMBED_BODY, footnoteBody } from './footnote-hover'
 import { blockForLine, lineForClick, revealInPreview } from './split-sync'
 import { editorConfig } from './editor-config'
 import { vim } from '@replit/codemirror-vim'
@@ -144,7 +144,7 @@ export class CarveView extends TextFileView implements HoverParent {
     if (Platform.isMobile) { this.issueAction = this.addAction('alert-triangle', 'Carve issues', () => showIssueNotice(this.issues)); this.issueAction.hide() }
     // Index writes include this view's own debounced saves. Redrawing an active
     // editor here would destroy its selection and browser undo history.
-    this.registerEvent(this.plugin.index.on('changed', () => { if (this.mode === 'preview') void this.draw(); else if (this.mode === 'split' && this.splitPreview) refreshQueries(this.splitPreview, () => this.plugin.index.all()) }))
+    this.registerEvent(this.plugin.index.on('changed', () => { if (this.mode === 'preview') void this.draw(); else if (this.mode === 'split' && this.splitPreview) this.refreshSplitQueries(this.splitPreview) }))
     this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf) => { if (leaf !== this.leaf) this.releaseHeldRender() }))
     this.registerEvent(this.app.metadataCache.on('resolved', () => { if (this.mode !== 'visual') { if (this.resolveTimer !== null) window.clearTimeout(this.resolveTimer); this.resolveTimer = window.setTimeout(() => { this.resolveTimer = null; this.refreshLinks() }, 120) } }))
   }
@@ -176,6 +176,11 @@ export class CarveView extends TextFileView implements HoverParent {
    * In split mode only the preview pane is redrawn, because `draw()` destroys
    * and rebuilds the editor.
    */
+  /** An embedded note's query may itself have changed, so only the note's own queries refresh in place. */
+  private refreshSplitQueries(preview: HTMLElement): void {
+    if (preview.querySelector(`${EMBED_BODY} .carve-query`)) this.redraw()
+    else refreshQueries(preview, () => this.plugin.index.all())
+  }
   redraw(): void {
     if (this.mode === 'preview') void this.draw()
     // A held preview renders the latest source and dependencies when the hold releases.

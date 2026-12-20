@@ -6,7 +6,8 @@ import { ORIGIN_ATTRIBUTE } from './render.js'
  * `key: value` per line; filters combine with AND.
  */
 export const QUERY_LANGUAGE = 'carve-query'
-const QUERY_ATTRIBUTE = 'data-carve-query'
+// Only boxes renderQueries made: an authored element can carry any class or data attribute.
+const definitions = new WeakMap<Element, string>()
 
 type Condition = { key: string; op: 'has' | '=' | '!='; value: string }
 export interface CarveQuery {
@@ -168,7 +169,7 @@ export function renderQueries(root: HTMLElement, notes: () => Iterable<readonly 
     const fence = code.parentElement
     if (!fence) continue
     const result = queryElement(evaluateQuery(code.textContent ?? '', notes()))
-    result.setAttribute(QUERY_ATTRIBUTE, code.textContent ?? '')
+    definitions.set(result, code.textContent ?? '')
     // Block links, Live split's caret sync and an include's origin all read these.
     for (const name of ['id', 'data-source-line', ORIGIN_ATTRIBUTE]) {
       const value = fence.getAttribute(name) ?? code.getAttribute(name)
@@ -180,7 +181,8 @@ export function renderQueries(root: HTMLElement, notes: () => Iterable<readonly 
 
 /** Re-evaluates rendered results in place, so the rest of the preview keeps its scroll and state. */
 export function refreshQueries(root: HTMLElement, notes: () => Iterable<readonly [string, CarveMetadata]>): void {
-  for (const box of Array.from(root.querySelectorAll<HTMLElement>(`.carve-query[${QUERY_ATTRIBUTE}]`))) {
-    box.replaceChildren(...Array.from(queryElement(evaluateQuery(box.getAttribute(QUERY_ATTRIBUTE) ?? '', notes())).childNodes))
+  for (const box of Array.from(root.querySelectorAll<HTMLElement>('.carve-query'))) {
+    const definition = definitions.get(box)
+    if (definition !== undefined) box.replaceChildren(...Array.from(queryElement(evaluateQuery(definition, notes())).childNodes))
   }
 }

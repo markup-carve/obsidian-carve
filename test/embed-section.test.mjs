@@ -77,3 +77,11 @@ test('the index spelling of a heading with an extension still finds it', () => {
   const source = '= T\n\n{#fixed}\n== How :cite[Doe] works\n\nbody\n'
   assert.match(renderCarveSection(source, 'How Doe works', { ...DEFAULT_EXTENSIONS }), /<section id="fixed">/)
 })
+
+test('the index spelling of a generated heading id maps to the preview heading on that line', () => {
+  const source = '= T\n\n== How :cite[Doe] works\n\nbody\n\n== How-Doe-works\n\nother\n'
+  const settings = { ...DEFAULT_EXTENSIONS }
+  const html = renderCarveSection(source, 'How Doe works', settings)
+  assert.match(html, /body/)
+  assert.doesNotMatch(html, /other/)
+})

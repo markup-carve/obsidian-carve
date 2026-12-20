@@ -40,8 +40,11 @@ export function citeContext(source: string, head: number): { from: number; to: n
   const keys = match[1]
   const last = keys.slice(keys.lastIndexOf(';') + 1)
   const query = last.trimStart()
-  // Accepting a key replaces the rest of the key under the caret, never prose after an unclosed one.
-  const rest = (/^[\p{L}\p{N}_\-:.+/]*/u.exec(source.slice(head))?.[0] ?? '').replace(/[.:]+$/, '')
+  // Accepting a key replaces the rest of the key under the caret: up to the next `;` or `]` in a closed
+  // citation, and only key characters in an unclosed one, so the prose after it stays.
+  const after = source.slice(head, source.indexOf('\n', head) < 0 ? source.length : source.indexOf('\n', head))
+  const closed = /^[^[\]]*\]/.test(after)
+  const rest = closed ? /^[^;\]]*/.exec(after)![0].trimEnd() : (/^[\p{L}\p{N}_\-:.+/@]*/u.exec(after)?.[0] ?? '').replace(/[.:]+$/, '')
   return { from: head - query.length, to: head + rest.length, query }
 }
 

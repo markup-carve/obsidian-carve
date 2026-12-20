@@ -56,6 +56,8 @@ test('completion starts after :cite[ and after each ;', () => {
   assert.deepEqual(citeContext(unclosed, 12), { from: 10, to: 12, query: 'do' })
   assert.deepEqual(citeContext('See :cite[doe2019. Then', 12), { from: 10, to: 17, query: 'do' })
   assert.deepEqual(citeContext('See :cite[do then', 12), { from: 10, to: 12, query: 'do' })
+  assert.deepEqual(citeContext('See :cite[Doe@2000] x', 12), { from: 10, to: 18, query: 'Do' })
+  assert.deepEqual(citeContext('See :cite[a; Doe 2000 ; b]', 15), { from: 13, to: 21, query: 'Do' })
   assert.equal(at('See :cite[doe2019] and'), null)
   assert.equal(at('See :cit[do'), null)
   assert.equal(at('```\n:cite[do'), null)

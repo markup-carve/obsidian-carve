@@ -112,3 +112,10 @@ test('a refresh re-evaluates results in place and keeps the box', () => {
   assert.deepEqual([...box.querySelectorAll('a')].map((link) => link.textContent), ['Alpha'])
   assert.equal(box.id, 'q')
 })
+
+test('an authored element that looks like a result is never refreshed', () => {
+  const root = document.createElement('div')
+  root.innerHTML = '<p class="carve-query" data-carve-query="tag: work">Authored text</p>'
+  refreshQueries(root, () => notes)
+  assert.equal(root.textContent, 'Authored text')
+})
