@@ -224,3 +224,13 @@ test('review round 9: multi-line single quotes, TOML datetimes, no-break spaces'
   const nbsp = '---\ntitle: Hello\u00a0\nnext: 1\n---\n'
   assert.deepEqual(propertyValues(apply(nbsp, setProperty(nbsp, 'title', ''))), { title: '', next: 1 })
 })
+
+test('review round 10: TOML sub-millisecond literals, flow lists with comments, impossible days', () => {
+  const toml = '---toml\nat = 2026-01-01T10:00:23.000123+01:00\n---\n'
+  assert.equal(propertyValues(toml).at, '2026-01-01T10:00:23.000123+01:00')
+  assert.equal(apply(toml, setProperty(toml, 'at', '2026-01-02T10:00:23.000123+01:00', 'datetime')), toml.replace('01T', '02T'))
+  const flow = '---\ntags: [old] # keep\nnext: 1\n---\n'
+  const added = apply(flow, setProperty(flow, 'tags', ['old', 'x']))
+  assert.equal(added, '---\ntags: [old, x] # keep\nnext: 1\n---\n')
+  assert.ok(!(setProperty(added, 'tags', ['old']) instanceof Error))
+})

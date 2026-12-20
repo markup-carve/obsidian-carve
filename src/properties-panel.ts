@@ -49,7 +49,9 @@ function valueEditor(view: CarveView, parent: HTMLElement, key: string, value: u
     return
   }
   // The picker holds minutes and no offset, so a value with seconds or an offset is edited as text instead of being cut.
-  const picker = type === 'datetime' ? (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text) || !text ? 'datetime-local' : 'text') : type === 'date' && text && !/^\d{4}-\d{2}-\d{2}$/.test(text) ? 'text' : type
+  // A picker blanks a value it cannot hold (`2025-02-30`), so only a real calendar day gets one.
+  const realDay = (day: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`)) && new Date(`${day}T00:00:00Z`).toISOString().startsWith(day)
+  const picker = type === 'datetime' ? (!text || (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text) && realDay(text.slice(0, 10))) ? 'datetime-local' : 'text') : type === 'date' && text && !realDay(text) ? 'text' : type
   const input = parent.createEl('input', { type: picker, attr: { 'aria-label': key } })
   input.value = text
   // Committed on change, not per keystroke: every edit redraws the inspector.

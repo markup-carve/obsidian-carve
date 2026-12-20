@@ -19,17 +19,22 @@ function content(source: string, node: Node): string {
 export function collectReviewItems(source: string, document: DocumentNode = parse(source, { positions: true })): ReviewItem[] {
   const nodes = mappedNodes(source, document).filter((node) => ['insert', 'delete', 'highlight', 'critic_comment'].includes(node.type)).sort((a, b) => a.start - b.start)
   const items: ReviewItem[] = []
+  // The latest item ending at each offset, so a reply finds the change it follows without scanning back.
+  const byEnd = new Map<number, ReviewItem>()
+  const push = (item: ReviewItem): void => { items.push(item); byEnd.set(item.to, item) }
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i]
     if (node.type === 'highlight') continue
     if (node.type === 'critic_comment') {
       // Match by end offset: with nesting, the change ending here can be an outer one collected before the inner.
-      const previous = [...items].reverse().find((item) => item.to === node.start)
+      const previous = byEnd.get(node.start)
       if (previous && !(nodes[i - 1]?.type === 'highlight' && nodes[i - 1].end === node.start)) {
-        previous.replies.push({ from: node.start, to: node.end, text: content(source, node), ...metadata(node) }); previous.to = node.end
+        previous.replies.push({ from: node.start, to: node.end, text: content(source, node), ...metadata(node) })
+        if (byEnd.get(previous.to) === previous) byEnd.delete(previous.to)
+        previous.to = node.end; byEnd.set(previous.to, previous)
       } else {
         const anchor = nodes[i - 1]?.type === 'highlight' && nodes[i - 1].end === node.start ? nodes[i - 1] : undefined
-        items.push({ kind: 'comment', from: anchor?.start ?? node.start, to: node.end, markTo: node.end, anchor: anchor ? content(source, anchor) : undefined, new: content(source, node), ...metadata(node), replies: [] })
+        push({ kind: 'comment', from: anchor?.start ?? node.start, to: node.end, markTo: node.end, anchor: anchor ? content(source, anchor) : undefined, new: content(source, node), ...metadata(node), replies: [] })
       }
       continue
     }
@@ -37,8 +42,8 @@ export function collectReviewItems(source: string, document: DocumentNode = pars
       const insertion = nodes[++i]
       const removed = metadata(node), added = metadata(insertion)
       const differs = (removed.author || removed.datetime) && (added.author || added.datetime) && (removed.author !== added.author || removed.datetime !== added.datetime)
-      items.push({ kind: 'replace', from: node.start, to: insertion.end, markTo: insertion.end, old: content(source, node), new: content(source, insertion), ...removed, ...added, ...(differs ? { deleted: removed } : {}), replies: [] })
-    } else items.push({ kind: node.type as 'insert' | 'delete', from: node.start, to: node.end, markTo: node.end, ...(node.type === 'insert' ? { new: content(source, node) } : { old: content(source, node) }), ...metadata(node), replies: [] })
+      push({ kind: 'replace', from: node.start, to: insertion.end, markTo: insertion.end, old: content(source, node), new: content(source, insertion), ...removed, ...added, ...(differs ? { deleted: removed } : {}), replies: [] })
+    } else push({ kind: node.type as 'insert' | 'delete', from: node.start, to: node.end, markTo: node.end, ...(node.type === 'insert' ? { new: content(source, node) } : { old: content(source, node) }), ...metadata(node), replies: [] })
   }
   return items
 }

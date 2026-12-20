@@ -3,7 +3,7 @@ import type CarvePlugin from './main.js'
 import { TASK_STATES, type CarveTask } from './tasks.js'
 import { extractVaultMetadata } from './metadata.js'
 import { filterTasks, reviewMarkNotes, vaultTags, type StateFilter } from './vault-lists.js'
-import { frontmatterTagMissed, renameTagEdits, validTagName } from './tag-rename.js'
+import { renameTagEdits, tagRenameMissed, validTagName } from './tag-rename.js'
 import { textInputModal } from './text-input-modal.js'
 import { CARVE_VIEW_TYPE, CarveView } from './carve-view.js'
 import { applyLinkEdits } from './rename-links.js'
@@ -64,6 +64,10 @@ export class CarveTasksView extends IndexView {
       const exact = tasks.filter((item) => item.state === task.state && JSON.stringify(item.dates) === JSON.stringify(task.dates))
       const nearest = (exact.length ? exact : tasks).sort((a, b) => Math.abs(a.line - task.line) - Math.abs(b.line - task.line))[0]
       if (nearest) offset = nearest.offset
+      // Revealed in the leaf the offset was read from, not one openCarve would pick by itself.
+      this.app.workspace.setActiveLeaf(view.leaf, { focus: true })
+      view.revealOffset(offset)
+      return
     }
     await this.plugin.openCarve(path, offset)
   }
@@ -126,7 +130,7 @@ export async function renameTag(plugin: CarvePlugin, from: string): Promise<void
       const views = plugin.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).filter((view): view is CarveView => view instanceof CarveView && view.file === file)
       // Of several leaves on one note, the one with unsaved edits is the note.
       const view = changedBuffer(views, cached)
-      if (frontmatterTagMissed(view?.getViewData() ?? cached, from, to)) missed.push(file.path)
+      if (tagRenameMissed(view?.getViewData() ?? cached, from, to)) missed.push(file.path)
       if (view) { if (view.rewriteSource((source) => renameTagEdits(source, from, to))) { await view.save(); notes++ } continue }
       // `process` writes even an unchanged file, so a note without the tag is not touched.
       if (!renameTagEdits(cached, from, to).length) continue
@@ -134,6 +138,6 @@ export async function renameTag(plugin: CarvePlugin, from: string): Promise<void
       notes++
     } catch (error) { failed.push(file.path); console.error(`Carve: renaming #${from} in ${file.path} failed`, error) }
   }
-  const problems = [failed.length ? `${plural(failed.length, 'note')} could not be changed: ${failed.join(', ')}.` : '', missed.length ? `Frontmatter that can only be edited in the source still has #${from}: ${missed.join(', ')}.` : ''].filter(Boolean)
+  const problems = [failed.length ? `${plural(failed.length, 'note')} could not be changed: ${failed.join(', ')}.` : '', missed.length ? `#${from} is left where a rename would break the note (a reference link label, or frontmatter edited in the source): ${missed.join(', ')}.` : ''].filter(Boolean)
   new Notice([`Renamed #${from} to #${to} in ${plural(notes, 'Carve note')}.`, ...problems].join(' '), problems.length ? 10000 : undefined)
 }

@@ -30,13 +30,13 @@ export function renameTagEdits(source: string, from: string, to: string): Source
   return [...frontmatterTagEdits(source, from, to), ...edits].sort((a, b) => a.from - b.from)
 }
 
-/** True when the note's frontmatter still names the tag after the rename: a shape the splice editor leaves alone. */
-export function frontmatterTagMissed(source: string, from: string, to: string): boolean {
-  if (!source.includes('---')) return false
-  const after = applyLinkEdits(source, renameTagEdits(source, from, to))
-  const { properties } = extractMetadata(after)
+/** True when the note still has the tag after the rename: a reference link label, or frontmatter the splice editor leaves alone. */
+export function tagRenameMissed(source: string, from: string, to: string): boolean {
+  if (!source.includes(from)) return false
+  const after = extractMetadata(applyLinkEdits(source, renameTagEdits(source, from, to)))
+  if (after.tags.includes(from)) return true
   return ['tags', 'tag'].some((key) => {
-    const value = properties[key]
+    const value = after.properties[key]
     // A list element is one tag; only a plain string is split, as the picker reads them.
     const items = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,\s]+/) : []
     return items.some((item) => typeof item === 'string' && renamedTag(item.replace(/^#/, ''), from, from) !== null)

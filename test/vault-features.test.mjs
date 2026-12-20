@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { extractVaultMetadata as extractMetadata } from '../dist-test/metadata.js'
 import { isOpenTask } from '../dist-test/tasks.js'
-import { frontmatterTagMissed, renameTagEdits, validTagName } from '../dist-test/tag-rename.js'
+import { tagRenameMissed, renameTagEdits, validTagName } from '../dist-test/tag-rename.js'
 
 const apply = (source, edits) => [...edits].sort((a, b) => b.from - a.from).reduce((text, edit) => text.slice(0, edit.from) + edit.insert + text.slice(edit.to), source)
 
@@ -60,9 +60,9 @@ test('vault lists sort review notes by count and filter tasks by state and tag',
 test('review round 2: wiki fragments, unreachable frontmatter, task blocks, comments, CRLF offsets', () => {
   const wiki = '[[Note #old|here #old]] and #old'
   assert.equal(apply(wiki, renameTagEdits(wiki, 'old', 'new')), '[[Note #old|here #new]] and #new')
-  assert.equal(frontmatterTagMissed('---\n{tags: [old]}\n---\n#old', 'old', 'new'), true)
-  assert.equal(frontmatterTagMissed('---\ntags: [old]\n---\n#old', 'old', 'new'), false)
-  assert.equal(frontmatterTagMissed('---\ntags: >-\n  old\n---\n', 'old', 'new'), true)
+  assert.equal(tagRenameMissed('---\n{tags: [old]}\n---\n#old', 'old', 'new'), true)
+  assert.equal(tagRenameMissed('---\ntags: [old]\n---\n#old', 'old', 'new'), false)
+  assert.equal(tagRenameMissed('---\ntags: >-\n  old\n---\n', 'old', 'new'), true)
   const tasks = extractMetadata('- [ ] # Heading #work\n- [ ] Call {% private %} Alice\n').tasks
   assert.deepEqual(tasks.map((task) => [task.text, task.tags]), [['Heading #work', ['work']], ['Call  Alice', []]])
   const crlf = 'a\r\n\r\n- [ ] one\r\n- [ ] two\r\n'
@@ -107,4 +107,14 @@ test('review round 8: admonition task titles, empty tags, explicit references', 
 
 test('review round 9: only tags on the task line file the task', () => {
   assert.deepEqual(extractMetadata('- [ ] Ship #now\n  Background #later\n').tasks[0].tags, ['now'])
+})
+
+test('review round 10: reference labels are reported, images label tasks, many comments count fast', () => {
+  assert.equal(tagRenameMissed('[see #old][] and #old\n\n[see #old]: place.crv\n', 'old', 'new'), true)
+  assert.equal(tagRenameMissed('#old only', 'old', 'new'), false)
+  assert.equal(extractMetadata('- [ ] ![Book the tickets](plane.svg)\n').tasks[0].text, 'Book the tickets')
+  const comments = 'x {#c#} '.repeat(20000)
+  const started = performance.now()
+  assert.equal(extractMetadata(comments).reviewMarks, 20000)
+  assert.ok(performance.now() - started < 5000)
 })

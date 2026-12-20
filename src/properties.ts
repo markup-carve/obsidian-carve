@@ -16,7 +16,7 @@ export interface FrontmatterBody { format: FrontmatterFormat; from: number; to: 
  * One top-level key. `from`/`to` cover the key through its value on the note's
  * text; untouched keys are never re-serialized, so they stay byte-for-byte.
  */
-interface Entry { key: string; keyFrom: number; keyTo: number; valueFrom: number; valueTo: number; from: number; to: number; /** A comment sits inside the entry, so rewriting it whole would drop that comment. */ commented: boolean }
+interface Entry { key: string; keyFrom: number; keyTo: number; valueFrom: number; valueTo: number; from: number; to: number; /** A comment sits inside the entry, so rewriting it whole would drop that comment. */ commented: boolean; /** A YAML flow list keeps its style, and with it a trailing comment's place. */ flow?: boolean }
 /** `end` is where a new top-level key goes; `values` is the whole body, parsed. */
 interface Parsed { entries: Entry[]; end: number; values: Record<string, unknown> }
 interface Located extends Parsed { body: FrontmatterBody; text: string; eol: string }
@@ -79,7 +79,7 @@ function yamlEntries(text: string): Parsed | Error {
     if (own) visit(own, { Node: (_, node) => { if (node.commentBefore || (node !== own && node.comment)) commented = true } })
     // A flow list or block scalar can hold its own comment inside its range: `[a, # note` or `>- # note`.
     if (own && 'comment' in own && own.comment && /(?:^|\s)#/.test(text.slice(valueFrom, valueTo))) commented = true
-    entries.push({ key: name, keyFrom, keyTo, valueFrom, valueTo, from: keyFrom, to: valueTo, commented })
+    entries.push({ key: name, keyFrom, keyTo, valueFrom, valueTo, from: keyFrom, to: valueTo, commented, flow: isSeq(own) && own.flow === true })
   }
   return { entries, end: yamlEnd(text), values: record(document.toJS()) }
 }
@@ -113,7 +113,12 @@ function tomlEntries(text: string): Parsed | Error {
     const comments = tomlComments(span)
     const trailing = comments.at(-1) ?? -1
     const valueEnd = at + (trailing >= span.lastIndexOf('\n') + 1 ? trailing : span.length)
-    entries.push({ key: Object.keys(parsed)[0] ?? '', keyFrom: at, keyTo: at + key[1].length, valueFrom, valueTo: trimEnd(text, valueFrom, valueEnd), from: at, to: trimEnd(text, at, valueEnd), commented: comments.some((start) => start < valueEnd - at) })
+    const name = Object.keys(parsed)[0] ?? ''
+    const valueTo = trimEnd(text, valueFrom, valueEnd)
+    // A date or datetime is edited as its literal: a Date drops digits past the millisecond.
+    const literal = text.slice(valueFrom, valueTo)
+    if (values[name] instanceof Date && /^\d{4}-\d{2}-\d{2}/.test(literal)) values[name] = literal
+    entries.push({ key: name, keyFrom: at, keyTo: at + key[1].length, valueFrom, valueTo, from: at, to: trimEnd(text, at, valueEnd), commented: comments.some((start) => start < valueEnd - at) })
     at += span.length + 1
     index = end + 1
   }
@@ -202,10 +207,11 @@ function serializeValue(format: FrontmatterFormat, value: PropertyValue, type?: 
   return trimLines(stringifyYaml(value))
 }
 
-function serializeEntry(format: FrontmatterFormat, key: string, value: PropertyValue, type?: PropertyType): string {
+function serializeEntry(format: FrontmatterFormat, key: string, value: PropertyValue, type?: PropertyType, flow = false): string {
   if (format === 'json') return `${JSON.stringify(key)}: ${serializeValue(format, value, type)}`
   if (format === 'toml') return `${tomlKey(key)} = ${serializeValue(format, value, type)}`
-  // Lists go in block style, the form Obsidian writes.
+  if (flow && Array.isArray(value)) return `${trimLines(stringifyYaml({ [key]: null })).replace(/: null$/, '')}: ${trimLines(stringifyYaml(value, { collectionStyle: 'flow', flowCollectionPadding: false }))}`
+  // New lists go in block style, the form Obsidian writes.
   return trimLines(stringifyYaml({ [key]: value }))
 }
 
@@ -245,7 +251,7 @@ export function setProperty(source: string, key: string, value: PropertyValue, t
     // A rewrite of the whole entry would drop a comment inside it.
     if (body.format !== 'json' && entry.commented) return new Error(`${key} has comments in its value. Edit it in the source.`)
     if (body.format === 'json') return inBody(found, entry.valueFrom, entry.valueTo, serializeValue('json', value, type))
-    return inBody(found, entry.from, entry.to, serializeEntry(body.format, key, value, type))
+    return inBody(found, entry.from, entry.to, serializeEntry(body.format, key, value, type, entry.flow))
   }
   if (key in found.values) return new Error(`${key} is a table. Edit it in the source.`)
   if (body.format === 'json') {
@@ -362,7 +368,7 @@ export function frontmatterTagEdits(source: string, from: string, to: string): S
     // A merge rewrites the whole entry, so an entry with a comment keeps its tokens (and the duplicate) instead.
     const merged = entry.commented ? null : mergedTags(found.values[entry.key], from, to)
     if (merged) {
-      edits.push(body.format === 'json' ? inBody(found, entry.valueFrom, entry.valueTo, JSON.stringify(merged)) : inBody(found, entry.from, entry.to, serializeEntry(body.format, entry.key, merged)))
+      edits.push(body.format === 'json' ? inBody(found, entry.valueFrom, entry.valueTo, JSON.stringify(merged)) : inBody(found, entry.from, entry.to, serializeEntry(body.format, entry.key, merged, undefined, entry.flow)))
       continue
     }
     if (body.format === 'yaml') {
