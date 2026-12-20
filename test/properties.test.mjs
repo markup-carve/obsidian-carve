@@ -287,3 +287,10 @@ test('review round 15: string digits, trailing comments, local times', () => {
   assert.equal(propertyType(time, 'date'), null)
   assert.equal(propertyType(time, 'datetime'), null)
 })
+
+test('review round 16: YAML number tokens, multi-line tags', () => {
+  assert.deepEqual([...inexactProperties('---\ntags: [old, new, phrase 1, 1.000000000000000001]\n---\n')], ['tags'])
+  assert.deepEqual([...inexactProperties('---\nn: 0.10000000000000001\nm: 0.5\n---\n')], ['n'])
+  const multi = '---\ntags:\n  - old\n  - new\n  - "a\\n\\n"\n---\n'
+  assert.equal(propertyValues(applyAll(multi, frontmatterTagEdits(multi, 'old', 'new'))).tags[2], 'a\n\n')
+})

@@ -16,7 +16,7 @@ export interface FrontmatterBody { format: FrontmatterFormat; from: number; to: 
  * One top-level key. `from`/`to` cover the key through its value on the note's
  * text; untouched keys are never re-serialized, so they stay byte-for-byte.
  */
-interface Entry { key: string; keyFrom: number; keyTo: number; valueFrom: number; valueTo: number; from: number; to: number; /** A comment sits inside the entry, so rewriting it whole would drop that comment. */ commented: boolean; /** A YAML flow list keeps its style, and with it a trailing comment's place. */ flow?: boolean }
+interface Entry { key: string; keyFrom: number; keyTo: number; valueFrom: number; valueTo: number; from: number; to: number; /** A comment sits inside the entry, so rewriting it whole would drop that comment. */ commented: boolean; /** A YAML flow list keeps its style, and with it a trailing comment's place. */ flow?: boolean; /** YAML number tokens as written. */ numbers?: string[] }
 /** `end` is where a new top-level key goes; `values` is the whole body, parsed. */
 interface Parsed { entries: Entry[]; end: number; values: Record<string, unknown> }
 interface Located extends Parsed { body: FrontmatterBody; text: string; eol: string }
@@ -79,7 +79,10 @@ function yamlEntries(text: string): Parsed | Error {
     if (own) visit(own, { Node: (_, node) => { if (node.commentBefore || (node !== own && node.comment)) commented = true } })
     // A flow list or block scalar can hold its own comment inside its range: `[a, # note` or `>- # note`.
     if (own && 'comment' in own && own.comment && /(?:^|\s)#/.test(text.slice(valueFrom, valueTo))) commented = true
-    entries.push({ key: name, keyFrom, keyTo, valueFrom, valueTo, from: keyFrom, to: valueTo, commented, flow: isSeq(own) && own.flow === true })
+    // Each number's own token, so digits inside a plain string (`phrase 1`) cannot vouch for it.
+    const numbers: string[] = []
+    if (own) visit(own, { Scalar: (_, node) => { if (typeof node.value === 'number' && node.range) numbers.push(text.slice(node.range[0], node.range[1])) } })
+    entries.push({ key: name, keyFrom, keyTo, valueFrom, valueTo, from: keyFrom, to: valueTo, commented, flow: isSeq(own) && own.flow === true, numbers })
   }
   return { entries, end: yamlEnd(text), values: record(document.toJS()) }
 }
@@ -259,7 +262,7 @@ function inexactKeys(found: Located): Set<string> {
     const raw = found.text.slice(entry.valueFrom, entry.valueTo).replace(/"(?:\\.|[^"\\\n])*"|'[^'\n]*'/g, '""')
     // Each token answers for one number, so an exact `0.1` cannot vouch for a rounded twin.
     // Only a standalone token is a number; the digits of a plain string such as `v0.1` are not.
-    const written = [...raw.matchAll(/(?:^|[^\w.+-])([+-]?(?:\d[\d_]*)?\.?[\d_]+(?:[eE][+-]?\d+)?)(?![\w.])/g)].map((match) => decimalKey(match[1] ?? ''))
+    const written = entry.numbers ? entry.numbers.map(decimalKey) : [...raw.matchAll(/(?:^|[^\w.+-])([+-]?(?:\d[\d_]*)?\.?[\d_]+(?:[eE][+-]?\d+)?)(?![\w.])/g)].map((match) => decimalKey(match[1] ?? ''))
     if (numbers.some((number) => { const at = written.indexOf(decimalKey(String(number))); if (at < 0) return true; written.splice(at, 1); return false })) keys.add(entry.key)
   }
   return keys
@@ -403,7 +406,8 @@ function directStrings(value: string, json: boolean): { at: number; raw: string;
 /** The tag list after the rename when it would hold a tag twice, so the merged list replaces the entry. */
 function mergedTags(value: unknown, from: string, to: string): Array<string | number> | null {
   // Other scalars (a year in the list) stay as they are; nested values make the list one the editor does not rewrite.
-  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string' || typeof item === 'number')) return null
+  // A multi-line string would come back as a block scalar that may not keep its trailing line breaks.
+  if (!Array.isArray(value) || !value.every((item): item is string | number => (typeof item === 'string' && !item.includes('\n')) || typeof item === 'number')) return null
   const renamed = value.map((item) => typeof item === 'string' ? renamedTagText(item, from, to, false) ?? item : item)
   const produced = new Set(renamed.filter((item, index) => item !== value[index]).map((item) => bare(String(item))))
   const seen = new Set<string>()

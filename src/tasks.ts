@@ -17,6 +17,8 @@ interface TreeNode { type?: string; children?: TreeNode[]; title?: unknown; valu
 interface InlineNode extends TreeNode { fallback?: TreeNode[]; target?: unknown; href?: unknown; text?: unknown; glyph?: unknown; key?: unknown; alt?: unknown }
 
 /** What a reader sees: an extension's fallback (a wiki link's label), a mention's name, an autolink's text. */
+const BLOCKS = new Set(['paragraph', 'heading', 'block_quote', 'admonition', 'div', 'list', 'list_item', 'code_block', 'table'])
+
 function inlineText(nodes: readonly InlineNode[]): string {
   return nodes.map((node): string => {
     if (node.type === 'tag' && typeof node.name === 'string') return `#${node.name}`
@@ -35,7 +37,9 @@ function inlineText(nodes: readonly InlineNode[]): string {
     if (typeof node.value === 'string') return node.value
     // A container (an admonition, also one inside a quote) keeps its title apart from its blocks.
     const title = Array.isArray(node.title) ? inlineText(node.title as TreeNode[]) : ''
-    if (node.children?.length) return title ? `${title} ${node.children.map((child) => inlineText([child])).join(' ')}` : inlineText(node.children)
+    // Inline nodes run together; blocks (a quote's paragraphs) are separated.
+    const blocks = node.children?.some((child) => BLOCKS.has(child.type ?? '')) ?? false
+    if (node.children?.length) return [title, ...(blocks ? node.children.map((child) => inlineText([child])) : [inlineText(node.children)])].filter(Boolean).join(' ')
     if (title) return title
     return node.fallback ? inlineText(node.fallback) : ''
   }).join('')

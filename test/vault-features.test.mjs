@@ -133,3 +133,8 @@ test('review round 14: a quoted admonition task keeps its title', () => {
   const task = extractMetadata('- [ ] > ::: note "Do #work [now]{due=tomorrow}"\n  > body\n  > :::\n').tasks[0]
   assert.deepEqual([task.text, task.tags, task.dates], ['Do #work now body', ['work'], { due: 'tomorrow' }])
 })
+
+test('review round 16: blocks in a task label are separated', () => {
+  const { tasks } = extractMetadata('- [ ] > Book\n  >\n  > Tickets\n- [ ] ::: note\n  a\n\n  b\n  :::\n')
+  assert.deepEqual(tasks.map((task) => task.text), ['Book Tickets', 'a b'])
+})

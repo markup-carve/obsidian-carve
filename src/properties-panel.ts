@@ -16,7 +16,14 @@ function edit(view: CarveView, make: (source: string) => SourceEdit | Error): bo
 const EMPTY: Record<PropertyType, PropertyValue> = { text: '', number: 0, checkbox: false, date: '', datetime: '', list: [] }
 
 function valueEditor(view: CarveView, parent: HTMLElement, key: string, value: unknown, type: PropertyType): void {
-  const set = (next: PropertyValue): boolean => edit(view, (source) => setProperty(source, key, next, type))
+  // The source may have changed under a held preview; a value that is no longer editable is not overwritten.
+  const set = (next: PropertyValue): boolean => edit(view, (source) => {
+    const state = propertyState(source)
+    if (state instanceof Error) return state
+    const current = state.values[key]
+    if (Object.hasOwn(state.values, key) && (state.inexact.has(key) || propertyType(current) === null)) return new Error(`${key} changed in the source. Edit it there.`)
+    return setProperty(source, key, next, type)
+  })
   const text = value instanceof Date ? dateText(value) : typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : ''
   if (type === 'list') {
     // Elements keep their own type, so removing one pill does not turn the numbers around it into text.
