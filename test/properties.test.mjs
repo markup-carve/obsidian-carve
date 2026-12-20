@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { frontmatterTagEdits, inexactProperties, propertyType, propertyValues, removeProperty, renameProperty, setProperty } from '../dist-test/properties.js'
+import { exactDecimal, frontmatterTagEdits, inexactProperties, propertyType, propertyValues, removeProperty, renameProperty, setProperty } from '../dist-test/properties.js'
 import { extractMetadata } from '../dist-test/metadata.js'
 
 const apply = (source, edit) => { if (edit instanceof Error) throw edit; return source.slice(0, edit.from) + edit.insert + source.slice(edit.to) }
@@ -264,4 +264,14 @@ test('review round 13: per-token precision, mixed-list merges, JSON escapes, inh
   assert.deepEqual(extractMetadata(applyAll(json, frontmatterTagEdits(json, 'old', 'new'))).properties.tags, ['new/child'])
   assert.ok(!(setProperty('Body', 'constructor', 'x') instanceof Error))
   assert.ok(!(renameProperty('---\na: 1\n---\n', 'a', 'toString') instanceof Error))
+})
+
+test('review round 14: rounded numbers stay out of tag merges and number edits', () => {
+  assert.deepEqual([...inexactProperties('---\nn: [0.1, 0.10000000000000001]\n---\n')], ['n'])
+  const merge = '---\ntags: [old, new, 0.10000000000000001]\n---\n'
+  assert.match(applyAll(merge, frontmatterTagEdits(merge, 'old', 'new')), /0\.10000000000000001/)
+  assert.equal(exactDecimal('0.5'), true)
+  assert.equal(exactDecimal('9007199254740993'), false)
+  assert.equal(exactDecimal('0.10000000000000001'), false)
+  assert.equal(exactDecimal('abc'), false)
 })

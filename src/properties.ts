@@ -230,6 +230,9 @@ function located(source: string): Located | Error | null {
 /** An edit inside the body: offsets move to the note, and new lines follow the note's line endings. */
 const inBody = (found: Located, from: number, to: number, insert: string): SourceEdit => ({ from: found.body.from + from, to: found.body.from + to, insert: found.eol === '\n' ? insert : insert.replace(/\n/g, found.eol) })
 
+/** True when a typed number keeps every digit as a JavaScript number. */
+export function exactDecimal(text: string): boolean { const key = decimalKey(text.trim()); return key !== null && key === decimalKey(String(Number(text))) }
+
 /** A decimal as `digits` and `exponent` with zeros trimmed, so `1e3`, `1000` and `1_000` compare equal; null for anything else. */
 function decimalKey(token: string): string | null {
   const match = /^([+-]?)(\d[\d_]*)?(?:\.([\d_]*))?(?:[eE]([+-]?\d+))?$/.exec(token)
@@ -254,8 +257,9 @@ function inexactKeys(found: Located): Set<string> {
     if (!numbers.length) continue
     // Every number needs a token in the source that is the same decimal; strings are blanked so their digits do not count.
     const raw = found.text.slice(entry.valueFrom, entry.valueTo).replace(/"(?:\\.|[^"\\\n])*"|'[^'\n]*'/g, '""')
-    const written = new Set((raw.match(/[+-]?(?:\d[\d_]*)?\.?[\d_]+(?:[eE][+-]?\d+)?/g) ?? []).map(decimalKey))
-    if (numbers.some((number) => !written.has(decimalKey(String(number))))) keys.add(entry.key)
+    // Each token answers for one number, so an exact `0.1` cannot vouch for a rounded twin.
+    const written = (raw.match(/[+-]?(?:\d[\d_]*)?\.?[\d_]+(?:[eE][+-]?\d+)?/g) ?? []).map(decimalKey)
+    if (numbers.some((number) => { const at = written.indexOf(decimalKey(String(number))); if (at < 0) return true; written.splice(at, 1); return false })) keys.add(entry.key)
   }
   return keys
 }
@@ -412,7 +416,8 @@ export function frontmatterTagEdits(source: string, from: string, to: string): S
   const edits: SourceEdit[] = []
   for (const entry of entries.filter((item) => item.key === 'tags' || item.key === 'tag')) {
     // A merge rewrites the whole entry, so an entry with a comment keeps its tokens (and the duplicate) instead.
-    const merged = entry.commented ? null : mergedTags(found.values[entry.key], from, to)
+    // A merge rewrites the whole list, so a list with a rounded number keeps its tokens instead.
+    const merged = entry.commented || inexactKeys(found).has(entry.key) ? null : mergedTags(found.values[entry.key], from, to)
     if (merged) {
       edits.push(body.format === 'json' ? inBody(found, entry.valueFrom, entry.valueTo, JSON.stringify(merged)) : inBody(found, entry.from, entry.to, serializeEntry(body.format, entry.key, merged, undefined, entry.flow)))
       continue

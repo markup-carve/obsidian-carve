@@ -128,3 +128,8 @@ test('review round 11: many wiki links and tags rename in linear-logarithmic tim
   assert.equal(renameTagEdits(source, 'work', 'job').length, 20000)
   assert.ok(performance.now() - started < 5000)
 })
+
+test('review round 14: a quoted admonition task keeps its title', () => {
+  const task = extractMetadata('- [ ] > ::: note "Do #work [now]{due=tomorrow}"\n  > body\n  > :::\n').tasks[0]
+  assert.deepEqual([task.text, task.tags, task.dates], ['Do #work now body', ['work'], { due: 'tomorrow' }])
+})

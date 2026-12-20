@@ -33,7 +33,10 @@ function inlineText(nodes: readonly InlineNode[]): string {
     // Comments are hidden in the reading view, so they stay out of the label.
     if (node.type === 'critic_comment' || node.type === 'comment') return ''
     if (typeof node.value === 'string') return node.value
-    if (node.children?.length) return inlineText(node.children)
+    // A container (an admonition, also one inside a quote) keeps its title apart from its blocks.
+    const title = Array.isArray(node.title) ? inlineText(node.title as TreeNode[]) : ''
+    if (node.children?.length) return title ? `${title} ${node.children.map((child) => inlineText([child])).join(' ')}` : inlineText(node.children)
+    if (title) return title
     return node.fallback ? inlineText(node.fallback) : ''
   }).join('')
 }
@@ -44,6 +47,7 @@ function visitInline(nodes: readonly TreeNode[], task: CarveTask, linked: (node:
     // Only a tag on the task's own line files the task under it; a continuation line is the task's notes.
     if (node.type === 'tag' && typeof node.name === 'string' && !task.tags.includes(node.name) && !linked(node) && (node.pos?.startLine ?? task.line) === task.line) task.tags.push(node.name)
     for (const [key, value] of node.attrs?.keyValues ?? []) if ((TASK_DATE_KEYS as readonly string[]).includes(key) && !task.dates[key as TaskDateKey]) task.dates[key as TaskDateKey] = value
+    if (Array.isArray(node.title)) visitInline(node.title as TreeNode[], task, linked)
     if (node.children) visitInline(node.children, task, linked)
   }
 }
@@ -52,7 +56,7 @@ function visitInline(nodes: readonly TreeNode[], task: CarveTask, linked: (node:
 function label(own: TreeNode | undefined): string {
   if (!own) return ''
   if (own.type === 'paragraph' || own.type === 'heading') return inlineText(own.children ?? []).trim()
-  return [inlineText(Array.isArray(own.title) ? own.title as TreeNode[] : []), ...(own.children ?? []).map((child) => inlineText([child]))].join(' ').replace(/\s+/g, ' ').trim()
+  return inlineText([own]).replace(/\s+/g, ' ').trim()
 }
 
 /** Every task item, nested ones included; only the item's own first block counts, not its sub-items. */
@@ -77,7 +81,7 @@ export function tasksFromDocument(document: DocumentNode, source: string, skip: 
         // The item's own first block (a paragraph, heading or quote); its sub-list holds other tasks.
         const own = (node.children ?? []).find((child) => child.type !== 'list')
         // An admonition keeps its title apart from its children.
-        const inline = [...(Array.isArray(own?.title) ? own.title as TreeNode[] : []), ...(own?.children ?? [])]
+        const inline = own ? [own] : []
         const task: CarveTask = { line: node.pos.startLine ?? 1, offset: offset(node.pos.startOffset), state: TASK_STATES[mark] ?? 'other', text: label(own), tags: [], dates: {} }
         visitInline(inline, task, linked)
         tasks.push(task)

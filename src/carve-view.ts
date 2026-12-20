@@ -718,6 +718,8 @@ export class CarveView extends TextFileView implements HoverParent {
     // The watch set belongs to the render that is about to be shown. A render
     // overtaken while it awaited must not leave its own dependencies behind.
     if (serial !== this.renderSerial) return
+    // A render that finishes while a property is being typed would drop it; it runs again on focus loss.
+    if (this.editingInspector()) { this.pendingRedraw = true; return }
     this.watched = new Set(expansion?.watchPaths ?? [])
     this.lastPreviewTarget = null
     preview.empty()

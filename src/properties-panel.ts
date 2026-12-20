@@ -1,7 +1,7 @@
 import { Notice } from 'obsidian'
 import type { CarveView } from './main.js'
 import { renderPropertyValue } from './reading-decorate.js'
-import { dateText, propertyState, propertyType, propertyValues, removeProperty, renameProperty, setProperty, type PropertyType, type PropertyValue, type SourceEdit } from './properties.js'
+import { dateText, exactDecimal, propertyState, propertyType, propertyValues, removeProperty, renameProperty, setProperty, type PropertyType, type PropertyValue, type SourceEdit } from './properties.js'
 import { textInputModal } from './text-input-modal.js'
 
 /** One edit to the note's frontmatter, computed against the buffer as it is now; a refused edit says why. */
@@ -61,7 +61,7 @@ function valueEditor(view: CarveView, parent: HTMLElement, key: string, value: u
   input.addEventListener('change', () => {
     const number = Number(input.value)
     // Past 2^53 the number would be saved rounded.
-    if (type === 'number' && !(input.value.trim() && Number.isFinite(number) && (!Number.isInteger(number) || Number.isSafeInteger(number)))) { new Notice(`${key} needs a number that can be stored exactly.`); input.value = text; return }
+    if (type === 'number' && !(input.value.trim() && Number.isFinite(number) && exactDecimal(input.value))) { new Notice(`${key} needs a number that can be stored exactly.`); input.value = text; return }
     if (!set(type === 'number' ? number : input.value)) input.value = text
   })
 }
