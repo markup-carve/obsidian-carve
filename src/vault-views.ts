@@ -16,8 +16,11 @@ const plural = (count: number, word: string): string => `${count} ${word}${count
 
 abstract class IndexView extends ItemView {
   constructor(leaf: WorkspaceLeaf, protected plugin: CarvePlugin) { super(leaf) }
+  private timer: number | null = null
   async onOpen(): Promise<void> {
-    this.registerEvent(this.plugin.index.on('changed', () => this.refresh()))
+    // A vault-wide rename saves note after note; one rebuild per burst, not per note.
+    this.registerEvent(this.plugin.index.on('changed', () => { if (this.timer === null) this.timer = window.setTimeout(() => { this.timer = null; this.refresh() }, 200) }))
+    this.register(() => { if (this.timer !== null) window.clearTimeout(this.timer) })
     this.refresh()
   }
   abstract refresh(): void
@@ -104,6 +107,7 @@ export function pickTagToRename(plugin: CarvePlugin): void { new TagPicker(plugi
 
 /** Rewrites the tag in every Carve note: an open note's buffer, unsaved edits included, else the file. */
 export async function renameTag(plugin: CarvePlugin, from: string): Promise<void> {
+  if (!from) return
   const answer = await textInputModal(plugin.app, `Rename #${from} to`, from)
   const to = answer?.trim().replace(/^#/, '')
   if (!to || to === from) return

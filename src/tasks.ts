@@ -11,7 +11,7 @@ export type TaskDateKey = typeof TASK_DATE_KEYS[number]
 /** `offset` counts a CRLF as one character, as the editor does. */
 export interface CarveTask { line: number; offset: number; state: TaskState; text: string; tags: string[]; dates: Partial<Record<TaskDateKey, string>> }
 
-interface TreeNode { type?: string; children?: TreeNode[]; value?: unknown; name?: unknown; task?: { mark?: string }; attrs?: { keyValues?: [string, string][] }; pos?: { startLine?: number; startOffset?: number } }
+interface TreeNode { type?: string; children?: TreeNode[]; title?: unknown; value?: unknown; name?: unknown; task?: { mark?: string }; attrs?: { keyValues?: [string, string][] }; pos?: { startLine?: number; startOffset?: number } }
 
 interface InlineNode extends TreeNode { fallback?: TreeNode[]; target?: unknown; href?: unknown; text?: unknown; glyph?: unknown; key?: unknown }
 
@@ -45,6 +45,13 @@ function visitInline(nodes: readonly TreeNode[], task: CarveTask, linked: (node:
   }
 }
 
+/** A paragraph or heading reads as one line; a container's title and blocks are joined by spaces. */
+function label(own: TreeNode | undefined): string {
+  if (!own) return ''
+  if (own.type === 'paragraph' || own.type === 'heading') return inlineText(own.children ?? []).trim()
+  return [inlineText(Array.isArray(own.title) ? own.title as TreeNode[] : []), ...(own.children ?? []).map((child) => inlineText([child]))].join(' ').replace(/\s+/g, ' ').trim()
+}
+
 /** Every task item, nested ones included; only the item's own first block counts, not its sub-items. */
 export function tasksFromDocument(document: DocumentNode, source: string, skip: readonly { from: number; to: number }[] = []): CarveTask[] {
   const tasks: CarveTask[] = []
@@ -65,8 +72,10 @@ export function tasksFromDocument(document: DocumentNode, source: string, skip: 
       if (mark !== undefined && node.pos?.startOffset !== undefined) {
         // The item's own first block (a paragraph, heading or quote); its sub-list holds other tasks.
         const own = (node.children ?? []).find((child) => child.type !== 'list')
-        const task: CarveTask = { line: node.pos.startLine ?? 1, offset: offset(node.pos.startOffset), state: TASK_STATES[mark] ?? 'other', text: own?.children ? inlineText(own.children).trim() : '', tags: [], dates: {} }
-        if (own?.children) visitInline(own.children, task, linked)
+        // An admonition keeps its title apart from its children.
+        const inline = [...(Array.isArray(own?.title) ? own.title as TreeNode[] : []), ...(own?.children ?? [])]
+        const task: CarveTask = { line: node.pos.startLine ?? 1, offset: offset(node.pos.startOffset), state: TASK_STATES[mark] ?? 'other', text: label(own), tags: [], dates: {} }
+        visitInline(inline, task, linked)
         tasks.push(task)
       }
       if (node.children) visit(node.children)

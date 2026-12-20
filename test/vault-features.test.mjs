@@ -96,3 +96,11 @@ test('review round 7: reference link labels keep their key', () => {
   const source = '[see #old][] and #old\n\n[see #old]: place.crv\n'
   assert.equal(apply(source, renameTagEdits(source, 'old', 'new')), '[see #old][] and #new\n\n[see #old]: place.crv\n')
 })
+
+test('review round 8: admonition task titles, empty tags, explicit references', () => {
+  const task = extractMetadata('- [ ] ::: note "Do #work [now]{due=tomorrow}"\n  body\n  :::\n').tasks[0]
+  assert.deepEqual([task.text, task.tags, task.dates], ['Do #work now body', ['work'], { due: 'tomorrow' }])
+  assert.deepEqual(renameTagEdits('---\ntags: ""\n---\n', '', 'x'), [])
+  const full = '[see #old][k]\n\n[k]: place.crv\n'
+  assert.equal(apply(full, renameTagEdits(full, 'old', 'new')), '[see #new][k]\n\n[k]: place.crv\n')
+})

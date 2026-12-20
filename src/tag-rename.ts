@@ -20,7 +20,7 @@ export function renameTagEdits(source: string, from: string, to: string): Source
     const destinations = legacyWikiDestinations(wikilinkMatches(source))
     const nodes = mappedNodes(source)
     // A reference link whose label is its key (`[see #old][]`) would lose its definition if the label changed.
-    for (const link of nodes) if (link.type === 'link' && typeof link.node.key === 'string' && link.node.key.includes(`#${from}`)) destinations.push({ from: link.start, to: link.end })
+    for (const link of nodes) if (link.type === 'link' && link.node.refForm !== 'full' && typeof link.node.key === 'string' && link.node.key.includes(`#${from}`)) destinations.push({ from: link.start, to: link.end })
     for (const node of nodes) {
       // The source must spell the tag as written, so an escaped or rewritten form is left alone.
       if (node.type !== 'tag' || node.node.name !== from || source.slice(node.start, node.end) !== `#${from}`) continue

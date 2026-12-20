@@ -212,7 +212,8 @@ function located(source: string): Located | Error | null {
   if (!body || body instanceof Error) return body
   const text = source.slice(body.from, body.to)
   const parsed = body.format === 'yaml' ? yamlEntries(text) : body.format === 'toml' ? tomlEntries(text) : jsonEntries(text)
-  return parsed instanceof Error ? parsed : { ...parsed, body, text, eol: text.includes('\r\n') ? '\r\n' : '\n' }
+  // An empty body has no line break of its own; the opening fence's tells.
+  return parsed instanceof Error ? parsed : { ...parsed, body, text, eol: text.includes('\r\n') || (!text.includes('\n') && source.slice(0, body.from).endsWith('\r\n')) ? '\r\n' : '\n' }
 }
 
 /** An edit inside the body: offsets move to the note, and new lines follow the note's line endings. */
@@ -289,6 +290,7 @@ export function renameProperty(source: string, key: string, name: string): Sourc
 const bare = (tag: string): string => tag.replace(/^#/, '')
 /** The renamed form of `tag`, or null when it is neither `from` nor nested under it. */
 export function renamedTag(tag: string, from: string, to: string): string | null {
+  if (!tag || !from) return null
   if (tag === from) return to
   return tag.startsWith(`${from}/`) ? `${to}${tag.slice(from.length)}` : null
 }
@@ -414,7 +416,8 @@ export function propertyType(value: unknown, assigned?: string): PropertyType | 
   if (typeof value === 'boolean') return 'checkbox'
   if (typeof value === 'number') return exactNumber(value) ? 'number' : null
   // A TOML local time has no date part and no editor that writes it back as a time.
-  if (value instanceof Date) { const text = dateText(value); return text.length === 10 ? 'date' : /^\d{4}-\d{2}-\d{2}T/.test(text) ? 'datetime' : null }
+  // A fraction may have had more digits than a Date keeps, so such a timestamp is not offered for editing.
+  if (value instanceof Date) { const text = dateText(value); return text.length === 10 ? 'date' : /^\d{4}-\d{2}-\d{2}T/.test(text) && !text.includes('.') ? 'datetime' : null }
   if (typeof value === 'string') return /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'date' : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) ? 'datetime' : 'text'
   return value === null || value === undefined ? 'text' : null
 }

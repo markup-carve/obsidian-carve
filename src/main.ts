@@ -184,7 +184,7 @@ export default class CarvePlugin extends Plugin {
   private refreshStatus(): void {
     const view = this.app.workspace.getActiveViewOfType(CarveView)
     const source = view?.file ? view.getViewData() : ''
-    if (source !== this.statusSource) { this.statusSource = source; this.statusIssues = view?.file ? view.parseIssues() : []; this.statusMarks = view?.file ? countReviewMarks(source) : 0 }
+    if (source !== this.statusSource) { this.statusSource = source; this.statusIssues = view?.file ? view.parseIssues() : []; this.statusMarks = view?.file ? countReviewMarks(source, this.parsedSource === source ? this.parsedDocument ?? undefined : undefined) : 0 }
     if (this.statusIssues.length) { this.statusItem?.setText(`${this.statusIssues.length} Carve issue${this.statusIssues.length === 1 ? '' : 's'}`); this.statusItem?.show() }
     else this.statusItem?.hide()
     view?.setIssues(this.statusIssues)

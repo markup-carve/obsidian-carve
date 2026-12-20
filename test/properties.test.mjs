@@ -206,3 +206,9 @@ test('review round 7: frontmatter after a blank line, long multi-line TOML, trai
   const quotes = '---toml\na = """This is a "quote"""" # keep me\n---\n'
   assert.equal(apply(quotes, setProperty(quotes, 'a', 'x')), '---toml\na = "x" # keep me\n---\n')
 })
+
+test('review round 8: CRLF empty frontmatter, fractional TOML timestamps', () => {
+  const empty = '---\r\n---\r\nBody'
+  assert.equal(apply(empty, setProperty(empty, 'a', 1)), '---\r\na: 1\r\n---\r\nBody')
+  assert.equal(propertyType(extractMetadata('---toml\nat = 2026-01-01T12:23:34.123456+12:00\n---\n').properties.at), null)
+})
