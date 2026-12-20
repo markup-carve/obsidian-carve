@@ -258,7 +258,8 @@ function inexactKeys(found: Located): Set<string> {
     // Every number needs a token in the source that is the same decimal; strings are blanked so their digits do not count.
     const raw = found.text.slice(entry.valueFrom, entry.valueTo).replace(/"(?:\\.|[^"\\\n])*"|'[^'\n]*'/g, '""')
     // Each token answers for one number, so an exact `0.1` cannot vouch for a rounded twin.
-    const written = (raw.match(/[+-]?(?:\d[\d_]*)?\.?[\d_]+(?:[eE][+-]?\d+)?/g) ?? []).map(decimalKey)
+    // Only a standalone token is a number; the digits of a plain string such as `v0.1` are not.
+    const written = (raw.match(/(?<![\w.+-])[+-]?(?:\d[\d_]*)?\.?[\d_]+(?:[eE][+-]?\d+)?(?![\w.])/g) ?? []).map(decimalKey)
     if (numbers.some((number) => { const at = written.indexOf(decimalKey(String(number))); if (at < 0) return true; written.splice(at, 1); return false })) keys.add(entry.key)
   }
   return keys
@@ -299,7 +300,9 @@ export function setProperty(source: string, key: string, value: PropertyValue, t
     // A rewrite of the whole entry would drop a comment inside it.
     if (body.format !== 'json' && entry.commented) return new Error(`${key} has comments in its value. Edit it in the source.`)
     if (body.format === 'json') return inBody(found, entry.valueFrom, entry.valueTo, serializeValue('json', value, type))
-    return inBody(found, entry.from, entry.to, serializeEntry(body.format, key, value, type, entry.flow))
+    // A trailing comment would end up on the last item of a new block list, so a new list is written in flow style.
+    const flow = entry.flow || (Array.isArray(value) && body.format === 'yaml' && text.slice(entry.to, text.indexOf('\n', entry.to) >>> 0).includes('#'))
+    return inBody(found, entry.from, entry.to, serializeEntry(body.format, key, value, type, flow))
   }
   if (Object.hasOwn(found.values, key)) return new Error(`${key} is a table. Edit it in the source.`)
   if (body.format === 'json') {
@@ -470,6 +473,8 @@ const FITS: Record<PropertyType, (value: unknown) => boolean> = {
  */
 export function propertyType(value: unknown, assigned?: string): PropertyType | null {
   if (typeof value === 'string' && value.includes('\n')) return null
+  // A TOML local time has no date part, so no date editor can write it back.
+  if (value instanceof Date && !/^\d{4}-\d{2}-\d{2}/.test(dateText(value))) return null
   const type = assigned === undefined ? undefined : ASSIGNED[assigned]
   if (type && (value === null || value === undefined || FITS[type](value))) return type
   if (Array.isArray(value)) return isListValue(value) ? 'list' : null

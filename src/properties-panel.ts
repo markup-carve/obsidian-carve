@@ -24,8 +24,12 @@ function valueEditor(view: CarveView, parent: HTMLElement, key: string, value: u
       : typeof current === 'string' && current ? (key === 'tags' || key === 'tag' ? current.split(/[,\s]+/).filter(Boolean) : [current]) : []
     // The list is read again from the buffer at edit time: a held preview may not have redrawn since the last pill edit.
     const change = (next: (items: Array<string | number>) => Array<string | number>): boolean => edit(view, (source) => {
-      const values = propertyValues(source)
-      return values instanceof Error ? values : setProperty(source, key, next(listOf(values[key])), type)
+      const state = propertyState(source)
+      if (state instanceof Error) return state
+      // The source may have changed under a held preview; a list that is no longer editable is not rewritten.
+      const current = state.values[key]
+      if (current === undefined || state.inexact.has(key) || propertyType(current, 'multitext') !== 'list') return new Error(`${key} changed in the source. Edit it there.`)
+      return setProperty(source, key, next(listOf(current)), type)
     })
     const items = listOf(value)
     const pills = parent.createDiv({ cls: 'carve-property-pills' })
@@ -82,7 +86,7 @@ export function drawProperties(view: CarveView, parent: HTMLElement, shown: Reco
   const list = parent.createDiv({ cls: 'carve-properties' })
   for (const [key, value] of entries) {
     const row = list.createDiv({ cls: 'carve-property' })
-    const type = inexact.has(key) ? null : propertyType(value, types[key])
+    const type = inexact.has(key) ? null : propertyType(value, types[key.toLowerCase()])
     // A nested, multi-line or rounded value has no editor here; its row is read-only and is edited in the source.
     if (type === null) {
       row.createSpan({ cls: 'carve-property-key', text: key })
@@ -99,7 +103,7 @@ export function drawProperties(view: CarveView, parent: HTMLElement, shown: Reco
     void textInputModal(view.app, 'Property name').then((answer) => {
       const key = answer?.trim()
       if (!key) return
-      const type = propertyType(undefined, types[key]) ?? 'text'
+      const type = propertyType(undefined, types[key.toLowerCase()]) ?? 'text'
       // Checked on the buffer as it is now: a sync may have added the key while the dialog was open.
       edit(view, (source) => { const current = propertyValues(source); return current instanceof Error ? current : Object.hasOwn(current, key) ? new Error(`A property ${key} already exists.`) : setProperty(source, key, EMPTY[type], type) })
     })

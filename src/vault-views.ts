@@ -63,7 +63,8 @@ export class CarveTasksView extends IndexView {
       const tasks = extractVaultMetadata(view.getViewData()).tasks.filter((item) => item.text === task.text)
       const exact = tasks.filter((item) => item.state === task.state && JSON.stringify(item.dates) === JSON.stringify(task.dates))
       const nearest = (exact.length ? exact : tasks).sort((a, b) => Math.abs(a.line - task.line) - Math.abs(b.line - task.line))[0]
-      if (nearest) offset = nearest.offset
+      if (!nearest) { new Notice('That task is no longer in the open note.'); this.refresh(); return }
+      offset = nearest.offset
       // Revealed in the leaf the offset was read from, not one openCarve would pick by itself.
       this.app.workspace.setActiveLeaf(view.leaf, { focus: true })
       view.revealOffset(offset)

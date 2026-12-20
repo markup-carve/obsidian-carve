@@ -233,7 +233,8 @@ export default class CarvePlugin extends Plugin {
     try {
       const stored = JSON.parse(await this.app.vault.adapter.read(normalizePath(`${this.app.vault.configDir}/types.json`))) as { types?: unknown }
       if (!stored.types || typeof stored.types !== 'object') return
-      const types = Object.fromEntries(Object.entries(stored.types).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+      const types = Object.fromEntries(Object.entries(stored.types).filter((entry): entry is [string, string] => typeof entry[1] === 'string').map(([key, type]) => [key.toLowerCase(), type]))
+      // Obsidian matches property names without regard to case.
       if (JSON.stringify(types) === JSON.stringify(this.propertyTypes)) return
       this.propertyTypes = types
       // refreshLinks redraws the inspector, and waits while a property is being typed.

@@ -275,3 +275,15 @@ test('review round 14: rounded numbers stay out of tag merges and number edits',
   assert.equal(exactDecimal('0.10000000000000001'), false)
   assert.equal(exactDecimal('abc'), false)
 })
+
+test('review round 15: string digits, trailing comments, local times', () => {
+  const merge = '---\ntags: [old, new, v0.1, 0.10000000000000001]\n---\n'
+  assert.deepEqual([...inexactProperties(merge)], ['tags'])
+  assert.match(applyAll(merge, frontmatterTagEdits(merge, 'old', 'new')), /0\.10000000000000001/)
+  const once = applyAll('---\ntags: old # keep\n---\n', [setProperty('---\ntags: old # keep\n---\n', 'tags', ['old', 'b'], 'list')])
+  assert.equal(once, '---\ntags: [old, b] # keep\n---\n')
+  assert.ok(!(setProperty(once, 'tags', ['old', 'b', 'c'], 'list') instanceof Error))
+  const time = propertyValues('---toml\nwhen = 04:32:00\n---\n').when
+  assert.equal(propertyType(time, 'date'), null)
+  assert.equal(propertyType(time, 'datetime'), null)
+})
