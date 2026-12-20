@@ -252,7 +252,7 @@ function directStrings(value: string): { at: number; raw: string; text: string }
 /** The tag list after the rename when it would hold a tag twice, so the merged list replaces the entry. */
 function mergedTags(value: unknown, from: string, to: string): string[] | null {
   if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) return null
-  const renamed = (value as string[]).map((item) => renamedTagText(item, from, to) ?? item)
+  const renamed = value.map((item) => renamedTagText(item, from, to) ?? item)
   const seen = new Set<string>()
   const merged = renamed.filter((item) => { const key = bare(item); if (seen.has(key)) return false; seen.add(key); return true })
   return merged.length < renamed.length && renamed.some((item, index) => item !== value[index]) ? merged : null
