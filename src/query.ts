@@ -70,7 +70,8 @@ function scalars(value: unknown): string[] {
   if (value === null || value === undefined) return []
   if (Array.isArray(value)) return value.flatMap(scalars)
   if (value instanceof Date) return [value.toISOString().slice(0, 10)]
-  return [typeof value === 'object' ? JSON.stringify(value) : String(value as string | number | boolean)]
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return [String(value)]
+  return [JSON.stringify(value)]
 }
 
 /** Inline `#tags` and a `tags` frontmatter key, lower-cased. */
