@@ -259,7 +259,7 @@ function inexactKeys(found: Located): Set<string> {
     const numbers = (Array.isArray(value) ? value : [value]).filter((item): item is number => typeof item === 'number')
     if (!numbers.length) continue
     // Every number needs a token in the source that is the same decimal; strings are blanked so their digits do not count.
-    const raw = found.text.slice(entry.valueFrom, entry.valueTo).replace(/"(?:\\.|[^"\\\n])*"|'[^'\n]*'/g, '""')
+    const raw = found.text.slice(entry.valueFrom, entry.valueTo).replace(/"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'[^'\n]*'/g, '""')
     // Each token answers for one number, so an exact `0.1` cannot vouch for a rounded twin.
     // Only a standalone token is a number; the digits of a plain string such as `v0.1` are not.
     const written = entry.numbers ? entry.numbers.map(decimalKey) : [...raw.matchAll(/(?:^|[^\w.+-])([+-]?(?:\d[\d_]*)?\.?[\d_]+(?:[eE][+-]?\d+)?)(?![\w.])/g)].map((match) => decimalKey(match[1] ?? ''))

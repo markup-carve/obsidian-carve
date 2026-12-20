@@ -1,7 +1,7 @@
 import { FuzzySuggestModal, ItemView, Notice, TFile, type WorkspaceLeaf } from 'obsidian'
 import type CarvePlugin from './main.js'
 import { TASK_STATES, type CarveTask } from './tasks.js'
-import { extractVaultMetadata } from './metadata.js'
+import { extractTasks } from './metadata.js'
 import { filterTasks, reviewMarkNotes, vaultTags, type StateFilter } from './vault-lists.js'
 import { renameTagEdits, tagRenameMissed, validTagName } from './tag-rename.js'
 import { textInputModal } from './text-input-modal.js'
@@ -56,24 +56,19 @@ export class CarveTasksView extends IndexView {
   private async openTask(path: string, task: CarveTask): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(path)
     const views = this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).filter((view): view is CarveView => view instanceof CarveView && view.file?.path === path)
-    const saved = file instanceof TFile ? await this.app.vault.cachedRead(file) : null
-    // A buffer that matches the saved note keeps the indexed offset; only unsaved edits need the task found again.
-    const view = saved === null ? undefined : views.find((item) => item.getViewData().replace(/\r\n/g, '\n') !== saved.replace(/\r\n/g, '\n'))
-    let offset = task.offset
-    if (!view && views[0]) { this.app.workspace.setActiveLeaf(views[0].leaf, { focus: true }); views[0].revealOffset(offset); return }
-    if (view) {
-      // Same label, state and dates first, so a done twin of an open task is not picked; then the label alone.
-      const tasks = extractVaultMetadata(view.getViewData()).tasks.filter((item) => item.text === task.text)
-      const exact = tasks.filter((item) => item.state === task.state && JSON.stringify(item.dates) === JSON.stringify(task.dates))
-      const nearest = (exact.length ? exact : tasks).sort((a, b) => Math.abs(a.line - task.line) - Math.abs(b.line - task.line))[0]
-      if (!nearest) { new Notice('That task is no longer in the open note.'); this.refresh(); return }
-      offset = nearest.offset
-      // Revealed in the leaf the offset was read from, not one openCarve would pick by itself.
-      this.app.workspace.setActiveLeaf(view.leaf, { focus: true })
-      view.revealOffset(offset)
-      return
-    }
-    await this.plugin.openCarve(path, offset)
+    if (!(file instanceof TFile)) { new Notice('That note is gone.'); this.refresh(); return }
+    const saved = await this.app.vault.cachedRead(file)
+    // The list may predate the last save or an unsaved edit, so the task is found again in the text that will be shown.
+    const view = views.find((item) => item.getViewData().replace(/\r\n/g, '\n') !== saved.replace(/\r\n/g, '\n')) ?? views[0]
+    // Same label, state and dates first, so a done twin of an open task is not picked; then the label alone.
+    const tasks = extractTasks(view ? view.getViewData() : saved).filter((item) => item.text === task.text)
+    const exact = tasks.filter((item) => item.state === task.state && JSON.stringify(item.dates) === JSON.stringify(task.dates))
+    const nearest = (exact.length ? exact : tasks).sort((a, b) => Math.abs(a.line - task.line) - Math.abs(b.line - task.line))[0]
+    if (!nearest) { new Notice('That task is no longer in the note.'); this.refresh(); return }
+    if (!view) { await this.plugin.openCarve(path, nearest.offset); return }
+    // Revealed in the leaf the offset was read from, not one openCarve would pick by itself.
+    this.app.workspace.setActiveLeaf(view.leaf, { focus: true })
+    view.revealOffset(nearest.offset)
   }
   getViewType(): string { return CARVE_TASKS_TYPE }
   getDisplayText(): string { return 'Carve tasks' }

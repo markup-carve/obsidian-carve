@@ -136,8 +136,13 @@ export function extractMetadata(source: string): CarveMetadata { return metadata
  */
 export function extractVaultMetadata(source: string): VaultMetadata {
   const document = parseCarve(source, { positions: true, extensions: WIKI_EXTENSIONS })
-  return { ...metadataOf(source, document), tasks: tasksFromDocument(document, source, source.includes('[[') ? legacyWikiDestinations(wikilinkMatches(source, document)) : []), reviewMarks: countReviewMarks(source) }
+  return { ...metadataOf(source, document), tasks: documentTasks(source, document), reviewMarks: countReviewMarks(source) }
 }
+
+/** Only the tasks, for finding one again without the cost of the full metadata. */
+export function extractTasks(source: string): CarveTask[] { return documentTasks(source, parseCarve(source, { positions: true, extensions: WIKI_EXTENSIONS })) }
+
+const documentTasks = (source: string, document: DocumentNode): CarveTask[] => tasksFromDocument(document, source, source.includes('[[') ? legacyWikiDestinations(wikilinkMatches(source, document)) : [])
 
 function metadataOf(source: string, document: DocumentNode): CarveMetadata {
   const headings = headingsFromDocument(document)

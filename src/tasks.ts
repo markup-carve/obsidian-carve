@@ -19,6 +19,13 @@ interface InlineNode extends TreeNode { fallback?: TreeNode[]; target?: unknown;
 /** What a reader sees: an extension's fallback (a wiki link's label), a mention's name, an autolink's text. */
 const BLOCKS = new Set(['paragraph', 'heading', 'block_quote', 'admonition', 'div', 'list', 'list_item', 'code_block', 'table'])
 
+/** A canonical wiki link without a label shows its page, not the fragment. */
+function wikiLabel(node: InlineNode): string {
+  const shown = node.fallback ? inlineText(node.fallback) : ''
+  const target = (node as { props?: { target?: unknown } }).props?.target
+  return typeof target === 'string' && shown === target ? target.replace(/#.*$/, '') || target : shown
+}
+
 function inlineText(nodes: readonly InlineNode[]): string {
   return nodes.map((node): string => {
     if (node.type === 'tag' && typeof node.name === 'string') return `#${node.name}`
@@ -32,6 +39,7 @@ function inlineText(nodes: readonly InlineNode[]): string {
     if (node.type === 'symbol' && typeof node.name === 'string') return `:${node.name}:`
     if (node.type === 'abbreviation' && typeof node.key === 'string') return node.key
     if (node.type === 'image' && typeof node.alt === 'string') return node.alt
+    if (node.type === 'inline_extension' && node.name === 'carve.wiki') return wikiLabel(node)
     // Comments are hidden in the reading view, so they stay out of the label.
     if (node.type === 'critic_comment' || node.type === 'comment') return ''
     if (typeof node.value === 'string') return node.value
@@ -59,8 +67,9 @@ function visitInline(nodes: readonly TreeNode[], task: CarveTask, linked: (node:
 /** A paragraph or heading reads as one line; a container's title and blocks are joined by spaces. */
 function label(own: TreeNode | undefined): string {
   if (!own) return ''
-  if (own.type === 'paragraph' || own.type === 'heading') return inlineText(own.children ?? []).trim()
-  return inlineText([own]).replace(/\s+/g, ' ').trim()
+  const text = own.type === 'paragraph' || own.type === 'heading' ? inlineText(own.children ?? []).trim() : inlineText([own]).replace(/\s+/g, ' ').trim()
+  // A legacy `[[Page#Section|label]]` reads as the reading view shows it: the label, else the page.
+  return text.includes('[[') ? text.replace(/!?\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (whole, target: string, alias?: string) => alias || target.trim() || whole) : text
 }
 
 /** Every task item, nested ones included; only the item's own first block counts, not its sub-items. */

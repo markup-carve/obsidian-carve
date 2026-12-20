@@ -138,3 +138,8 @@ test('review round 16: blocks in a task label are separated', () => {
   const { tasks } = extractMetadata('- [ ] > Book\n  >\n  > Tickets\n- [ ] ::: note\n  a\n\n  b\n  :::\n')
   assert.deepEqual(tasks.map((task) => task.text), ['Book Tickets', 'a b'])
 })
+
+test('review round 19: task labels show wiki labels, not fragments', () => {
+  const { tasks } = extractMetadata('- [ ] Read [[Page#Section|instructions]] and [[Other#Frag]]\n- [ ] Read :wiki[Page#Section] and :wiki[P|Lab]\n')
+  assert.deepEqual(tasks.map((task) => task.text), ['Read instructions and Other', 'Read Page and Lab'])
+})
