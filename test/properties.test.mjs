@@ -234,3 +234,13 @@ test('review round 10: TOML sub-millisecond literals, flow lists with comments, 
   assert.equal(added, '---\ntags: [old, x] # keep\nnext: 1\n---\n')
   assert.ok(!(setProperty(added, 'tags', ['old']) instanceof Error))
 })
+
+test('review round 11: TOML datetime spellings keep their type', () => {
+  for (const literal of ['2026-01-01 10:00:23Z', '2026-01-01t10:00:23z']) {
+    const toml = `---toml\nwhen = ${literal}\n---\n`
+    const value = propertyValues(toml).when
+    assert.equal(propertyType(value), 'datetime', literal)
+    const next = apply(toml, setProperty(toml, 'when', value.replace('01-01', '01-02'), 'datetime'))
+    assert.ok(extractMetadata(next).properties.when instanceof Date, literal)
+  }
+})

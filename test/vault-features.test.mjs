@@ -118,3 +118,13 @@ test('review round 10: reference labels are reported, images label tasks, many c
   assert.equal(extractMetadata(comments).reviewMarks, 20000)
   assert.ok(performance.now() - started < 5000)
 })
+
+test('review round 11: many wiki links and tags rename in linear-logarithmic time', async () => {
+  const { insideRanges } = await import('../dist-test/render.js')
+  const inside = insideRanges([{ from: 10, to: 20 }, { from: 0, to: 30 }, { from: 40, to: 45 }])
+  assert.deepEqual([5, 15, 25, 35, 42, 45].map(inside), [true, true, true, false, true, false])
+  const source = '- [ ] [[A]] #work\n'.repeat(20000)
+  const started = performance.now()
+  assert.equal(renameTagEdits(source, 'work', 'job').length, 20000)
+  assert.ok(performance.now() - started < 5000)
+})

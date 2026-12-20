@@ -1,5 +1,6 @@
 import type { DocumentNode } from '@markup-carve/carve'
 import { byteToUtf16 } from './engine.js'
+import { insideRanges } from './render.js'
 
 /** The nine task boxes of C2-B-046; `X` reads as `x`. */
 export type TaskState = 'todo' | 'done' | 'in-progress' | 'blocked' | 'canceled' | 'partial' | 'other'
@@ -60,7 +61,8 @@ export function tasksFromDocument(document: DocumentNode, source: string, skip: 
   const toUtf16 = byteToUtf16(source)
   // The editor folds CRLF into one line break, so an offset into the file would land later on every such line.
   // `skip` holds legacy wiki destinations, whose `#frag` parses as a tag but is the link's fragment.
-  const linked = (node: TreeNode): boolean => { const at = node.pos?.startOffset; if (at === undefined || !skip.length) return false; const value = toUtf16(at); return skip.some((range) => range.from <= value && value < range.to) }
+  const inside = insideRanges(skip)
+  const linked = (node: TreeNode): boolean => { const at = node.pos?.startOffset; return at !== undefined && skip.length > 0 && inside(toUtf16(at)) }
   // Tasks come in document order, so one forward scan counts the CRLFs before each.
   let next = source.indexOf('\r\n'), crlf = 0
   const offset = (at: number): number => {

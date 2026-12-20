@@ -1,7 +1,7 @@
 import { NODE_TYPES, parse as parseCarve, type Block, type DocumentNode, type FrontmatterNode, type Inline, type Node } from '@markup-carve/carve'
 import { parse as parseYaml } from 'yaml'
 import { parse as parseToml } from 'smol-toml'
-import { WIKI_EXTENSIONS, legacyWikiDestinations, wikilinkMatches } from './render.js'
+import { WIKI_EXTENSIONS, insideRanges, legacyWikiDestinations, wikilinkMatches } from './render.js'
 import { mappedNodes } from './engine.js'
 import { byteToUtf16 } from './engine.js'
 import { countReviewMarks } from './review.js'
@@ -151,7 +151,8 @@ function metadataOf(source: string, document: DocumentNode): CarveMetadata {
   const tags: string[] = []
   const destinations = legacyWikiDestinations(matches)
   const toUtf16 = byteToUtf16(source)
-  collectTags(document.children, tags, (at) => destinations.length > 0 && destinations.some((range) => range.from <= toUtf16(at) && toUtf16(at) < range.to))
+  const linked = insideRanges(destinations)
+  collectTags(document.children, tags, (at) => destinations.length > 0 && linked(toUtf16(at)))
   let properties: Record<string, unknown> = {}
   const frontmatter = frontmatterOf(document)
   if (frontmatter) {

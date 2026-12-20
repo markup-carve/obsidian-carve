@@ -2,7 +2,7 @@ import { parse } from '@markup-carve/carve'
 import { mappedNodes } from './engine.js'
 import { frontmatterTagEdits, renamedTag, type SourceEdit } from './properties.js'
 import { extractMetadata } from './metadata.js'
-import { legacyWikiDestinations, wikilinkMatches } from './render.js'
+import { insideRanges, legacyWikiDestinations, wikilinkMatches } from './render.js'
 import { applyLinkEdits } from './rename-links.js'
 
 /** True when `name` reads back as exactly that one tag. */
@@ -21,10 +21,11 @@ export function renameTagEdits(source: string, from: string, to: string): Source
     const nodes = mappedNodes(source)
     // A reference link whose label is its key (`[see #old][]`) would lose its definition if the label changed.
     for (const link of nodes) if (link.type === 'link' && link.node.refForm !== 'full' && typeof link.node.key === 'string' && link.node.key.includes(`#${from}`)) destinations.push({ from: link.start, to: link.end })
+    const skipped = insideRanges(destinations)
     for (const node of nodes) {
       // The source must spell the tag as written, so an escaped or rewritten form is left alone.
       if (node.type !== 'tag' || node.node.name !== from || source.slice(node.start, node.end) !== `#${from}`) continue
-      if (!destinations.some((range) => range.from <= node.start && node.start < range.to)) edits.push({ from: node.start, to: node.end, insert: `#${to}` })
+      if (!skipped(node.start)) edits.push({ from: node.start, to: node.end, insert: `#${to}` })
     }
   }
   return [...frontmatterTagEdits(source, from, to), ...edits].sort((a, b) => a.from - b.from)

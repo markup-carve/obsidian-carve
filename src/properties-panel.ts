@@ -28,9 +28,10 @@ function valueEditor(view: CarveView, parent: HTMLElement, key: string, value: u
     })
     const items = listOf(value)
     const pills = parent.createDiv({ cls: 'carve-property-pills' })
-    for (const item of items) {
+    for (const [position, item] of items.entries()) {
       const pill = pills.createSpan({ cls: 'carve-property-pill', text: key === 'tags' ? `#${String(item).replace(/^#/, '')}` : String(item) })
-      pill.createEl('button', { cls: 'carve-property-remove', text: '×', attr: { 'aria-label': `Remove ${String(item)}` } }).addEventListener('click', () => change((current) => { const at = current.indexOf(item); return at < 0 ? current : current.filter((_, index) => index !== at) }))
+      // The clicked occurrence, when the list still holds it there; else the first equal one.
+      pill.createEl('button', { cls: 'carve-property-remove', text: '×', attr: { 'aria-label': `Remove ${String(item)}` } }).addEventListener('click', () => change((current) => { const at = current[position] === item ? position : current.indexOf(item); return at < 0 ? current : current.filter((_, index) => index !== at) }))
     }
     const input = pills.createEl('input', { type: 'text', attr: { 'aria-label': `Add to ${key}`, placeholder: 'Add' } })
     input.addEventListener('keydown', (event) => {
@@ -50,8 +51,9 @@ function valueEditor(view: CarveView, parent: HTMLElement, key: string, value: u
   }
   // The picker holds minutes and no offset, so a value with seconds or an offset is edited as text instead of being cut.
   // A picker blanks a value it cannot hold (`2025-02-30`), so only a real calendar day gets one.
+  const realTime = (time: string): boolean => /^([01]\d|2[0-3]):[0-5]\d$/.test(time)
   const realDay = (day: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`)) && new Date(`${day}T00:00:00Z`).toISOString().startsWith(day)
-  const picker = type === 'datetime' ? (!text || (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text) && realDay(text.slice(0, 10))) ? 'datetime-local' : 'text') : type === 'date' && text && !realDay(text) ? 'text' : type
+  const picker = type === 'datetime' ? (!text || (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text) && realDay(text.slice(0, 10)) && realTime(text.slice(11))) ? 'datetime-local' : 'text') : type === 'date' && text && !realDay(text) ? 'text' : type
   const input = parent.createEl('input', { type: picker, attr: { 'aria-label': key } })
   input.value = text
   // Committed on change, not per keystroke: every edit redraws the inspector.
@@ -95,9 +97,9 @@ export function drawProperties(view: CarveView, parent: HTMLElement, shown: Reco
     void textInputModal(view.app, 'Property name').then((answer) => {
       const key = answer?.trim()
       if (!key) return
-      if (key in properties) { new Notice(`A property ${key} already exists.`); return }
       const type = propertyType(undefined, types[key]) ?? 'text'
-      edit(view, (source) => setProperty(source, key, EMPTY[type], type))
+      // Checked on the buffer as it is now: a sync may have added the key while the dialog was open.
+      edit(view, (source) => { const current = propertyValues(source); return current instanceof Error ? current : key in current ? new Error(`A property ${key} already exists.`) : setProperty(source, key, EMPTY[type], type) })
     })
   })
 }

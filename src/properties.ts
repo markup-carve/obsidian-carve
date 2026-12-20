@@ -84,6 +84,9 @@ function yamlEntries(text: string): Parsed | Error {
   return { entries, end: yamlEnd(text), values: record(document.toJS()) }
 }
 
+/** TOML's date and datetime literals: `T`, `t` or a space between date and time, `Z` or `z` for UTC. */
+const TOML_DATE = /^\d{4}-\d{2}-\d{2}(?:[Tt ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:\d{2})?)?$/
+
 /** New keys go before an explicit `...` end of the document. */
 function yamlEnd(text: string): number { const terminator = /^\.\.\.(?:[ \t]+#.*)?[ \t]*\r?$/m.exec(text); return terminator ? terminator.index : text.length }
 
@@ -202,7 +205,7 @@ const tomlKey = (key: string): string => /^[A-Za-z0-9_-]+$/.test(key) ? key : JS
 function serializeValue(format: FrontmatterFormat, value: PropertyValue, type?: PropertyType): string {
   if (format === 'json') return JSON.stringify(value)
   // A date stays a date literal in TOML; YAML's core schema reads it as text either way.
-  if (format === 'toml' && (type === 'date' || type === 'datetime') && typeof value === 'string' && /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/.test(value)) return value
+  if (format === 'toml' && (type === 'date' || type === 'datetime') && typeof value === 'string' && TOML_DATE.test(value)) return value
   if (format === 'toml') return stringifyToml({ v: value }).trim().replace(/^v = /, '')
   return trimLines(stringifyYaml(value))
 }
@@ -427,7 +430,7 @@ export function propertyType(value: unknown, assigned?: string): PropertyType | 
   // A TOML local time has no date part and no editor that writes it back as a time.
   // A fraction may have had more digits than a Date keeps, so such a timestamp is not offered for editing.
   if (value instanceof Date) { const text = dateText(value); return text.length === 10 ? 'date' : /^\d{4}-\d{2}-\d{2}T/.test(text) && !text.includes('.') ? 'datetime' : null }
-  if (typeof value === 'string') return /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'date' : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) ? 'datetime' : 'text'
+  if (typeof value === 'string') return /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'date' : /^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}/.test(value) ? 'datetime' : 'text'
   return value === null || value === undefined ? 'text' : null
 }
 

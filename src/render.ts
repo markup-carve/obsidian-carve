@@ -185,6 +185,20 @@ export function legacyWikiDestinations(matches: readonly WikiMatch[]): { from: n
   return matches.filter((match) => match.legacy).map((match) => ({ from: match.start, to: match.alias ? match.end - 2 - match.alias.length : match.end }))
 }
 
+/** A lookup for whether an offset falls in one of the ranges; a binary search, so many links and tags stay linear-logarithmic. */
+export function insideRanges(ranges: readonly { from: number; to: number }[]): (at: number) => boolean {
+  if (!ranges.length) return () => false
+  const sorted = [...ranges].sort((a, b) => a.from - b.from)
+  // Ranges may nest (a wiki link inside a reference label), so each entry also knows the furthest end so far.
+  const reach: number[] = []
+  sorted.forEach((range, index) => { reach.push(Math.max(range.to, index ? reach[index - 1] : 0)) })
+  return (at) => {
+    let low = 0, high = sorted.length - 1, last = -1
+    while (low <= high) { const middle = (low + high) >> 1; if (sorted[middle].from <= at) { last = middle; low = middle + 1 } else high = middle - 1 }
+    return last >= 0 && at < reach[last]
+  }
+}
+
 export function wikilinkMatches(source: string, document?: DocumentNode): WikiMatch[] {
   if (!source.includes('[[') && !source.includes(':wiki[')) return []
   const canonical = source.includes(':wiki[')
