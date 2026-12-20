@@ -7,6 +7,7 @@ import { parse, type Diagnostic } from '@markup-carve/carve'
 import { FuzzySuggestModal, HoverPopover, Menu, Modal, Notice, Platform, TFile, TextFileView, WorkspaceLeaf, setIcon, sanitizeHTMLToDom, finishRenderMath, loadMathJax, loadMermaid, normalizePath, prepareFuzzySearch, renderMath, type App, type HoverParent } from 'obsidian'
 import { blocksFromDocument, extractMetadata, frontmatterOf, headingsFromDocument, withCrvExtension, type CarveMetadata } from './metadata'
 import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, previewExtensions, renderCarve, safeDecodeURIComponent } from './render'
+import { embedFragment, renderCarveSection } from './embed-section'
 import { directiveSiteAt, includeNavigation } from './include-navigation'
 import { renderCarveWithIncludes, resolveVaultPath, type IncludeDiagnostic } from './includes'
 import { carveClipboardPaste, carveClipboardPayload, writeCarveClipboard } from './clipboard'
@@ -1102,15 +1103,20 @@ export class CarveView extends TextFileView implements HoverParent {
       const target = link.dataset.wikilink ?? link.dataset.carveEmbed
       const origin = link.getAttribute(ORIGIN_ATTRIBUTE) ?? sourcePath
       const file = target ? this.plugin.resolveCarve(target, origin) : null
+      const fragment = embedFragment(link.getAttribute('href'))
+      const source = file && depth < 3 ? await this.app.vault.cachedRead(file) : ''
+      const html = !file || depth >= 3 ? null : fragment ? renderCarveSection(source, fragment, this.plugin.settings.extensions) : renderCarve(source, this.plugin.settings.extensions)
       const box = createDiv(); box.addClass('carve-embedded-note')
       if (!file) box.createDiv({ cls: 'carve-embed-error', text: `Missing embed: ${target ?? ''}` })
       else if (depth >= 3) box.createDiv({ cls: 'carve-embed-error', text: `Embed depth limit: ${file.path}` })
+      // An unknown section is missing, as an include of one is (C2-N-027).
+      else if (html === null) box.createDiv({ cls: 'carve-embed-error', text: `Missing embed: ${target ?? ''}#${fragment}` })
       else {
         const title = box.createDiv({ cls: 'carve-embed-title', text: file.basename })
         title.dataset.carveTarget = target ?? ''
         title.setAttribute(ORIGIN_ATTRIBUTE, origin)
         const body = box.createDiv({ cls: 'carve-embed-body' })
-        body.replaceChildren(renderedFragment(renderCarve(await this.app.vault.cachedRead(file), this.plugin.settings.extensions), sanitizeHTMLToDom))
+        body.replaceChildren(renderedFragment(html, sanitizeHTMLToDom))
         // The body is another file's content displayed inside this document,
         // so its relative links belong to that file, not to the open note.
         claimRenderedOrigins(body, file.path)
