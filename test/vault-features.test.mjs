@@ -76,3 +76,10 @@ test('review round 3: task tags skip legacy wiki fragments; LF offsets stay line
   assert.equal(extractMetadata(many).tasks.at(-1).offset, many.length - 8)
   assert.ok(performance.now() - started < 5000)
 })
+
+test('review round 4: child tasks stay out of a quoted parent; fragments are not index tags', () => {
+  const quoted = '- [ ] > test\n  >\n  > - [ ] another #kid\n'
+  const tasks = extractMetadata(quoted).tasks
+  assert.deepEqual(tasks.map((task) => [task.text, task.tags]), [['test', []], ['another #kid', ['kid']]])
+  assert.deepEqual(extractMetadata('[[Page #frag|label]] #real').tags, ['real'])
+})

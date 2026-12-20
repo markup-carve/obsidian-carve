@@ -5,16 +5,17 @@ import { dateText, propertyType, propertyValues, removeProperty, renameProperty,
 import { textInputModal } from './text-input-modal.js'
 
 /** One edit to the note's frontmatter, computed against the buffer as it is now; a refused edit says why. */
-function edit(view: CarveView, make: (source: string) => SourceEdit | Error): void {
+function edit(view: CarveView, make: (source: string) => SourceEdit | Error): boolean {
   let failure: Error | null = null
   view.rewriteSource((source) => { const result = make(source); if (result instanceof Error) { failure = result; return [] } return [result] })
   if (failure) new Notice((failure as Error).message)
+  return failure === null
 }
 
 const EMPTY: Record<PropertyType, PropertyValue> = { text: '', number: 0, checkbox: false, date: '', datetime: '', list: [] }
 
 function valueEditor(view: CarveView, parent: HTMLElement, key: string, value: unknown, type: PropertyType): void {
-  const set = (next: PropertyValue): void => edit(view, (source) => setProperty(source, key, next, type))
+  const set = (next: PropertyValue): boolean => edit(view, (source) => setProperty(source, key, next, type))
   const text = value instanceof Date ? dateText(value) : typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : ''
   if (type === 'list') {
     // Elements keep their own type, so removing one pill does not turn the numbers around it into text.
@@ -31,7 +32,8 @@ function valueEditor(view: CarveView, parent: HTMLElement, key: string, value: u
   if (type === 'checkbox') {
     const box = parent.createEl('input', { type: 'checkbox', attr: { 'aria-label': key } })
     box.checked = value === true
-    box.addEventListener('change', () => set(box.checked))
+    // A refused edit puts the control back, so the row keeps showing what the note holds.
+    box.addEventListener('change', () => { if (!set(box.checked)) box.checked = value === true })
     return
   }
   // The picker holds minutes and no offset, so a value with seconds or an offset is edited as text instead of being cut.
@@ -40,9 +42,9 @@ function valueEditor(view: CarveView, parent: HTMLElement, key: string, value: u
   input.value = text
   // Committed on change, not per keystroke: every edit redraws the inspector.
   input.addEventListener('change', () => {
-    if (type !== 'number') { set(input.value); return }
     const number = Number(input.value)
-    if (input.value.trim() && Number.isFinite(number)) set(number); else new Notice(`${key} needs a number.`)
+    if (type === 'number' && !(input.value.trim() && Number.isFinite(number))) { new Notice(`${key} needs a number.`); input.value = text; return }
+    if (!set(type === 'number' ? number : input.value)) input.value = text
   })
 }
 
@@ -70,7 +72,7 @@ export function drawProperties(view: CarveView, parent: HTMLElement, shown: Reco
     }
     const name = row.createEl('input', { type: 'text', cls: 'carve-property-key', attr: { 'aria-label': 'Property name' } })
     name.value = key
-    name.addEventListener('change', () => { const next = name.value.trim(); if (next && next !== key) edit(view, (source) => renameProperty(source, key, next)); else name.value = key })
+    name.addEventListener('change', () => { const next = name.value.trim(); if (!next || next === key || !edit(view, (source) => renameProperty(source, key, next))) name.value = key })
     valueEditor(view, row.createDiv({ cls: 'carve-property-value' }), key, value, type)
     row.createEl('button', { cls: 'carve-property-remove', text: '×', attr: { 'aria-label': `Remove ${key}` } }).addEventListener('click', () => edit(view, (source) => removeProperty(source, key)))
   }

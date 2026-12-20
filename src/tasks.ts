@@ -21,6 +21,8 @@ function inlineText(nodes: readonly InlineNode[]): string {
     if (node.type === 'tag' && typeof node.name === 'string') return `#${node.name}`
     if (node.type === 'mention' && typeof node.target === 'string') return `@${node.target}`
     if (node.type === 'autolink') return typeof node.text === 'string' ? node.text : typeof node.href === 'string' ? node.href : ''
+    // A nested list holds other tasks.
+    if (node.type === 'list') return ''
     if (node.type === 'soft_break') return ' '
     // Comments are hidden in the reading view, so they stay out of the label.
     if (node.type === 'critic_comment' || node.type === 'comment') return ''
@@ -32,6 +34,7 @@ function inlineText(nodes: readonly InlineNode[]): string {
 
 function visitInline(nodes: readonly TreeNode[], task: CarveTask, linked: (node: TreeNode) => boolean): void {
   for (const node of nodes) {
+    if (node.type === 'list') continue
     if (node.type === 'tag' && typeof node.name === 'string' && !task.tags.includes(node.name) && !linked(node)) task.tags.push(node.name)
     for (const [key, value] of node.attrs?.keyValues ?? []) if ((TASK_DATE_KEYS as readonly string[]).includes(key) && !task.dates[key as TaskDateKey]) task.dates[key as TaskDateKey] = value
     if (node.children) visitInline(node.children, task, linked)

@@ -1,6 +1,7 @@
-import { FuzzySuggestModal, ItemView, Notice, type WorkspaceLeaf } from 'obsidian'
+import { FuzzySuggestModal, ItemView, Notice, TFile, type WorkspaceLeaf } from 'obsidian'
 import type CarvePlugin from './main.js'
-import { TASK_STATES } from './tasks.js'
+import { TASK_STATES, type CarveTask } from './tasks.js'
+import { extractVaultMetadata } from './metadata.js'
 import { filterTasks, reviewMarkNotes, vaultTags, type StateFilter } from './vault-lists.js'
 import { frontmatterTagMissed, renameTagEdits, validTagName } from './tag-rename.js'
 import { textInputModal } from './text-input-modal.js'
@@ -43,6 +44,19 @@ export class CarveReviewMarksView extends IndexView {
 export class CarveTasksView extends IndexView {
   private state: StateFilter = 'open'
   private tag = ''
+  /** The index holds the saved note; an open leaf with unsaved edits may have moved the task, so it is found again there. */
+  private async openTask(path: string, task: CarveTask): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(path)
+    const views = this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).filter((view): view is CarveView => view instanceof CarveView && view.file?.path === path)
+    const view = file instanceof TFile ? preferChangedWikiBuffer(views, await this.app.vault.cachedRead(file)) : undefined
+    let offset = task.offset
+    if (view) {
+      const same = extractVaultMetadata(view.getViewData()).tasks.filter((item) => item.text === task.text)
+      const nearest = same.sort((a, b) => Math.abs(a.line - task.line) - Math.abs(b.line - task.line))[0]
+      if (nearest) offset = nearest.offset
+    }
+    await this.plugin.openCarve(path, offset)
+  }
   getViewType(): string { return CARVE_TASKS_TYPE }
   getDisplayText(): string { return 'Carve tasks' }
   getIcon(): string { return 'list-checks' }
@@ -71,7 +85,7 @@ export class CarveTasksView extends IndexView {
         button.createSpan({ text: task.text || '(empty task)' })
         const dates = Object.entries(task.dates).map(([key, value]) => `${key} ${value}`).join(', ')
         if (dates) button.createSpan({ cls: 'carve-vault-count', text: dates })
-        button.addEventListener('click', () => void this.plugin.openCarve(group.path, task.offset))
+        button.addEventListener('click', () => void this.openTask(group.path, task))
       }
     }
   }

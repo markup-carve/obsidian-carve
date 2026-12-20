@@ -154,3 +154,13 @@ test('review round 3: unrelated duplicates, comments, terminators, JSON twins, T
   assert.ok(propertyValues('---json\n{"name": 1, "name": 2}\n---\n') instanceof Error)
   assert.ok(setProperty('---toml\nat = 2026-01-01T10:00:23Z\n---\n', 'at', '2026-01-30T25:00:00', 'datetime') instanceof Error)
 })
+
+test('review round 4: unknown formats, comments in entries, key twins, CRLF TOML comments, local times', () => {
+  assert.ok(propertyValues('---JSON\n{"tags": ["old", "new"]}\n---\n') instanceof Error)
+  assert.deepEqual(frontmatterTagEdits('---JSON\n{"tags": ["old", "new"]}\n---\n', 'old', 'new'), [])
+  assert.ok(setProperty('---\ntags:\n  - old # Important\n---\n', 'tags', ['old', 'x']) instanceof Error)
+  assert.ok(propertyValues('---\n1: first\n"1": second\n---\n') instanceof Error)
+  const crlf = '---toml\r\n# comment\r\na = 1\r\n---\r\n'
+  assert.equal(apply(crlf, setProperty(crlf, 'a', 2)), crlf.replace('a = 1', 'a = 2'))
+  assert.equal(propertyType(extractMetadata('---toml\nwhen = 04:32:00\n---\n').properties.when), null)
+})

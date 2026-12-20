@@ -31,7 +31,8 @@ export function frontmatterBody(source: string): FrontmatterBody | Error | null 
   const to = source.lastIndexOf('\n', end - 1) + 1
   // The engine reads the body with its line endings folded; anything else means the offsets are not the body's.
   if (from <= 0 || to < from || source.slice(from, to).replace(/\r\n/g, '\n') !== node.value) return new Error('The frontmatter could not be located in the note. Edit it in the source.')
-  return { format: node.format as FrontmatterFormat, from, to }
+  if (node.format !== 'yaml' && node.format !== 'toml' && node.format !== 'json') return new Error(`Frontmatter in ${node.format} is edited in the source.`)
+  return { format: node.format, from, to }
 }
 
 const trimEnd = (text: string, from: number, to: number): number => { while (to > from && /\s/.test(text[to - 1])) to--; return to }
@@ -56,9 +57,12 @@ function yamlEntries(text: string): Parsed | Error {
     // An empty value's range sits on a following comment; the entry then ends at its colon, so the comment keeps its space.
     const empty = !value?.range || value.range[0] === value.range[1]
     const colon = text.indexOf(':', keyTo) + 1
+    // `1:` and `"1":` are two keys to YAML but one property to the editor.
+    const name = String(pair.key.value)
+    if (entries.some((entry) => entry.key === name)) return new Error(`The YAML frontmatter has ${name} twice. Edit it in the source.`)
     const valueFrom = empty ? colon : value.range![0]
     const valueTo = empty ? colon : Math.max(keyTo, trimEnd(text, valueFrom, value.range![1]))
-    entries.push({ key: String(pair.key.value), keyFrom, keyTo, valueFrom, valueTo, from: keyFrom, to: valueTo })
+    entries.push({ key: name, keyFrom, keyTo, valueFrom, valueTo, from: keyFrom, to: valueTo })
   }
   // New keys go before an explicit `...` end of the document.
   const terminator = /^\.\.\.(?:[ \t]+#.*)?[ \t]*\r?$/m.exec(text)
@@ -75,7 +79,7 @@ function tomlEntries(text: string): Parsed | Error {
   let at = 0
   for (let index = 0; index < lines.length;) {
     const line = lines[index]
-    if (/^\s*(?:#.*)?$/.test(line)) { at += line.length + 1; index++; continue }
+    if (/^\s*(?:#[^\n]*)?$/.test(line)) { at += line.length + 1; index++; continue }
     // Every value before here was read whole, so this `[` opens a table, not an array line.
     if (/^\s*\[/.test(line)) return { entries, end: at, values }
     const key = TOML_KEY.exec(line)
@@ -189,6 +193,8 @@ export function setProperty(source: string, key: string, value: PropertyValue, t
   const entry = entries.find((item) => item.key === key)
   if (body.format === 'toml') { try { parseToml(serializeEntry('toml', key, value, type)) } catch { return new Error(`${String(value)} is not a valid ${type ?? 'value'} here.`) } }
   if (entry) {
+    // A rewrite of the whole entry would drop a comment inside it.
+    if (body.format !== 'json' && hasComment(text.slice(entry.keyTo, entry.to))) return new Error(`${key} has comments in its value. Edit it in the source.`)
     if (body.format === 'json') return inBody(found, entry.valueFrom, entry.valueTo, serializeValue('json', value, type))
     return inBody(found, entry.from, entry.to, serializeEntry(body.format, key, value, type))
   }
@@ -235,6 +241,8 @@ export function renameProperty(source: string, key: string, name: string): Sourc
 }
 
 const bare = (tag: string): string => tag.replace(/^#/, '')
+/** A `#` outside quoted strings: a YAML or TOML comment. */
+const hasComment = (span: string): boolean => /#/.test(span.replace(/"(?:\\.|[^"\\\n])*"|'[^'\n]*'/g, ''))
 /** The renamed form of `tag`, or null when it is neither `from` nor nested under it. */
 export function renamedTag(tag: string, from: string, to: string): string | null {
   if (tag === from) return to
@@ -303,7 +311,7 @@ export function frontmatterTagEdits(source: string, from: string, to: string): S
   const edits: SourceEdit[] = []
   for (const entry of entries.filter((item) => item.key === 'tags' || item.key === 'tag')) {
     // A merge rewrites the whole entry, so an entry with a comment keeps its tokens (and the duplicate) instead.
-    const merged = /#/.test(text.slice(entry.keyTo, entry.to).replace(/"(?:\\.|[^"\\\n])*"|'[^'\n]*'/g, '')) ? null : mergedTags(found.values[entry.key], from, to)
+    const merged = hasComment(text.slice(entry.keyTo, entry.to)) ? null : mergedTags(found.values[entry.key], from, to)
     if (merged) {
       edits.push(body.format === 'json' ? inBody(found, entry.valueFrom, entry.valueTo, JSON.stringify(merged)) : inBody(found, entry.from, entry.to, serializeEntry(body.format, entry.key, merged)))
       continue
@@ -357,7 +365,8 @@ export function propertyType(value: unknown, assigned?: string): PropertyType | 
   if (Array.isArray(value)) return isListValue(value) ? 'list' : null
   if (typeof value === 'boolean') return 'checkbox'
   if (typeof value === 'number') return 'number'
-  if (value instanceof Date) return dateText(value).length === 10 ? 'date' : 'datetime'
+  // A TOML local time has no date part and no editor that writes it back as a time.
+  if (value instanceof Date) { const text = dateText(value); return text.length === 10 ? 'date' : /^\d{4}-\d{2}-\d{2}T/.test(text) ? 'datetime' : null }
   if (typeof value === 'string') return /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'date' : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) ? 'datetime' : 'text'
   return value === null || value === undefined ? 'text' : null
 }

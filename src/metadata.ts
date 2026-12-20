@@ -97,14 +97,15 @@ export function headingIdFromSource(source: string, heading: string): string | n
   return authored(document.children) ?? headings.find((item) => item.text === heading)?.id ?? null
 }
 
-function collectTags(node: unknown, tags: string[]): void {
+/** `linked` says a tag sits in a legacy wiki destination, where `#frag` is the link's fragment. */
+function collectTags(node: unknown, tags: string[], linked: (at: number) => boolean): void {
   if (node === null || typeof node !== 'object') return
-  const record = node as { type?: unknown; name?: unknown }
-  if (record.type === 'tag' && typeof record.name === 'string' && record.name !== '' && !tags.includes(record.name)) tags.push(record.name)
+  const record = node as { type?: unknown; name?: unknown; pos?: { startOffset?: number } }
+  if (record.type === 'tag' && typeof record.name === 'string' && record.name !== '' && !tags.includes(record.name) && !(record.pos?.startOffset !== undefined && linked(record.pos.startOffset))) tags.push(record.name)
   for (const [key, value] of Object.entries(record)) {
     if (key === 'pos') continue
-    if (Array.isArray(value)) for (const child of value) collectTags(child, tags)
-    else if (value !== null && typeof value === 'object') collectTags(value, tags)
+    if (Array.isArray(value)) for (const child of value) collectTags(child, tags, linked)
+    else if (value !== null && typeof value === 'object') collectTags(value, tags, linked)
   }
 }
 
@@ -142,12 +143,15 @@ function metadataOf(source: string, document: DocumentNode): CarveMetadata {
   const headings = headingsFromDocument(document)
   const blocks = blocksFromDocument(document, source)
   const links: CarveLink[] = []
-  for (const match of wikilinkMatches(source, document)) {
+  const matches = wikilinkMatches(source, document)
+  for (const match of matches) {
     const target = match.target.trim()
     if (target) links.push({ target, label: match.alias.trim() || target, embed: match.embed, line: lineAt(source, match.start), offset: match.start })
   }
   const tags: string[] = []
-  collectTags(document.children, tags)
+  const destinations = legacyWikiDestinations(matches)
+  const toUtf16 = byteToUtf16(source)
+  collectTags(document.children, tags, (at) => destinations.length > 0 && destinations.some((range) => range.from <= toUtf16(at) && toUtf16(at) < range.to))
   let properties: Record<string, unknown> = {}
   const frontmatter = frontmatterOf(document)
   if (frontmatter) {
