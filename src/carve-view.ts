@@ -8,6 +8,7 @@ import { FuzzySuggestModal, HoverPopover, Menu, Modal, Notice, Platform, TFile, 
 import { blocksFromDocument, extractMetadata, frontmatterOf, headingsFromDocument, withCrvExtension, type CarveMetadata } from './metadata'
 import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, previewExtensions, renderCarve, safeDecodeURIComponent } from './render'
 import { embedFragment, renderCarveSection } from './embed-section'
+import { renderQueries } from './query'
 import { directiveSiteAt, includeNavigation } from './include-navigation'
 import { renderCarveWithIncludes, resolveVaultPath, type IncludeDiagnostic } from './includes'
 import { carveClipboardPaste, carveClipboardPayload, writeCarveClipboard } from './clipboard'
@@ -742,6 +743,7 @@ export class CarveView extends TextFileView implements HoverParent {
     this.resolveImages(article, path)
     await this.resolveEmbeds(article, path, 0)
     if (!current()) return false
+    renderQueries(article, () => this.plugin.index.all())
     // A math or diagram failure keeps its source on screen and must not cost the inspector.
     try { await decorateRich(article, { loadMathJax, renderMath, finishRenderMath, loadMermaid }, '', current) } catch (error) { console.error('Carve: rich content', error) }
     if (!current()) return false

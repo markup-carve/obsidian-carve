@@ -292,6 +292,11 @@ keeping link text, titles, attributes, queries, and fragments intact.
   written as `{{ Note.crv#id }}` when the target heading or authored block id
   resolves. An embed inside a sentence or with an unresolved target uses `:wiki[Note]{embed}`. Includes have
   a depth limit for cyclic documents.
+- `:wiki[Note#id]{embed}` inside a sentence shows one section, selected by the
+  include rule (C2-N-027): the heading or block whose id matches exactly, case
+  included, and the blocks under it. A fragment naming a heading's text, as
+  Obsidian writes it, maps to that heading's id. An unknown section shows
+  `Missing embed: Note#id`, as an include of an unknown section is not expanded.
 - Old `[[Note]]`, `[[Note|label]]`, and `![[Note]]` still render. The commands
   **Convert wiki links to :wiki (current note)** and **(whole vault)** apply
   U-423 and U-424 and report separate counts for includes, inline embeds, and
@@ -330,6 +335,36 @@ keeping link text, titles, attributes, queries, and fragments intact.
 - Both commands read open Carve notes as they are in the editor, saved or not.
 - Admonitions, embedded notes, tables, and the inspector use Obsidian theme
   variables and remain responsive on narrow/mobile layouts.
+
+### Query blocks
+
+A `carve-query` fence lists indexed Carve notes in the Reading view and Live
+split. Each line is `key: value`, and filters combine with AND:
+
+| Key | Meaning |
+|---|---|
+| `tag: work` | the note has the tag, inline `#work` or in a `tags` frontmatter key; `work` also matches `work/client` (repeatable) |
+| `folder: Projects` | the note is in that folder or below it (repeatable) |
+| `where: status` | the frontmatter key is set |
+| `where: status = active` / `where: status != active` | a frontmatter value is, or is not, equal; a list matches when any entry does |
+| `sort: due desc` | order by `name`, `path`, `folder`, `tags` or a frontmatter key, `asc` by default; notes without the key come last |
+| `limit: 10` | show at most that many notes |
+| `fields: status, due` | show a table with these columns after the note link |
+| `format: list` or `table` | without `fields`, a list is the default |
+
+````crv
+``` carve-query
+folder: Projects
+where: status = active
+sort: due
+fields: status, due
+```
+````
+
+The result updates when the index changes. Lines starting with `%` are
+comments. A line the query cannot read is shown as an error with its line
+number, and nothing is listed. The query reads only the plugin's own index:
+it never changes a note.
 
 ## Review changes
 
