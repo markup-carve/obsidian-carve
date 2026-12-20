@@ -9,6 +9,7 @@ import { blocksFromDocument, extractMetadata, frontmatterOf, headingsFromDocumen
 import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, previewExtensions, renderCarve, safeDecodeURIComponent } from './render'
 import { embedFragment, renderCarveSection } from './embed-section'
 import { refreshQueries, renderQueries } from './query'
+import type { IndexChange } from './indexer'
 import { citationChoices, citeContext, documentCitationKeys } from './citations'
 import { directiveSiteAt, includeNavigation } from './include-navigation'
 import { renderCarveWithIncludes, resolveVaultPath, type IncludeDiagnostic } from './includes'
@@ -144,7 +145,7 @@ export class CarveView extends TextFileView implements HoverParent {
     if (Platform.isMobile) { this.issueAction = this.addAction('alert-triangle', 'Carve issues', () => showIssueNotice(this.issues)); this.issueAction.hide() }
     // Index writes include this view's own debounced saves. Redrawing an active
     // editor here would destroy its selection and browser undo history.
-    this.registerEvent(this.plugin.index.on('changed', () => { if (this.mode === 'preview') void this.draw(); else if (this.mode === 'split' && this.splitPreview) this.refreshSplitQueries(this.splitPreview) }))
+    this.registerEvent(this.plugin.index.on('changed', (change: IndexChange) => { if (this.mode === 'preview') void this.draw(); else if (this.mode === 'split' && this.splitPreview) this.refreshSplitQueries(this.splitPreview, change) }))
     this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf) => { if (leaf !== this.leaf) this.releaseHeldRender() }))
     this.registerEvent(this.app.metadataCache.on('resolved', () => { if (this.mode !== 'visual') { if (this.resolveTimer !== null) window.clearTimeout(this.resolveTimer); this.resolveTimer = window.setTimeout(() => { this.resolveTimer = null; this.refreshLinks() }, 120) } }))
   }
@@ -176,19 +177,15 @@ export class CarveView extends TextFileView implements HoverParent {
    * In split mode only the preview pane is redrawn, because `draw()` destroys
    * and rebuilds the editor.
    */
-  /** What each embed showed when it rendered; the index replaces an entry only when its file changes. */
-  private embedEntries = new WeakMap<Element, { target: string; origin: string; path: string | null; entry: CarveMetadata | undefined }>()
+  /** The note each rendered embed shows. */
+  private embedPaths = new WeakMap<Element, string>()
   /**
-   * Query results refresh in place, unless an embed now resolves elsewhere or
-   * its note changed: that note's queries, or new ones, may differ.
+   * Query results refresh in place, unless the change can alter an embed: its
+   * note changed, or notes were added, removed or moved, so it may resolve elsewhere.
    */
-  private refreshSplitQueries(preview: HTMLElement): void {
-    const changed = Array.from(preview.querySelectorAll('.carve-embedded-note')).some((box) => {
-      const rendered = this.embedEntries.get(box)
-      if (!rendered) return false
-      const path = this.plugin.resolveCarve(rendered.target, rendered.origin)?.path ?? null
-      return path !== rendered.path || (path !== null && this.plugin.index.get(path) !== rendered.entry)
-    })
+  private refreshSplitQueries(preview: HTMLElement, change: IndexChange): void {
+    const embeds = Array.from(preview.querySelectorAll('.carve-embedded-note'))
+    const changed = embeds.length > 0 && (change === undefined || change.structural || embeds.some((box) => this.embedPaths.get(box) === change.path))
     if (changed) this.redraw()
     else refreshQueries(preview, () => this.plugin.index.all())
   }
@@ -1134,7 +1131,7 @@ export class CarveView extends TextFileView implements HoverParent {
       const source = file && depth < 3 ? await this.app.vault.cachedRead(file) : ''
       const html = !file || depth >= 3 ? null : fragment ? renderCarveSection(source, fragment, this.plugin.renderSettings()) : renderCarve(source, this.plugin.renderSettings())
       const box = createDiv(); box.addClass('carve-embedded-note')
-      this.embedEntries.set(box, { target: target ?? '', origin, path: file?.path ?? null, entry: file ? this.plugin.index.get(file.path) : undefined })
+      if (file) this.embedPaths.set(box, file.path)
       if (!file) box.createDiv({ cls: 'carve-embed-error', text: `Missing embed: ${target ?? ''}` })
       else if (depth >= 3) box.createDiv({ cls: 'carve-embed-error', text: `Embed depth limit: ${file.path}` })
       // An unknown section is missing, as an include of one is (C2-N-027).

@@ -27,7 +27,7 @@ export function embedFragment(href: string | null): string {
 function indexedHeadingId(source: string, text: string, fragment: string, extensions: Extensions): string | null {
   // The index reads the source as written, then the rewritten text spells a legacy link as it renders;
   // the rewrite keeps every line where it was.
-  for (const spelling of [source, text]) {
+  for (const spelling of text === source ? [source] : [source, text]) {
     const indexed = headingsFromDocument(parse(spelling, { positions: true, extensions: WIKI_EXTENSIONS }))
     const match = indexed.find((heading) => heading.id === fragment) ?? indexed.find((heading) => heading.text === fragment)
     if (match) return headingsFromDocument(parse(text, { positions: true, extensions })).find((heading) => heading.line === match.line)?.id ?? null
