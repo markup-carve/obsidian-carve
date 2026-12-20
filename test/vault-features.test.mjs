@@ -60,10 +60,19 @@ test('vault lists sort review notes by count and filter tasks by state and tag',
 test('review round 2: wiki fragments, unreachable frontmatter, task blocks, comments, CRLF offsets', () => {
   const wiki = '[[Note #old|here #old]] and #old'
   assert.equal(apply(wiki, renameTagEdits(wiki, 'old', 'new')), '[[Note #old|here #new]] and #new')
-  assert.equal(frontmatterTagMissed('---\n{tags: [old]}\n---\n#old', 'old'), true)
-  assert.equal(frontmatterTagMissed('---\ntags: [old]\n---\n#old', 'old'), false)
+  assert.equal(frontmatterTagMissed('---\n{tags: [old]}\n---\n#old', 'old', 'new'), true)
+  assert.equal(frontmatterTagMissed('---\ntags: [old]\n---\n#old', 'old', 'new'), false)
+  assert.equal(frontmatterTagMissed('---\ntags: >-\n  old\n---\n', 'old', 'new'), true)
   const tasks = extractMetadata('- [ ] # Heading #work\n- [ ] Call {% private %} Alice\n').tasks
   assert.deepEqual(tasks.map((task) => [task.text, task.tags]), [['Heading #work', ['work']], ['Call  Alice', []]])
   const crlf = 'a\r\n\r\n- [ ] one\r\n- [ ] two\r\n'
   assert.deepEqual(extractMetadata(crlf).tasks.map((task) => task.offset), [3, 13].map((at) => crlf.replace(/\r\n/g, '\n').indexOf(at === 3 ? '- [ ] one' : '- [ ] two')))
+})
+
+test('review round 3: task tags skip legacy wiki fragments; LF offsets stay linear', () => {
+  assert.deepEqual(extractMetadata('- [ ] [[Note #frag|Foo #work]]\n').tasks[0].tags, ['work'])
+  const many = '- [ ] t\n'.repeat(20000)
+  const started = performance.now()
+  assert.equal(extractMetadata(many).tasks.at(-1).offset, many.length - 8)
+  assert.ok(performance.now() - started < 5000)
 })

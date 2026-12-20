@@ -180,6 +180,11 @@ function canonicalWikiMatch(source: string, node: MappedNode): WikiMatch | null 
  * link destination, front matter or after a backslash escape stays literal.
  * Pass `document` when it is already parsed with positions.
  */
+/** Where a legacy `[[Note #frag|label]]` names its target: a `#` there is the link's fragment, not a tag. */
+export function legacyWikiDestinations(matches: readonly WikiMatch[]): { from: number; to: number }[] {
+  return matches.filter((match) => match.legacy).map((match) => ({ from: match.start, to: match.alias ? match.end - 2 - match.alias.length : match.end }))
+}
+
 export function wikilinkMatches(source: string, document?: DocumentNode): WikiMatch[] {
   if (!source.includes('[[') && !source.includes(':wiki[')) return []
   const canonical = source.includes(':wiki[')

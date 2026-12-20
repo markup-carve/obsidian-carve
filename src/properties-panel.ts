@@ -18,7 +18,7 @@ function valueEditor(view: CarveView, parent: HTMLElement, key: string, value: u
   const text = value instanceof Date ? dateText(value) : typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : ''
   if (type === 'list') {
     // Elements keep their own type, so removing one pill does not turn the numbers around it into text.
-    const items: Array<string | number> = Array.isArray(value) ? value.filter((item): item is string | number => typeof item === 'string' || typeof item === 'number') : text ? [text] : []
+    const items: Array<string | number> = Array.isArray(value) ? value.filter((item): item is string | number => typeof item === 'string' || typeof item === 'number') : text && (key === 'tags' || key === 'tag') ? text.split(/[,\s]+/).filter(Boolean) : text ? [text] : []
     const pills = parent.createDiv({ cls: 'carve-property-pills' })
     items.forEach((item, index) => {
       const pill = pills.createSpan({ cls: 'carve-property-pill', text: key === 'tags' ? `#${String(item).replace(/^#/, '')}` : String(item) })

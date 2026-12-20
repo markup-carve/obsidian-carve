@@ -138,3 +138,19 @@ test('review round 2: tag merges keep comments and merge delimited strings', () 
   const three = '---\ntags: a, old, new, b\n---\n'
   assert.equal(applyAll(three, frontmatterTagEdits(three, 'old', 'new')), '---\ntags: a, new, b\n---\n')
 })
+
+test('review round 3: unrelated duplicates, comments, terminators, JSON twins, TOML literals', () => {
+  assert.deepEqual(frontmatterTagEdits('---\ntags: x, x\n---\n', 'old', 'new'), [])
+  assert.deepEqual(frontmatterTagEdits('---\ntags: [x, x]\n---\n', 'old', 'new'), [])
+  const keep = '---\ntags: [x, x, old, new]\n---\n'
+  assert.deepEqual(extractMetadata(applyAll(keep, frontmatterTagEdits(keep, 'old', 'new'))).properties.tags, ['x', 'x', 'new'])
+  const header = '---\ntags: # important\n  - old\n  - new\n---\n'
+  assert.match(applyAll(header, frontmatterTagEdits(header, 'old', 'new')), /# important/)
+  const toml = '---toml\ncount = 3 # manually verified\ns = "a # b"\n---\n'
+  assert.equal(apply(toml, setProperty(toml, 'count', 4)), toml.replace('count = 3', 'count = 4'))
+  assert.equal(apply(toml, setProperty(toml, 's', 'c')), toml.replace('"a # b"', '"c"'))
+  const terminated = '---\na: 1\n... # end\n---\n'
+  assert.deepEqual(propertyValues(apply(terminated, setProperty(terminated, 'b', 2))), { a: 1, b: 2 })
+  assert.ok(propertyValues('---json\n{"name": 1, "name": 2}\n---\n') instanceof Error)
+  assert.ok(setProperty('---toml\nat = 2026-01-01T10:00:23Z\n---\n', 'at', '2026-01-30T25:00:00', 'datetime') instanceof Error)
+})

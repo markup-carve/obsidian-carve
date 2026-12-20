@@ -61,7 +61,7 @@ function yamlEntries(text: string): Parsed | Error {
     entries.push({ key: String(pair.key.value), keyFrom, keyTo, valueFrom, valueTo, from: keyFrom, to: valueTo })
   }
   // New keys go before an explicit `...` end of the document.
-  const terminator = /^\.\.\.[ \t]*\r?$/m.exec(text)
+  const terminator = /^\.\.\.(?:[ \t]+#.*)?[ \t]*\r?$/m.exec(text)
   return { entries, end: terminator ? terminator.index : text.length, values: record(document.toJS()) }
 }
 
@@ -86,11 +86,28 @@ function tomlEntries(text: string): Parsed | Error {
     if (!parsed) return new Error('The TOML frontmatter has errors. Fix it in the source first.')
     const span = lines.slice(index, end + 1).join('\n')
     const valueFrom = at + key[0].length + (/^[ \t]*/.exec(span.slice(key[0].length))?.[0].length ?? 0)
-    entries.push({ key: Object.keys(parsed)[0] ?? '', keyFrom: at, keyTo: at + key[1].length, valueFrom, valueTo: trimEnd(text, valueFrom, at + span.length), from: at, to: trimEnd(text, at, at + span.length) })
+    // A trailing comment is not part of the value, so a rewrite keeps it.
+    const valueEnd = at + tomlCommentStart(span)
+    entries.push({ key: Object.keys(parsed)[0] ?? '', keyFrom: at, keyTo: at + key[1].length, valueFrom, valueTo: trimEnd(text, valueFrom, valueEnd), from: at, to: trimEnd(text, at, valueEnd) })
     at += span.length + 1
     index = end + 1
   }
   return { entries, end: text.length, values }
+}
+
+/** Where the comment on an entry's last line starts, or the entry's length; strings are skipped whole. */
+function tomlCommentStart(span: string): number {
+  const lastLine = span.lastIndexOf('\n') + 1
+  for (let index = 0; index < span.length; index++) {
+    const char = span[index]
+    if (char === '#') { if (index >= lastLine) return index; index = span.indexOf('\n', index); if (index < 0) break; continue }
+    if (char !== '"' && char !== "'") continue
+    const quote = span.startsWith(char.repeat(3), index) ? char.repeat(3) : char
+    let end = index + quote.length
+    while (end < span.length && !span.startsWith(quote, end)) end += char === '"' && span[end] === '\\' ? 2 : 1
+    index = end + quote.length - 1
+  }
+  return span.length
 }
 
 /** End of the JSON value starting at `at`. Strings are skipped whole, so a bracket inside one does not count. */
@@ -119,7 +136,10 @@ function jsonEntries(text: string): Parsed | Error {
     let valueFrom = text.indexOf(':', keyTo) + 1
     while (/\s/.test(text[valueFrom] ?? '')) valueFrom++
     const valueTo = jsonValueEnd(text, valueFrom)
-    entries.push({ key: JSON.parse(text.slice(at, keyTo)) as string, keyFrom: at, keyTo, valueFrom, valueTo, from: at, to: valueTo })
+    const key = JSON.parse(text.slice(at, keyTo)) as string
+    // JSON.parse shows the last of two equal keys; an edit would find the first.
+    if (entries.some((entry) => entry.key === key)) return new Error(`The JSON frontmatter has ${key} twice. Edit it in the source.`)
+    entries.push({ key, keyFrom: at, keyTo, valueFrom, valueTo, from: at, to: valueTo })
     at = valueTo
   }
   return { entries, end: text.length, values: record(values) }
@@ -167,6 +187,7 @@ export function setProperty(source: string, key: string, value: PropertyValue, t
   if (!found) return { from: 0, to: 0, insert: `---\n${serializeEntry('yaml', key, value, type)}\n---\n${source ? '\n' : ''}` }
   const { body, text, entries } = found
   const entry = entries.find((item) => item.key === key)
+  if (body.format === 'toml') { try { parseToml(serializeEntry('toml', key, value, type)) } catch { return new Error(`${String(value)} is not a valid ${type ?? 'value'} here.`) } }
   if (entry) {
     if (body.format === 'json') return inBody(found, entry.valueFrom, entry.valueTo, serializeValue('json', value, type))
     return inBody(found, entry.from, entry.to, serializeEntry(body.format, key, value, type))
@@ -226,19 +247,19 @@ export function renamedTag(tag: string, from: string, to: string): string | null
  */
 function renamedTagText(value: string, from: string, to: string): string | null {
   const parts = value.split(/(,\s*|\s+)/)
-  let changed = false
+  const tokens = parts.filter((_, index) => index % 2 === 0).map((part) => { const renamed = renamedTag(bare(part), from, to); return { renamed: renamed !== null, text: renamed === null ? part : `${part.startsWith('#') ? '#' : ''}${renamed}` } })
+  if (!tokens.some((token) => token.renamed)) return null
+  // Only a tag the rename produced merges with its twin; duplicates that were already there stay.
+  const produced = new Set(tokens.filter((token) => token.renamed).map((token) => bare(token.text)))
   const seen = new Set<string>()
   let next = ''
-  for (let index = 0; index < parts.length; index += 2) {
-    const part = parts[index]
-    const renamed = renamedTag(bare(part), from, to)
-    const token = renamed === null ? part : `${part.startsWith('#') ? '#' : ''}${renamed}`
-    if (renamed !== null) changed = true
-    if (token && seen.has(bare(token))) { changed = true; continue }
-    if (token) seen.add(bare(token))
-    next += (next && index > 0 ? parts[index - 1] : '') + token
-  }
-  return changed ? next : null
+  tokens.forEach((token, index) => {
+    const key = bare(token.text)
+    if (token.text && produced.has(key) && seen.has(key)) return
+    seen.add(key)
+    next += (next && index > 0 ? parts[index * 2 - 1] : '') + token.text
+  })
+  return next
 }
 
 /** String tokens that are the value itself or a direct element of its array; comments and nested values are skipped. */
@@ -268,9 +289,10 @@ function directStrings(value: string): { at: number; raw: string; text: string }
 function mergedTags(value: unknown, from: string, to: string): string[] | null {
   if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) return null
   const renamed = value.map((item) => renamedTagText(item, from, to) ?? item)
+  const produced = new Set(renamed.filter((item, index) => item !== value[index]).map(bare))
   const seen = new Set<string>()
-  const merged = renamed.filter((item) => { const key = bare(item); if (seen.has(key)) return false; seen.add(key); return true })
-  return merged.length < renamed.length && renamed.some((item, index) => item !== value[index]) ? merged : null
+  const merged = renamed.filter((item) => { const key = bare(item); if (produced.has(key) && seen.has(key)) return false; seen.add(key); return true })
+  return merged.length < renamed.length ? merged : null
 }
 
 /** Edits that rename tag `from` to `to` in the `tags` (or legacy `tag`) frontmatter value; other keys stay untouched. */
@@ -281,7 +303,7 @@ export function frontmatterTagEdits(source: string, from: string, to: string): S
   const edits: SourceEdit[] = []
   for (const entry of entries.filter((item) => item.key === 'tags' || item.key === 'tag')) {
     // A merge rewrites the whole entry, so an entry with a comment keeps its tokens (and the duplicate) instead.
-    const merged = /#/.test(text.slice(entry.valueFrom, entry.valueTo).replace(/"(?:\\.|[^"\\\n])*"|'[^'\n]*'/g, '')) ? null : mergedTags(found.values[entry.key], from, to)
+    const merged = /#/.test(text.slice(entry.keyTo, entry.to).replace(/"(?:\\.|[^"\\\n])*"|'[^'\n]*'/g, '')) ? null : mergedTags(found.values[entry.key], from, to)
     if (merged) {
       edits.push(body.format === 'json' ? inBody(found, entry.valueFrom, entry.valueTo, JSON.stringify(merged)) : inBody(found, entry.from, entry.to, serializeEntry(body.format, entry.key, merged)))
       continue

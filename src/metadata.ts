@@ -1,7 +1,7 @@
 import { NODE_TYPES, parse as parseCarve, type Block, type DocumentNode, type FrontmatterNode, type Inline, type Node } from '@markup-carve/carve'
 import { parse as parseYaml } from 'yaml'
 import { parse as parseToml } from 'smol-toml'
-import { WIKI_EXTENSIONS, wikilinkMatches } from './render.js'
+import { WIKI_EXTENSIONS, legacyWikiDestinations, wikilinkMatches } from './render.js'
 import { mappedNodes } from './engine.js'
 import { byteToUtf16 } from './engine.js'
 import { countReviewMarks } from './review.js'
@@ -135,7 +135,7 @@ export function extractMetadata(source: string): CarveMetadata { return metadata
  */
 export function extractVaultMetadata(source: string): VaultMetadata {
   const document = parseCarve(source, { positions: true, extensions: WIKI_EXTENSIONS })
-  return { ...metadataOf(source, document), tasks: tasksFromDocument(document, source), reviewMarks: countReviewMarks(source) }
+  return { ...metadataOf(source, document), tasks: tasksFromDocument(document, source, source.includes('[[') ? legacyWikiDestinations(wikilinkMatches(source, document)) : []), reviewMarks: countReviewMarks(source) }
 }
 
 function metadataOf(source: string, document: DocumentNode): CarveMetadata {

@@ -30,24 +30,26 @@ function inlineText(nodes: readonly InlineNode[]): string {
   }).join('')
 }
 
-function visitInline(nodes: readonly TreeNode[], task: CarveTask): void {
+function visitInline(nodes: readonly TreeNode[], task: CarveTask, linked: (node: TreeNode) => boolean): void {
   for (const node of nodes) {
-    if (node.type === 'tag' && typeof node.name === 'string' && !task.tags.includes(node.name)) task.tags.push(node.name)
+    if (node.type === 'tag' && typeof node.name === 'string' && !task.tags.includes(node.name) && !linked(node)) task.tags.push(node.name)
     for (const [key, value] of node.attrs?.keyValues ?? []) if ((TASK_DATE_KEYS as readonly string[]).includes(key) && !task.dates[key as TaskDateKey]) task.dates[key as TaskDateKey] = value
-    if (node.children) visitInline(node.children, task)
+    if (node.children) visitInline(node.children, task, linked)
   }
 }
 
 /** Every task item, nested ones included; only the item's own first block counts, not its sub-items. */
-export function tasksFromDocument(document: DocumentNode, source: string): CarveTask[] {
+export function tasksFromDocument(document: DocumentNode, source: string, skip: readonly { from: number; to: number }[] = []): CarveTask[] {
   const tasks: CarveTask[] = []
   const toUtf16 = byteToUtf16(source)
   // The editor folds CRLF into one line break, so an offset into the file would land later on every such line.
+  // `skip` holds legacy wiki destinations, whose `#frag` parses as a tag but is the link's fragment.
+  const linked = (node: TreeNode): boolean => { const at = node.pos?.startOffset; if (at === undefined || !skip.length) return false; const value = toUtf16(at); return skip.some((range) => range.from <= value && value < range.to) }
   // Tasks come in document order, so one forward scan counts the CRLFs before each.
-  let scanned = 0, crlf = 0
+  let next = source.indexOf('\r\n'), crlf = 0
   const offset = (at: number): number => {
     const value = toUtf16(at)
-    for (let next = source.indexOf('\r\n', scanned); next !== -1 && next < value; next = source.indexOf('\r\n', next + 2)) { crlf++; scanned = next + 2 }
+    while (next !== -1 && next < value) { crlf++; next = source.indexOf('\r\n', next + 2) }
     return value - crlf
   }
   const visit = (nodes: readonly TreeNode[]): void => {
@@ -57,7 +59,7 @@ export function tasksFromDocument(document: DocumentNode, source: string): Carve
         // The item's own first block (a paragraph, heading or quote); its sub-list holds other tasks.
         const own = (node.children ?? []).find((child) => child.type !== 'list')
         const task: CarveTask = { line: node.pos.startLine ?? 1, offset: offset(node.pos.startOffset), state: TASK_STATES[mark] ?? 'other', text: own?.children ? inlineText(own.children).trim() : '', tags: [], dates: {} }
-        if (own?.children) visitInline(own.children, task)
+        if (own?.children) visitInline(own.children, task, linked)
         tasks.push(task)
       }
       if (node.children) visit(node.children)

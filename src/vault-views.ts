@@ -101,7 +101,7 @@ export async function renameTag(plugin: CarvePlugin, from: string): Promise<void
       const views = plugin.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).filter((view): view is CarveView => view instanceof CarveView && view.file === file)
       // Of several leaves on one note, the one with unsaved edits is the note.
       const view = preferChangedWikiBuffer(views, cached)
-      if (frontmatterTagMissed(view?.getViewData() ?? cached, from)) missed.push(file.path)
+      if (frontmatterTagMissed(view?.getViewData() ?? cached, from, to)) missed.push(file.path)
       if (view) { if (view.rewriteSource((source) => renameTagEdits(source, from, to))) { await view.save(); notes++ } continue }
       // `process` writes even an unchanged file, so a note without the tag is not touched.
       if (!renameTagEdits(cached, from, to).length) continue
