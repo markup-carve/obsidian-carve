@@ -56,8 +56,11 @@ export class CarveTasksView extends IndexView {
   private async openTask(path: string, task: CarveTask): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(path)
     const views = this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).filter((view): view is CarveView => view instanceof CarveView && view.file?.path === path)
-    const view = file instanceof TFile ? changedBuffer(views, await this.app.vault.cachedRead(file)) : undefined
+    const saved = file instanceof TFile ? await this.app.vault.cachedRead(file) : null
+    // A buffer that matches the saved note keeps the indexed offset; only unsaved edits need the task found again.
+    const view = saved === null ? undefined : views.find((item) => item.getViewData().replace(/\r\n/g, '\n') !== saved.replace(/\r\n/g, '\n'))
     let offset = task.offset
+    if (!view && views[0]) { this.app.workspace.setActiveLeaf(views[0].leaf, { focus: true }); views[0].revealOffset(offset); return }
     if (view) {
       // Same label, state and dates first, so a done twin of an open task is not picked; then the label alone.
       const tasks = extractVaultMetadata(view.getViewData()).tasks.filter((item) => item.text === task.text)

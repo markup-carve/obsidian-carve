@@ -16,30 +16,28 @@ function edit(view: CarveView, make: (source: string) => SourceEdit | Error): bo
 const EMPTY: Record<PropertyType, PropertyValue> = { text: '', number: 0, checkbox: false, date: '', datetime: '', list: [] }
 
 /** The property as the buffer holds it now, or why a control drawn for an older state must not write it. */
-function stillShown(source: string, key: string, type: PropertyType, assigned: string | undefined): Error | null {
+function stillShown(source: string, key: string, shown: Shown): Error | null {
   const state = propertyState(source)
   if (state instanceof Error) return state
-  if (!Object.hasOwn(state.values, key) || state.inexact.has(key) || propertyType(state.values[key], assigned) !== type) return new Error(`${key} changed in the source. Edit it there.`)
+  const current = state.values[key]
+  // The inspector is drawn from the buffer, so a control whose value differs was drawn before a source edit.
+  if (!Object.hasOwn(state.values, key) || state.inexact.has(key) || propertyType(current, shown.assigned) !== shown.type || comparable(current) !== comparable(shown.value)) return new Error(`${key} changed in the source. Edit it there.`)
   return null
 }
 
-function valueEditor(view: CarveView, parent: HTMLElement, key: string, value: unknown, type: PropertyType, assigned: string | undefined): void {
-  // The source may have changed under a held preview; a value that is no longer editable is not overwritten.
-  const set = (next: PropertyValue): boolean => edit(view, (source) => stillShown(source, key, type, assigned) ?? setProperty(source, key, next, type))
+interface Shown { value: unknown; type: PropertyType; assigned: string | undefined }
+const comparable = (value: unknown): string => JSON.stringify(value instanceof Date ? dateText(value) : value) ?? ''
+
+function valueEditor(view: CarveView, parent: HTMLElement, key: string, shown: Shown): void {
+  const { value, type } = shown
+  // The source may have changed under a held preview; a value the control did not show is not overwritten.
+  const set = (next: PropertyValue): boolean => edit(view, (source) => stillShown(source, key, shown) ?? setProperty(source, key, next, type))
   const text = value instanceof Date ? dateText(value) : typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : ''
   if (type === 'list') {
     // Elements keep their own type, so removing one pill does not turn the numbers around it into text.
     const listOf = (current: unknown): Array<string | number> => Array.isArray(current) ? current.filter((item): item is string | number => typeof item === 'string' || typeof item === 'number')
       : typeof current === 'string' && current ? (key === 'tags' || key === 'tag' ? current.split(/[,\s]+/).filter(Boolean) : [current]) : []
-    // The list is read again from the buffer at edit time: a held preview may not have redrawn since the last pill edit.
-    const change = (next: (items: Array<string | number>) => Array<string | number>): boolean => edit(view, (source) => {
-      const state = propertyState(source)
-      if (state instanceof Error) return state
-      // The source may have changed under a held preview; a list that is no longer editable is not rewritten.
-      const current = state.values[key]
-      if (current === undefined || state.inexact.has(key) || propertyType(current, 'multitext') !== 'list') return new Error(`${key} changed in the source. Edit it there.`)
-      return setProperty(source, key, next(listOf(current)), type)
-    })
+    const change = (next: (items: Array<string | number>) => Array<string | number>): boolean => edit(view, (source) => stillShown(source, key, shown) ?? setProperty(source, key, next(listOf(value)), type))
     const items = listOf(value)
     const pills = parent.createDiv({ cls: 'carve-property-pills' })
     for (const [position, item] of items.entries()) {
@@ -102,11 +100,12 @@ export function drawProperties(view: CarveView, parent: HTMLElement, shown: Reco
       renderPropertyValue(row.createDiv({ cls: 'carve-property-value' }), key, value)
       continue
     }
+    const shown: Shown = { value, type, assigned: types[key.toLowerCase()] }
     const name = row.createEl('input', { type: 'text', cls: 'carve-property-key', attr: { 'aria-label': 'Property name' } })
     name.value = key
-    name.addEventListener('change', () => { const next = name.value.trim(); if (!next || next === key || !edit(view, (source) => stillShown(source, key, type, types[key.toLowerCase()]) ?? renameProperty(source, key, next))) name.value = key })
-    valueEditor(view, row.createDiv({ cls: 'carve-property-value' }), key, value, type, types[key.toLowerCase()])
-    row.createEl('button', { cls: 'carve-property-remove', text: '×', attr: { 'aria-label': `Remove ${key}` } }).addEventListener('click', () => edit(view, (source) => stillShown(source, key, type, types[key.toLowerCase()]) ?? removeProperty(source, key)))
+    name.addEventListener('change', () => { const next = name.value.trim(); if (!next || next === key || !edit(view, (source) => stillShown(source, key, shown) ?? renameProperty(source, key, next))) name.value = key })
+    valueEditor(view, row.createDiv({ cls: 'carve-property-value' }), key, shown)
+    row.createEl('button', { cls: 'carve-property-remove', text: '×', attr: { 'aria-label': `Remove ${key}` } }).addEventListener('click', () => edit(view, (source) => stillShown(source, key, shown) ?? removeProperty(source, key)))
   }
   parent.createEl('button', { cls: 'carve-property-add', text: 'Add property' }).addEventListener('click', () => {
     void textInputModal(view.app, 'Property name').then((answer) => {

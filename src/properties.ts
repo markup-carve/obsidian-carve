@@ -296,6 +296,8 @@ export function setProperty(source: string, key: string, value: PropertyValue, t
   }
   const { body, text, entries } = found
   const entry = entries.find((item) => item.key === key)
+  // A bare TOML date stays a date: text that is no date literal is refused rather than written as a string.
+  if (entry && body.format === 'toml' && (type === 'date' || type === 'datetime') && typeof value === 'string' && /^\d/.test(text.slice(entry.valueFrom)) && !TOML_DATE.test(value)) return new Error(`${value} is not a TOML date.`)
   // TOML rolls `2026-02-31` over into March instead of refusing it.
   if (body.format === 'toml' && (type === 'date' || type === 'datetime') && typeof value === 'string' && !realDate(value)) return new Error(`${value} is not a calendar date.`)
   if (body.format === 'toml') { try { parseToml(serializeEntry('toml', key, value, type)) } catch { return new Error(`${String(value)} is not a valid ${type ?? 'value'} here.`) } }
@@ -443,7 +445,8 @@ export function frontmatterTagEdits(source: string, from: string, to: string): S
     }
     for (const token of directStrings(text.slice(entry.valueFrom, entry.valueTo), body.format === 'json')) {
       const renamed = renamedTagText(token.text, from, to, !token.element)
-      if (renamed !== null) edits.push(inBody(found, entry.valueFrom + token.at, entry.valueFrom + token.at + token.raw.length, JSON.stringify(renamed)))
+      // TOML escapes control characters JSON writes as they are.
+      if (renamed !== null) edits.push(inBody(found, entry.valueFrom + token.at, entry.valueFrom + token.at + token.raw.length, body.format === 'json' ? JSON.stringify(renamed) : serializeValue('toml', renamed)))
     }
   }
   return edits

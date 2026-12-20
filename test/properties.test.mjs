@@ -300,3 +300,10 @@ test('review round 17: TOML refuses impossible calendar days', () => {
   assert.ok(setProperty('---toml\nday = 2026-01-01\n---\n', 'day', '2026-02-30', 'date') instanceof Error)
   assert.ok(!(setProperty('---toml\nday = 2026-01-01\n---\n', 'day', '2028-02-29', 'date') instanceof Error))
 })
+
+test('review round 18: TOML tag escapes, bare TOML dates stay dates', () => {
+  const toml = '---toml\ntags = ["old/\\u007F"]\n---\n'
+  assert.deepEqual(propertyValues(applyAll(toml, frontmatterTagEdits(toml, 'old', 'new'))).tags, ['new/\u007F'])
+  assert.ok(setProperty('---toml\nwhen = 2026-01-01T10:00:00Z\n---\n', 'when', '2026-01-01T9:00:00Z', 'datetime') instanceof Error)
+  assert.ok(!(setProperty('---toml\nwhen = "x"\n---\n', 'when', 'later', 'datetime') instanceof Error))
+})
