@@ -23,9 +23,11 @@ interface Located extends Parsed { body: FrontmatterBody; text: string; eol: str
 
 /** The body's place in the note; an Error when the note has frontmatter that cannot be mapped back to its text. */
 export function frontmatterBody(source: string): FrontmatterBody | Error | null {
-  if (!/^\uFEFF?---/.test(source)) return null
+  if (!source.includes('---')) return null
   const node = frontmatterOf(parseCarve(source, { positions: true }))
   if (!node) return null
+  // Carve also reads a block after a blank or attribute line; adding another in front would hide it.
+  if (!/^\uFEFF?---/.test(source)) return new Error('The frontmatter does not start the note. Edit it in the source.')
   const end = node.pos ? byteToUtf16(source)(node.pos.endOffset) : -1
   const from = source.indexOf('\n') + 1
   const to = source.lastIndexOf('\n', end - 1) + 1
@@ -98,11 +100,12 @@ function tomlEntries(text: string): Parsed | Error {
     if (/^\s*\[/.test(line)) return { entries, end: at, values }
     const key = TOML_KEY.exec(line)
     if (!key) return new Error('The TOML frontmatter has a dotted or indented key. Edit it in the source.')
-    // A value may run over several lines; it ends at the first line that completes it.
-    let end = index, parsed: Record<string, unknown> | null = null
-    for (; end < lines.length; end++) { try { parsed = parseToml(lines.slice(index, end + 1).join('\n').replace(/\r$/gm, '')); break } catch { /* the value continues */ } }
-    if (!parsed) return new Error('The TOML frontmatter has errors. Fix it in the source first.')
-    const span = lines.slice(index, end + 1).join('\n')
+    // A value may run over several lines; one scan finds the line break that ends it outside brackets and strings.
+    const length = tomlEntryLength(text.slice(at))
+    const span = text.slice(at, at + length)
+    let parsed: Record<string, unknown>
+    try { parsed = parseToml(span.replace(/\r$/gm, '')) } catch { return new Error('The TOML frontmatter has errors. Fix it in the source first.') }
+    const end = index + span.split('\n').length - 1
     const valueFrom = at + key[0].length + (/^[ \t]*/.exec(span.slice(key[0].length))?.[0].length ?? 0)
     // A trailing comment is not part of the value, so a rewrite keeps it.
     const comments = tomlComments(span)
@@ -115,6 +118,31 @@ function tomlEntries(text: string): Parsed | Error {
   return { entries, end: text.length, values }
 }
 
+/** End of a quoted string opening at `index`; a multi-line one may close on up to two extra quotes (`"""a "q""""`). */
+function tomlStringEnd(span: string, index: number): number {
+  const char = span[index]
+  const quote = span.startsWith(char.repeat(3), index) ? char.repeat(3) : char
+  let end = index + quote.length
+  while (end < span.length && !span.startsWith(quote, end) && (quote.length === 3 || span[end] !== '\n')) end += char === '"' && span[end] === '\\' ? 2 : 1
+  end += quote.length
+  if (quote.length === 3) for (let extra = 0; extra < 2 && span[end] === char; extra++) end++
+  return end
+}
+
+/** Length of the entry starting the text: through the line break that ends it outside brackets and strings. */
+function tomlEntryLength(text: string): number {
+  let depth = 0
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index]
+    if (char === '"' || char === "'") { index = tomlStringEnd(text, index) - 1; continue }
+    if (char === '#') { const end = text.indexOf('\n', index); if (end < 0) return text.length; index = end - 1; continue }
+    if (char === '[' || char === '{') depth++
+    else if (char === ']' || char === '}') depth--
+    else if (char === '\n' && depth <= 0) return index
+  }
+  return text.length
+}
+
 /** Where each comment in the entry starts; strings, multi-line ones included, are skipped whole. */
 function tomlComments(span: string): number[] {
   const starts: number[] = []
@@ -122,10 +150,7 @@ function tomlComments(span: string): number[] {
     const char = span[index]
     if (char === '#') { starts.push(index); index = span.indexOf('\n', index); if (index < 0) break; continue }
     if (char !== '"' && char !== "'") continue
-    const quote = span.startsWith(char.repeat(3), index) ? char.repeat(3) : char
-    let end = index + quote.length
-    while (end < span.length && !span.startsWith(quote, end)) end += char === '"' && span[end] === '\\' ? 2 : 1
-    index = end + quote.length - 1
+    index = tomlStringEnd(span, index) - 1
   }
   return starts
 }

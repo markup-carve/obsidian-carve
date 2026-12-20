@@ -91,3 +91,8 @@ test('review round 5: task labels keep punctuation and symbols', () => {
 test('review round 6: task labels show abbreviations', () => {
   assert.equal(extractMetadata('- [ ] Fix API\n\n*[API]: Application programming interface\n').tasks[0].text, 'Fix API')
 })
+
+test('review round 7: reference link labels keep their key', () => {
+  const source = '[see #old][] and #old\n\n[see #old]: place.crv\n'
+  assert.equal(apply(source, renameTagEdits(source, 'old', 'new')), '[see #old][] and #new\n\n[see #old]: place.crv\n')
+})

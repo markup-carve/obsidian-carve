@@ -18,7 +18,10 @@ export function renameTagEdits(source: string, from: string, to: string): Source
   if (source.includes(`#${from}`)) {
     // In a legacy `[[Note #old|label]]` the `#old` is the link's fragment, not a tag; only its label can hold tags.
     const destinations = legacyWikiDestinations(wikilinkMatches(source))
-    for (const node of mappedNodes(source)) {
+    const nodes = mappedNodes(source)
+    // A reference link whose label is its key (`[see #old][]`) would lose its definition if the label changed.
+    for (const link of nodes) if (link.type === 'link' && typeof link.node.key === 'string' && link.node.key.includes(`#${from}`)) destinations.push({ from: link.start, to: link.end })
+    for (const node of nodes) {
       // The source must spell the tag as written, so an escaped or rewritten form is left alone.
       if (node.type !== 'tag' || node.node.name !== from || source.slice(node.start, node.end) !== `#${from}`) continue
       if (!destinations.some((range) => range.from <= node.start && node.start < range.to)) edits.push({ from: node.start, to: node.end, insert: `#${to}` })
@@ -29,7 +32,7 @@ export function renameTagEdits(source: string, from: string, to: string): Source
 
 /** True when the note's frontmatter still names the tag after the rename: a shape the splice editor leaves alone. */
 export function frontmatterTagMissed(source: string, from: string, to: string): boolean {
-  if (!/^\uFEFF?---/.test(source)) return false
+  if (!source.includes('---')) return false
   const after = applyLinkEdits(source, renameTagEdits(source, from, to))
   const { properties } = extractMetadata(after)
   return ['tags', 'tag'].some((key) => {

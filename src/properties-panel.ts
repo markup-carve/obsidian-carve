@@ -55,7 +55,8 @@ function valueEditor(view: CarveView, parent: HTMLElement, key: string, value: u
   // Committed on change, not per keystroke: every edit redraws the inspector.
   input.addEventListener('change', () => {
     const number = Number(input.value)
-    if (type === 'number' && !(input.value.trim() && Number.isFinite(number))) { new Notice(`${key} needs a number.`); input.value = text; return }
+    // Past 2^53 the number would be saved rounded.
+    if (type === 'number' && !(input.value.trim() && Number.isFinite(number) && (!Number.isInteger(number) || Number.isSafeInteger(number)))) { new Notice(`${key} needs a number that can be stored exactly.`); input.value = text; return }
     if (!set(type === 'number' ? number : input.value)) input.value = text
   })
 }

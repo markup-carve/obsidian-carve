@@ -51,8 +51,10 @@ export class CarveTasksView extends IndexView {
     const view = file instanceof TFile ? preferChangedWikiBuffer(views, await this.app.vault.cachedRead(file)) : undefined
     let offset = task.offset
     if (view) {
-      const same = extractVaultMetadata(view.getViewData()).tasks.filter((item) => item.text === task.text)
-      const nearest = same.sort((a, b) => Math.abs(a.line - task.line) - Math.abs(b.line - task.line))[0]
+      // Same label, state and dates first, so a done twin of an open task is not picked; then the label alone.
+      const tasks = extractVaultMetadata(view.getViewData()).tasks.filter((item) => item.text === task.text)
+      const exact = tasks.filter((item) => item.state === task.state && JSON.stringify(item.dates) === JSON.stringify(task.dates))
+      const nearest = (exact.length ? exact : tasks).sort((a, b) => Math.abs(a.line - task.line) - Math.abs(b.line - task.line))[0]
       if (nearest) offset = nearest.offset
     }
     await this.plugin.openCarve(path, offset)

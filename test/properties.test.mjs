@@ -196,3 +196,13 @@ test('review round 6: comments inside values, rounded numbers, multi-line elemen
   assert.equal(propertyType(['a\nb\n\n', 'x']), null)
   assert.ok(propertyValues('---\ntitle: !!str\n---\n') instanceof Error)
 })
+
+test('review round 7: frontmatter after a blank line, long multi-line TOML, trailing quotes', () => {
+  assert.ok(setProperty('\n---yaml\ntitle: Hello\n---\n', 'a', 1) instanceof Error)
+  const long = `---toml\ndescription = """\n${'line\n'.repeat(4000)}"""\nnext = 1\n---\n`
+  const started = performance.now()
+  assert.equal(propertyValues(long).next, 1)
+  assert.ok(performance.now() - started < 1000)
+  const quotes = '---toml\na = """This is a "quote"""" # keep me\n---\n'
+  assert.equal(apply(quotes, setProperty(quotes, 'a', 'x')), '---toml\na = "x" # keep me\n---\n')
+})
