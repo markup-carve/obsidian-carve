@@ -13,13 +13,14 @@ import { sourceLintDelay } from './source-lint'
 import { countSegments, formatCount, textSegments } from './word-count'
 import { DEFAULT_EXTENSIONS, type ExtensionSettings } from './standard-extensions'
 
-import { changeAt, collectReviewItems, reviewEdit, reviewAllSource, replyEdit, suggest, type ReviewItem } from './review'
+import { changeAt, collectReviewItems, countReviewMarks, reviewEdit, reviewAllSource, replyEdit, suggest, type ReviewItem } from './review'
 import { CarveSearchModal, LinkAuditModal, linkCandidates, showIssueNotice } from './view-helpers'
 import { brokenLinks, orphanedNotes } from './link-audit'
 import { toggleSuperscript, toggleSubscript, toggleComment, insertFootnote } from './editor-commands'
 import { CarveSettingTab, isViewMode } from './settings'
 import { convertLegacyWiki, convertLegacyWikiEdits, includePathForWikiTarget, preferChangedWikiBuffer } from './wiki-convert'
 import { missingWikiPath } from './navigation-state'
+import { CARVE_REVIEW_MARKS_TYPE, CARVE_TASKS_TYPE, CarveReviewMarksView, CarveTasksView, pickTagToRename, renameTag } from './vault-views'
 
 import { CARVE_VIEW_TYPE, CarveView, type CarveViewMode } from './carve-view'
 import { CARVE_PRESENT_VIEW_TYPE, CarvePresentView } from './present-view'
@@ -57,11 +58,15 @@ export default class CarvePlugin extends Plugin {
   private statusItem: HTMLElement | null = null
   private statusTimer: number | null = null
   private statusIssues: Diagnostic[] = []
+  private statusMarks = 0
   private statusSource = ''
   private parsedSource: string | null = null
   private parsedIssues: Diagnostic[] = []
   private parsedDocument: DocumentNode | null = null
   private wordItem: HTMLElement | null = null
+  private reviewItem: HTMLElement | null = null
+  /** Obsidian's assigned property types (`types.json`), so a known key gets the same editor in Carve notes. */
+  propertyTypes: Record<string, string> = {}
   private wordSource: string | null = null
   private wordSegments: ReturnType<typeof textSegments> = []
   /** Obsidian's own Prism with the Carve grammar added; null when it cannot load, so code stays plain. */
@@ -105,9 +110,16 @@ export default class CarvePlugin extends Plugin {
     this.wordItem = this.addStatusBarItem()
     this.wordItem.addClass('carve-word-count')
     this.wordItem.hide()
+    this.reviewItem = this.addStatusBarItem()
+    this.reviewItem.addClass('mod-clickable')
+    this.reviewItem.hide()
+    this.reviewItem.addEventListener('click', () => void this.openReviewPanel())
+    void this.loadPropertyTypes()
     this.registerEvent(this.app.workspace.on('active-leaf-change', () => { this.scheduleStatus(); this.refreshReview() }))
     this.addSettingTab(new CarveSettingTab(this.app, this))
     this.registerView(CARVE_REVIEW_TYPE, (leaf) => new CarveReviewView(leaf, this))
+    this.registerView(CARVE_REVIEW_MARKS_TYPE, (leaf) => new CarveReviewMarksView(leaf, this))
+    this.registerView(CARVE_TASKS_TYPE, (leaf) => new CarveTasksView(leaf, this))
     this.registerView(CARVE_PRESENT_VIEW_TYPE, (leaf) => new CarvePresentView(leaf))
     this.registerView(CARVE_VIEW_TYPE, (leaf) => new CarveView(leaf, this)); this.registerExtensions(['crv'], CARVE_VIEW_TYPE); await this.index.start()
     this.registerEvent(this.app.vault.on('modify', (file: TAbstractFile) => this.invalidate(file.path)))
@@ -129,6 +141,9 @@ export default class CarvePlugin extends Plugin {
     this.addCommand({ id: 'copy-block-link', name: 'Copy link to this block', checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view?.file || (view.getMode() !== 'source' && view.getMode() !== 'split')) return false; if (!checking) void view.copyBlockLink(); return true } })
     this.addCommand({ id: 'search', name: 'Search files, headings, and tags', callback: () => new CarveSearchModal(this).open() })
     this.addCommand({ id: 'find-broken-links', name: 'Find broken links', callback: () => void this.findBrokenLinks() })
+    this.addCommand({ id: 'open-review-marks', name: 'List notes with open review marks', callback: () => void this.openSideView(CARVE_REVIEW_MARKS_TYPE) })
+    this.addCommand({ id: 'open-tasks', name: 'Open task list', callback: () => void this.openSideView(CARVE_TASKS_TYPE) })
+    this.addCommand({ id: 'rename-tag', name: 'Rename tag', callback: () => pickTagToRename(this) })
     this.addCommand({ id: 'find-orphaned-notes', name: 'Find orphaned notes', callback: () => void this.findOrphanedNotes() })
     for (const [id, name, command] of [['superscript', 'Toggle superscript', toggleSuperscript], ['subscript', 'Toggle subscript', toggleSubscript], ['comment', 'Toggle comment', toggleComment], ['footnote', 'Insert footnote', insertFootnote]] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view || (view.getMode() !== 'source' && view.getMode() !== 'split')) return false; return checking || view.runSourceCommand(command) } })
     for (const [id, name, kind] of [['image', 'Insert image', 'image'], ['include', 'Include Carve note', 'include'], ['embed', 'Embed note', 'embed']] as const) this.addCommand({ id, name, checkCallback: (checking) => { const view = this.app.workspace.getActiveViewOfType(CarveView); if (!view || (view.getMode() !== 'source' && view.getMode() !== 'split')) return false; return checking || view.pickSourceFile(kind) } })
@@ -169,10 +184,12 @@ export default class CarvePlugin extends Plugin {
   private refreshStatus(): void {
     const view = this.app.workspace.getActiveViewOfType(CarveView)
     const source = view?.file ? view.getViewData() : ''
-    if (source !== this.statusSource) { this.statusSource = source; this.statusIssues = view?.file ? view.parseIssues() : [] }
+    if (source !== this.statusSource) { this.statusSource = source; this.statusIssues = view?.file ? view.parseIssues() : []; this.statusMarks = view?.file ? countReviewMarks(source) : 0 }
     if (this.statusIssues.length) { this.statusItem?.setText(`${this.statusIssues.length} Carve issue${this.statusIssues.length === 1 ? '' : 's'}`); this.statusItem?.show() }
     else this.statusItem?.hide()
     view?.setIssues(this.statusIssues)
+    this.reviewItem?.setText(`${this.statusMarks} review mark${this.statusMarks === 1 ? '' : 's'}`)
+    this.reviewItem?.toggle(this.statusMarks > 0)
     this.refreshWordCount(true)
   }
 
@@ -210,6 +227,18 @@ export default class CarvePlugin extends Plugin {
     if (now) run(); else this.reviewTimer = window.setTimeout(run, 300)
   }
   private reviewView(): CarveView | null { return this.app.workspace.getActiveViewOfType(CarveView) }
+  renameTag(tag: string): Promise<void> { return renameTag(this, tag) }
+  private async loadPropertyTypes(): Promise<void> {
+    try {
+      const stored = JSON.parse(await this.app.vault.adapter.read(normalizePath(`${this.app.vault.configDir}/types.json`))) as { types?: unknown }
+      if (stored.types && typeof stored.types === 'object') this.propertyTypes = Object.fromEntries(Object.entries(stored.types).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+    } catch { /* No types.json: every value picks its editor from its own shape. */ }
+  }
+  async openSideView(type: string): Promise<void> {
+    let leaf: WorkspaceLeaf | null = this.app.workspace.getLeavesOfType(type)[0] ?? null
+    if (!leaf) { leaf = this.app.workspace.getRightLeaf(false); await leaf?.setViewState({ type, active: true }) }
+    if (leaf) await this.app.workspace.revealLeaf(leaf)
+  }
   async openReviewPanel(): Promise<void> {
     let leaf: WorkspaceLeaf | null = this.app.workspace.getLeavesOfType(CARVE_REVIEW_TYPE)[0] ?? null
     if (!leaf) { leaf = this.app.workspace.getRightLeaf(false); await leaf?.setViewState({ type: CARVE_REVIEW_TYPE, active: false }) }

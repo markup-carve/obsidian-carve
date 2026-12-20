@@ -1,4 +1,4 @@
-import { FuzzySuggestModal, Notice, TFile, normalizePath, type FuzzyMatch } from 'obsidian'
+import { FuzzySuggestModal, Menu, Notice, TFile, normalizePath, type FuzzyMatch } from 'obsidian'
 import type CarvePlugin from './main.js'
 import type { CarveView } from './main.js'
 import type { Diagnostic } from '@markup-carve/carve'
@@ -8,6 +8,7 @@ import { renderPropertyValue } from './reading-decorate.js'
 import { outgoingLinks } from './link-audit.js'
 import { resolveVaultPath } from './includes.js'
 import { safeDecodeURIComponent } from './render.js'
+import { drawProperties } from './properties-panel.js'
 
 interface CarveSearchEntry { path: string; searchable: string }
 export function showIssueNotice(issues: readonly Diagnostic[]): void { if (issues.length) new Notice(issues.map((entry) => entry.message).join('\n'), 10000) }
@@ -43,13 +44,17 @@ export function drawDiagnostics(parent: HTMLElement, diagnostics: readonly Inclu
 
 export function drawInspector(view: CarveView, parent: HTMLElement, metadata: CarveMetadata): void {
   const properties = Object.entries(metadata.properties)
-  if (properties.length) {
+  if (view.file) drawProperties(view, parent, metadata.properties, view.plugin.propertyTypes)
+  else if (properties.length) {
     parent.createEl('h3', { text: 'Properties' }); const list = parent.createEl('dl')
     for (const [key, value] of properties) { list.createEl('dt', { text: key }); renderPropertyValue(list.createEl('dd'), key, value) }
   }
   if (metadata.tags.length) {
     parent.createEl('h3', { text: 'Tags' }); const tags = parent.createDiv({ cls: 'carve-tags' })
-    for (const tag of metadata.tags) tags.createSpan({ cls: 'tag', text: `#${tag}` })
+    for (const tag of metadata.tags) tags.createSpan({ cls: 'tag', text: `#${tag}` }).addEventListener('contextmenu', (event) => {
+      event.preventDefault()
+      new Menu().addItem((item) => item.setTitle('Rename tag…').setIcon('pencil').onClick(() => void view.plugin.renameTag(tag))).showAtMouseEvent(event)
+    })
   }
   if (metadata.headings.length) {
     parent.createEl('h3', { text: 'Outline' }); const outline = parent.createEl('ul', { cls: 'carve-outline' })

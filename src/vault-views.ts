@@ -1,0 +1,110 @@
+import { FuzzySuggestModal, ItemView, Notice, type WorkspaceLeaf } from 'obsidian'
+import type CarvePlugin from './main.js'
+import { TASK_STATES } from './tasks.js'
+import { filterTasks, reviewMarkNotes, vaultTags, type StateFilter } from './vault-lists.js'
+import { renameTagEdits, validTagName } from './tag-rename.js'
+import { textInputModal } from './text-input-modal.js'
+import { CARVE_VIEW_TYPE, CarveView } from './carve-view.js'
+
+export const CARVE_REVIEW_MARKS_TYPE = 'carve-review-marks'
+export const CARVE_TASKS_TYPE = 'carve-tasks'
+
+const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`
+
+abstract class IndexView extends ItemView {
+  constructor(leaf: WorkspaceLeaf, protected plugin: CarvePlugin) { super(leaf) }
+  async onOpen(): Promise<void> {
+    this.registerEvent(this.plugin.index.on('changed', () => this.refresh()))
+    this.refresh()
+  }
+  abstract refresh(): void
+}
+
+export class CarveReviewMarksView extends IndexView {
+  getViewType(): string { return CARVE_REVIEW_MARKS_TYPE }
+  getDisplayText(): string { return 'Carve review marks' }
+  getIcon(): string { return 'messages-square' }
+  refresh(): void {
+    const root = this.contentEl; root.empty(); root.addClass('carve-vault-list')
+    const notes = reviewMarkNotes(this.plugin.index.all())
+    if (!notes.length) { root.createEl('p', { text: 'No Carve note has open review marks.' }); return }
+    const list = root.createEl('ul')
+    for (const note of notes) {
+      const button = list.createEl('li').createEl('button', { cls: 'carve-vault-item' })
+      button.createSpan({ text: note.path })
+      button.createSpan({ cls: 'carve-vault-count', text: String(note.count) })
+      button.addEventListener('click', () => void this.plugin.openCarve(note.path))
+    }
+  }
+}
+
+export class CarveTasksView extends IndexView {
+  private state: StateFilter = 'open'
+  private tag = ''
+  getViewType(): string { return CARVE_TASKS_TYPE }
+  getDisplayText(): string { return 'Carve tasks' }
+  getIcon(): string { return 'list-checks' }
+  refresh(): void {
+    const root = this.contentEl; root.empty(); root.addClass('carve-vault-list')
+    const entries = this.plugin.index.all()
+    const filters = root.createDiv({ cls: 'carve-task-filters' })
+    const state = filters.createEl('select', { attr: { 'aria-label': 'Task state' } })
+    for (const value of ['open', 'all', ...new Set(Object.values(TASK_STATES))]) state.createEl('option', { value, text: value })
+    state.value = this.state
+    state.addEventListener('change', () => { this.state = state.value as StateFilter; this.refresh() })
+    const tags = [...new Set([...entries.values()].flatMap((data) => data.tasks.flatMap((task) => task.tags)))].sort()
+    const tag = filters.createEl('select', { attr: { 'aria-label': 'Task tag' } })
+    tag.createEl('option', { value: '', text: 'any tag' })
+    for (const value of tags) tag.createEl('option', { value, text: `#${value}` })
+    tag.value = tags.includes(this.tag) ? this.tag : ''
+    tag.addEventListener('change', () => { this.tag = tag.value; this.refresh() })
+    const groups = filterTasks(entries, this.state, tag.value)
+    if (!groups.length) { root.createEl('p', { text: 'No matching tasks in Carve notes.' }); return }
+    for (const group of groups) {
+      root.createEl('h4', { text: group.path })
+      const list = root.createEl('ul', { cls: 'carve-task-list' })
+      for (const task of group.tasks) {
+        const button = list.createEl('li', { cls: `is-${task.state}` }).createEl('button', { cls: 'carve-vault-item' })
+        button.createSpan({ cls: 'carve-task-state', text: task.state })
+        button.createSpan({ text: task.text || '(empty task)' })
+        const dates = Object.entries(task.dates).map(([key, value]) => `${key} ${value}`).join(', ')
+        if (dates) button.createSpan({ cls: 'carve-vault-count', text: dates })
+        button.addEventListener('click', () => void this.plugin.openCarve(group.path, task.offset))
+      }
+    }
+  }
+}
+
+class TagPicker extends FuzzySuggestModal<string> {
+  constructor(private plugin: CarvePlugin, private pick: (tag: string) => void) { super(plugin.app); this.setPlaceholder('Tag to rename') }
+  getItems(): string[] { return vaultTags(this.plugin.index.all()) }
+  getItemText(item: string): string { return `#${item}` }
+  onChooseItem(item: string): void { this.pick(item) }
+}
+
+export function pickTagToRename(plugin: CarvePlugin): void { new TagPicker(plugin, (tag) => void renameTag(plugin, tag)).open() }
+
+/** Rewrites the tag in every Carve note: an open note's buffer, unsaved edits included, else the file. */
+export async function renameTag(plugin: CarvePlugin, from: string): Promise<void> {
+  const answer = await textInputModal(plugin.app, `Rename #${from} to`, from)
+  const to = answer?.trim().replace(/^#/, '')
+  if (!to || to === from) return
+  if (!validTagName(to)) { new Notice(`Carve would not read #${to} as one tag.`); return }
+  const open = new Map<string, CarveView>()
+  for (const leaf of plugin.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE)) if (leaf.view instanceof CarveView && leaf.view.file && !open.has(leaf.view.file.path)) open.set(leaf.view.file.path, leaf.view)
+  let notes = 0
+  for (const file of plugin.app.vault.getFiles().filter((entry) => entry.extension === 'crv')) {
+    try {
+      const view = open.get(file.path)
+      if (view) { if (view.rewriteSource((source) => renameTagEdits(source, from, to))) { notes++; await view.save() } continue }
+      let changed = false
+      await plugin.app.vault.process(file, (source) => {
+        const edits = renameTagEdits(source, from, to)
+        changed = edits.length > 0
+        return [...edits].reverse().reduce((text, edit) => text.slice(0, edit.from) + edit.insert + text.slice(edit.to), source)
+      })
+      if (changed) notes++
+    } catch (error) { console.error(`Carve: renaming #${from} in ${file.path} failed`, error) }
+  }
+  new Notice(`Renamed #${from} to #${to} in ${plural(notes, 'Carve note')}.`)
+}

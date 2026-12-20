@@ -116,8 +116,15 @@ Run **Carve: Create new note** to create a `.crv` note in Obsidian's new-note fo
   modifier), Carve targets in the plugin's own preview. Missing targets use the theme's
   unresolved link styling in Reading, Live split, and Source Live Preview.
 - Hover a footnote reference in Reading or Live split to read the footnote.
-- Frontmatter appears in the plugin's Properties inspector.
+- Frontmatter appears in the plugin's Properties inspector, where values,
+  keys and whole properties can be edited, added and removed. The note keeps
+  its YAML, TOML or JSON frontmatter, and keys you did not touch stay as written.
 - Tags and headings feed the plugin's Tags and Outline inspectors.
+- **Carve: Rename tag**, or right-click a tag in the Tags inspector, renames a
+  tag in the text and `tags` frontmatter of every Carve note.
+- **Carve: Open task list** shows the tasks of all Carve notes, grouped by note
+  and filtered by state and tag. **Carve: List notes with open review marks**
+  lists notes with CriticMarkup changes or comments, most first.
 - The inspector lists outgoing wiki links, embeds, includes, and local links from
   the open Carve note. Missing targets are marked; select an existing target to
   open it. Backlinks include links from Carve and Markdown notes.
@@ -150,7 +157,7 @@ metadata; the plugin supplies its own views.
 
 ## Review changes
 
-Open the review panel from the command palette to inspect CriticMarkup changes and comments in a Carve note. Accept, reject, resolve, or reply to individual items in the sidebar. Source and Live split also provide suggestion and navigation commands. See [Review changes](docs/reference.md#review-changes).
+Open the review panel from the command palette to inspect CriticMarkup changes and comments in a Carve note. Accept, reject, resolve, or reply to individual items in the sidebar. Source and Live split also provide suggestion and navigation commands. The status bar counts the active note's open review marks. See [Review changes](docs/reference.md#review-changes).
 
 ## Includes and export
 

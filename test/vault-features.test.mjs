@@ -1,0 +1,53 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { extractVaultMetadata as extractMetadata } from '../dist-test/metadata.js'
+import { isOpenTask } from '../dist-test/tasks.js'
+import { renameTagEdits, validTagName } from '../dist-test/tag-rename.js'
+
+const apply = (source, edits) => [...edits].sort((a, b) => b.from - a.from).reduce((text, edit) => text.slice(0, edit.from) + edit.insert + text.slice(edit.to), source)
+
+test('indexes every task box state, nested tasks, tags and dates', () => {
+  const source = '- [ ] Ship é #work [due]{due=2026-12-10}\n- [_] b\n- [x] c\n- [X] d\n- [/] e\n  - [!] f {scheduled=2026-12-01}\n- [-] g\n- [>] h\n- [?] i\n- plain\n\n```\n- [ ] code\n```\n'
+  const { tasks } = extractMetadata(source)
+  assert.deepEqual(tasks.map((task) => task.state), ['todo', 'todo', 'done', 'done', 'in-progress', 'blocked', 'canceled', 'partial', 'other'])
+  assert.equal(tasks[0].text, 'Ship é #work due')
+  assert.deepEqual(tasks[0].tags, ['work'])
+  assert.deepEqual(tasks[0].dates, { due: '2026-12-10' })
+  assert.equal(tasks[0].line, 1)
+  assert.equal(tasks[5].line, 6)
+  assert.equal(source.slice(tasks[5].offset).split('\n')[0], '  - [!] f {scheduled=2026-12-01}'.trimStart())
+  assert.equal(source.slice(tasks[1].offset, tasks[1].offset + 7), '- [_] b')
+  assert.deepEqual(tasks.filter(isOpenTask).length, 6)
+  assert.equal(extractMetadata('- [ ]{due=2026-12-10} not a task\n').tasks.length, 0)
+})
+
+test('counts open review marks; code and replies do not add', () => {
+  assert.equal(extractMetadata('plain #x').reviewMarks, 0)
+  assert.equal(extractMetadata('{+a+} {-b-}{+c+}{#reply#} {=x=}{#note#} `{+code+}`').reviewMarks, 3)
+})
+
+test('renames tags in text and frontmatter, nowhere else', () => {
+  const source = '---\ntags: [old, other]\nnote: old\n---\n\nSee #old and #older, `#old`, #old.\n\n- [ ] #old task\n'
+  assert.equal(apply(source, renameTagEdits(source, 'old', 'new-tag')), '---\ntags: [new-tag, other]\nnote: old\n---\n\nSee #new-tag and #older, `#old`, #new-tag.\n\n- [ ] #new-tag task\n')
+  assert.deepEqual(extractMetadata(apply(source, renameTagEdits(source, 'old', 'other'))).tags, ['other', 'older'])
+  assert.deepEqual(renameTagEdits('no tags here', 'old', 'new'), [])
+})
+
+test('accepts only names that read back as one tag', () => {
+  assert.equal(validTagName('ok-tag_1'), true)
+  for (const name of ['', '#x', 'two words', 'a/b', 'x}']) assert.equal(validTagName(name), false, name)
+})
+
+test('vault lists sort review notes by count and filter tasks by state and tag', async () => {
+  const { filterTasks, reviewMarkNotes, vaultTags } = await import('../dist-test/vault-lists.js')
+  const entries = new Map([
+    ['b.crv', extractMetadata('{+a+} {+b+}\n\n- [ ] one #x\n- [x] two #x\n')],
+    ['a.crv', extractMetadata('---\ntags: [fm, "#hash"]\n---\n\n{-c-}\n\n- [/] three #y\n')],
+    ['c.crv', extractMetadata('nothing #z')],
+  ])
+  assert.deepEqual(reviewMarkNotes(entries), [{ path: 'b.crv', count: 2 }, { path: 'a.crv', count: 1 }])
+  assert.deepEqual(filterTasks(entries, 'open', '').map((group) => [group.path, group.tasks.map((task) => task.text)]), [['a.crv', ['three #y']], ['b.crv', ['one #x']]])
+  assert.deepEqual(filterTasks(entries, 'all', 'x')[0].tasks.length, 2)
+  assert.deepEqual(filterTasks(entries, 'done', '').map((group) => group.path), ['b.crv'])
+  assert.deepEqual(vaultTags(entries), ['fm', 'hash', 'x', 'y', 'z'])
+})

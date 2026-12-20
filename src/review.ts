@@ -42,6 +42,8 @@ export function collectReviewItems(source: string, document: DocumentNode = pars
   }
   return items
 }
+/** Open changes and comments; every mark opens with `{+`, `{-`, `{=` or `{#`, so a note without one is not parsed. */
+export function countReviewMarks(source: string, document?: DocumentNode): number { return /\{[-+=#]/.test(source) ? collectReviewItems(source, document).length : 0 }
 export function reviewEdit(item: ReviewItem, action: 'accept' | 'reject' | 'resolve'): ReviewEdit {
   const insert = item.kind === 'comment' ? item.anchor ?? '' : action === 'accept' ? item.new ?? '' : item.old ?? ''
   return { from: item.from, to: item.to, insert }

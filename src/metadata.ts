@@ -4,6 +4,8 @@ import { parse as parseToml } from 'smol-toml'
 import { WIKI_EXTENSIONS, wikilinkMatches } from './render.js'
 import { mappedNodes } from './engine.js'
 import { byteToUtf16 } from './engine.js'
+import { countReviewMarks } from './review.js'
+import { tasksFromDocument, type CarveTask } from './tasks.js'
 
 export interface CarveHeading { level: number; text: string; line: number; id?: string }
 export interface CarveBlock { id: string; line: number; start: number; end: number; label: string; type: string }
@@ -17,6 +19,12 @@ export interface CarveMetadata {
   includes: string[]
   tags: string[]
   properties: Record<string, unknown>
+}
+/** What the vault index keeps per note on top of the view's metadata. */
+export interface VaultMetadata extends CarveMetadata {
+  tasks: CarveTask[]
+  /** Open CriticMarkup changes and comments; a reply counts with its change. */
+  reviewMarks: number
 }
 
 const inlineText = (nodes: readonly unknown[]): string => (nodes as Inline[]).map((node) => {
@@ -119,8 +127,15 @@ function collectReferences(source: string, document: DocumentNode): { references
 }
 
 /** Tags and wikilinks come from the tree, so neither is indexed from code, comments or front matter. */
-export function extractMetadata(source: string): CarveMetadata {
+export function extractMetadata(source: string): CarveMetadata { return metadataOf(source, parseCarve(source, { positions: true, extensions: WIKI_EXTENSIONS })) }
+
+/** The index's entry: tasks and review marks are read only here, so a render does not pay for them. */
+export function extractVaultMetadata(source: string): VaultMetadata {
   const document = parseCarve(source, { positions: true, extensions: WIKI_EXTENSIONS })
+  return { ...metadataOf(source, document), tasks: tasksFromDocument(document, source), reviewMarks: countReviewMarks(source, document) }
+}
+
+function metadataOf(source: string, document: DocumentNode): CarveMetadata {
   const headings = headingsFromDocument(document)
   const blocks = blocksFromDocument(document, source)
   const links: CarveLink[] = []
