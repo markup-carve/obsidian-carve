@@ -148,3 +148,9 @@ test('review round 20: code keeps wiki text in task labels', () => {
   const { tasks } = extractMetadata('- [ ] write `[[A|B]]` and [[C|D]]\n')
   assert.deepEqual(tasks.map((task) => task.text), ['write [[A|B]] and D'])
 })
+
+test('review round 21: a heading named by a reference link keeps its tag', () => {
+  const source = '= Hello #old\n\n[Jump][Hello #old] and #old\n'
+  assert.equal(apply(source, renameTagEdits(source, 'old', 'new')), '= Hello #old\n\n[Jump][Hello #old] and #new\n')
+  assert.equal(tagRenameMissed(source, 'old', 'new'), true)
+})

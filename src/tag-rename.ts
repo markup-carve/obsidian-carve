@@ -5,6 +5,8 @@ import { tagsAndProperties } from './metadata.js'
 import { WIKI_EXTENSIONS, insideRanges, legacyWikiDestinations, wikilinkMatches } from './render.js'
 import { applyLinkEdits } from './rename-links.js'
 
+const headingKey = (text: string): string => text.trim().replace(/\s+/g, ' ').toLowerCase()
+
 /** True when `name` reads back as exactly that one tag. */
 export function validTagName(name: string): boolean {
   if (!name || name.startsWith('#')) return false
@@ -21,6 +23,9 @@ export function renameTagEdits(source: string, from: string, to: string): Source
     const nodes = mappedNodes(source)
     // A reference link whose label is its key (`[see #old][]`) would lose its definition if the label changed.
     for (const link of nodes) if (link.type === 'link' && link.node.refForm !== 'full' && typeof link.node.key === 'string' && link.node.key.includes(`#${from}`)) destinations.push({ from: link.start, to: link.end })
+    // A heading that a reference link names by its text (`[Jump][Hello #old]`) keeps its text, or the link would dangle.
+    const keys = new Set(nodes.filter((link) => link.type === 'link' && typeof link.node.key === 'string' && link.node.key.includes(`#${from}`)).map((link) => headingKey(String(link.node.key))))
+    if (keys.size) for (const heading of nodes) if (heading.type === 'heading' && keys.has(headingKey(source.slice(heading.start, heading.end).replace(/^[ \t]*=+/, '')))) destinations.push({ from: heading.start, to: heading.end })
     const skipped = insideRanges(destinations)
     for (const node of nodes) {
       // The source must spell the tag as written, so an escaped or rewritten form is left alone.

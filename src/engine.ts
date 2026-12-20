@@ -46,7 +46,7 @@ export function mappedNodes(source: string, document?: DocumentNode): MappedNode
     if (typeof record.type === 'string' && record.type !== 'document' && pos?.startOffset !== undefined && pos.endOffset !== undefined && pos.file === undefined) {
       const start = toUtf16(pos.startOffset)
       const end = toUtf16(pos.endOffset)
-      nodes.push({ path, type: record.type, start, end, tokens: attributeTokens(source, record, start, end), node: record })
+      nodes.push({ path, type: record.type, start, end, tokens: attributeTokens(source, record, start, end, toUtf16), node: record })
     }
     for (const [key, child] of Object.entries(record)) {
       if (key === 'pos' || key === 'attrs' || key === 'data') continue
@@ -60,10 +60,10 @@ export function mappedNodes(source: string, document?: DocumentNode): MappedNode
 
 // An inline node's range covers its trailing `{...}` attribute; a block's range
 // starts at its attribute lines, one token per line.
-function attributeTokens(source: string, record: Record<string, unknown>, start: number, end: number): MappedToken[] {
+function attributeTokens(source: string, record: Record<string, unknown>, start: number, end: number, toUtf16: (offset: number) => number): MappedToken[] {
   if (record.attrs === undefined || end <= start) return []
   if (source[start] === '{') {
-    const blockTokens = blockAttributeTokens(source, record, start, end)
+    const blockTokens = blockAttributeTokens(source, record, start, end, toUtf16)
     if (blockTokens.length) return blockTokens
   }
   if (source[end - 1] !== '}') return []
@@ -74,12 +74,13 @@ function attributeTokens(source: string, record: Record<string, unknown>, start:
 
 const ATTRIBUTE_LINE = /^\{[^\n]*\}[ \t]*$/
 
-function blockAttributeTokens(source: string, record: Record<string, unknown>, start: number, end: number): MappedToken[] {
+// The byte map is built once per document: rebuilding it per attributed node made long notes quadratic.
+function blockAttributeTokens(source: string, record: Record<string, unknown>, start: number, end: number, toUtf16: (offset: number) => number): MappedToken[] {
   const column = start - (source.lastIndexOf('\n', start - 1) + 1)
   const childStarts = Object.values(record).flatMap((value): unknown[] => Array.isArray(value) ? value as unknown[] : [value])
     .map((child: unknown) => child && typeof child === 'object' && 'pos' in child ? (child.pos as { startOffset?: number } | undefined)?.startOffset : undefined)
     .filter((offset): offset is number => offset !== undefined)
-  const contentStart = childStarts.length ? Math.min(...childStarts.map(byteToUtf16(source))) : end
+  const contentStart = childStarts.length ? Math.min(...childStarts.map(toUtf16)) : end
   const tokens: MappedToken[] = []
   for (let at = start; at < end && at < contentStart;) {
     const lineEnd = source.indexOf('\n', at)

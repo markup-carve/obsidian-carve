@@ -317,3 +317,10 @@ test('review round 20: a bare TOML date assigned text stays a date', () => {
   assert.equal(applyAll(source, [setProperty(source, 'release', '2026-02-03', 'text')]), '---toml\nrelease = 2026-02-03\n---\n')
   assert.ok(setProperty(source, 'release', 'soon', 'text') instanceof Error)
 })
+
+test('review round 21: a tag merge keeps numbers and YAML tags as written', () => {
+  const toml = '---toml\ntags = ["old", "new", 1.0]\n---\n'
+  assert.match(applyAll(toml, frontmatterTagEdits(toml, 'old', 'new')), /1\.0/)
+  const yaml = '---\ntags: [old, new, !custom x]\n---\n'
+  assert.match(applyAll(yaml, frontmatterTagEdits(yaml, 'old', 'new')), /!custom x/)
+})

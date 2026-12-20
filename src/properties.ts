@@ -252,17 +252,21 @@ function decimalKey(token: string): string | null {
  * Keys whose numbers did not survive parsing as written (`1e-400`, `0.123456789012345678`):
  * an editor would write the rounded value back, so their rows stay read-only.
  */
+function numberTokens(found: Located, entry: Entry): string[] {
+  if (entry.numbers) return entry.numbers
+  // Strings are blanked so their digits do not count; only a standalone token is a number, not the digits of `v0.1`.
+  const raw = found.text.slice(entry.valueFrom, entry.valueTo).replace(/"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'[^'\n]*'/g, '""')
+  return [...raw.matchAll(/(?:^|[^\w.+-])([+-]?(?:\d[\d_]*)?\.?[\d_]+(?:[eE][+-]?\d+)?)(?![\w.])/g)].map((match) => match[1] ?? '')
+}
+
 function inexactKeys(found: Located): Set<string> {
   const keys = new Set<string>()
   for (const entry of found.entries) {
     const value = found.values[entry.key]
     const numbers = (Array.isArray(value) ? value : [value]).filter((item): item is number => typeof item === 'number')
     if (!numbers.length) continue
-    // Every number needs a token in the source that is the same decimal; strings are blanked so their digits do not count.
-    const raw = found.text.slice(entry.valueFrom, entry.valueTo).replace(/"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'[^'\n]*'/g, '""')
     // Each token answers for one number, so an exact `0.1` cannot vouch for a rounded twin.
-    // Only a standalone token is a number; the digits of a plain string such as `v0.1` are not.
-    const written = entry.numbers ? entry.numbers.map(decimalKey) : [...raw.matchAll(/(?:^|[^\w.+-])([+-]?(?:\d[\d_]*)?\.?[\d_]+(?:[eE][+-]?\d+)?)(?![\w.])/g)].map((match) => decimalKey(match[1] ?? ''))
+    const written = numberTokens(found, entry).map(decimalKey)
     if (numbers.some((number) => { const at = written.indexOf(decimalKey(String(number))); if (at < 0) return true; written.splice(at, 1); return false })) keys.add(entry.key)
   }
   return keys
@@ -431,7 +435,10 @@ export function frontmatterTagEdits(source: string, from: string, to: string): S
   for (const entry of entries.filter((item) => item.key === 'tags' || item.key === 'tag')) {
     // A merge rewrites the whole entry, so an entry with a comment keeps its tokens (and the duplicate) instead.
     // A merge rewrites the whole list, so a list with a rounded number keeps its tokens instead.
-    const merged = entry.commented || inexactKeys(found).has(entry.key) ? null : mergedTags(found.values[entry.key], from, to)
+    // Numbers and YAML tags (`!custom`) would not keep their spelling through a rewrite of the whole list.
+    const raw = text.slice(entry.valueFrom, entry.valueTo)
+    const respelled = numberTokens(found, entry).some((token) => String(Number(token)) !== token)
+    const merged = entry.commented || respelled || (body.format === 'yaml' && raw.includes('!')) ? null : mergedTags(found.values[entry.key], from, to)
     if (merged) {
       edits.push(body.format === 'json' ? inBody(found, entry.valueFrom, entry.valueTo, JSON.stringify(merged)) : inBody(found, entry.from, entry.to, serializeEntry(body.format, entry.key, merged, undefined, entry.flow)))
       continue
