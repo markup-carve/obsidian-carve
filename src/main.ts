@@ -11,7 +11,9 @@ import { wikilinkMatches } from './render'
 import { applyLinkEdits, renamedLinkEdits, type LinkEdit } from './rename-links'
 import { sourceLintDelay } from './source-lint'
 import { countSegments, formatCount, textSegments } from './word-count'
-import { DEFAULT_EXTENSIONS, type ExtensionSettings } from './standard-extensions'
+import { DEFAULT_EXTENSIONS, type ExtensionSettings, type RenderSettings } from './standard-extensions'
+import type { CslEntry } from '@markup-carve/carve/extensions'
+import { parseCslJson } from './citations'
 
 import { changeAt, collectReviewItems, reviewEdit, reviewAllSource, replyEdit, suggest, type ReviewItem } from './review'
 import { CarveSearchModal, LinkAuditModal, linkCandidates, showIssueNotice } from './view-helpers'
@@ -41,17 +43,22 @@ export interface CarveSettings {
     /** Expand `{{ path }}` directives in the reading view (PART 9 section 19). */
     enabled: boolean
   }
+  /** Vault path of a CSL-JSON library the citations extension resolves keys against; empty for none. */
+  bibliographyPath: string
   extensions: ExtensionSettings
 }
 
-export const DEFAULT_SETTINGS: CarveSettings = { defaultMode: 'source', updateLinksOnRename: true, convertPastedHtml: true, reviewAuthorName: '', templatePath: '', newNoteFolder: '', includes: { enabled: true }, extensions: DEFAULT_EXTENSIONS }
+export const DEFAULT_SETTINGS: CarveSettings = { defaultMode: 'source', updateLinksOnRename: true, convertPastedHtml: true, reviewAuthorName: '', templatePath: '', newNoteFolder: '', includes: { enabled: true }, bibliographyPath: '', extensions: DEFAULT_EXTENSIONS }
 
 
 export default class CarvePlugin extends Plugin {
   // Renames are handled one at a time: a scan sees the links the previous one wrote.
   private renameQueue: Promise<void> = Promise.resolve()
   index = new CarveIndex(this.app)
-  settings: CarveSettings = { defaultMode: DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: DEFAULT_SETTINGS.updateLinksOnRename, convertPastedHtml: true, reviewAuthorName: '', templatePath: '', newNoteFolder: '', includes: { ...DEFAULT_SETTINGS.includes }, extensions: { ...DEFAULT_EXTENSIONS } }
+  settings: CarveSettings = { defaultMode: DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: DEFAULT_SETTINGS.updateLinksOnRename, convertPastedHtml: true, reviewAuthorName: '', templatePath: '', newNoteFolder: '', includes: { ...DEFAULT_SETTINGS.includes }, bibliographyPath: '', extensions: { ...DEFAULT_EXTENSIONS } }
+  /** The loaded citation library; undefined without one, so no empty pool changes the output. */
+  bibliography: CslEntry[] | undefined
+  private bibliographyError = ''
   includeCache = new IncludeCache()
   private prismLoad: Promise<Prism | null> | null = null
   private statusItem: HTMLElement | null = null
@@ -110,6 +117,7 @@ export default class CarvePlugin extends Plugin {
     this.registerView(CARVE_REVIEW_TYPE, (leaf) => new CarveReviewView(leaf, this))
     this.registerView(CARVE_PRESENT_VIEW_TYPE, (leaf) => new CarvePresentView(leaf))
     this.registerView(CARVE_VIEW_TYPE, (leaf) => new CarveView(leaf, this)); this.registerExtensions(['crv'], CARVE_VIEW_TYPE); await this.index.start()
+    this.app.workspace.onLayoutReady(() => void this.loadBibliography().then(() => { if (this.bibliography) for (const leaf of this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE)) if (leaf.view instanceof CarveView) leaf.view.redraw() }))
     this.registerEvent(this.app.vault.on('modify', (file: TAbstractFile) => this.invalidate(file.path)))
     this.registerEvent(this.app.vault.on('create', (file: TAbstractFile) => { this.invalidate(file.path); this.refreshLinks() }))
     // A click on an unresolved [[Note.crv]] in a Markdown note makes Obsidian create `Note.crv.md`; it becomes the Carve note the link named.
@@ -197,9 +205,28 @@ export default class CarvePlugin extends Plugin {
 
   showIssues(): void { showIssueNotice(this.statusIssues) }
 
+  /** Extension settings with the loaded citation library, for every render. */
+  renderSettings(): RenderSettings { return this.bibliography ? { ...this.settings.extensions, bibliography: this.bibliography } : this.settings.extensions }
+
+  /** Reads the CSL-JSON library the settings name; a problem is shown once until it changes. */
+  async loadBibliography(notify = true): Promise<void> {
+    const path = this.settings.bibliographyPath === '' ? '' : normalizePath(this.settings.bibliographyPath)
+    const file = path === '' ? null : this.app.vault.getAbstractFileByPath(path)
+    let error = ''
+    if (path === '') this.bibliography = undefined
+    else if (!(file instanceof TFile)) { this.bibliography = undefined; error = 'file not found' }
+    else {
+      const result = parseCslJson(await this.app.vault.cachedRead(file))
+      this.bibliography = result.error && !result.entries.length ? undefined : result.entries
+      error = result.error ?? ''
+    }
+    if (notify && error && error !== this.bibliographyError) new Notice(`Carve: citation library ${path}: ${error}`)
+    this.bibliographyError = error
+  }
+
   async loadSettings(): Promise<void> {
     const stored = (await this.loadData()) as Partial<CarveSettings> | null
-    this.settings = { defaultMode: isViewMode(stored?.defaultMode) ? stored.defaultMode : DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: stored?.updateLinksOnRename ?? DEFAULT_SETTINGS.updateLinksOnRename, convertPastedHtml: stored?.convertPastedHtml ?? true, reviewAuthorName: stored?.reviewAuthorName ?? '', templatePath: stored?.templatePath ?? '', newNoteFolder: stored?.newNoteFolder ?? '', includes: { ...DEFAULT_SETTINGS.includes, ...(stored?.includes ?? {}) }, extensions: { ...DEFAULT_EXTENSIONS, ...(stored?.extensions ?? {}) } }
+    this.settings = { defaultMode: isViewMode(stored?.defaultMode) ? stored.defaultMode : DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: stored?.updateLinksOnRename ?? DEFAULT_SETTINGS.updateLinksOnRename, convertPastedHtml: stored?.convertPastedHtml ?? true, reviewAuthorName: stored?.reviewAuthorName ?? '', templatePath: stored?.templatePath ?? '', newNoteFolder: stored?.newNoteFolder ?? '', includes: { ...DEFAULT_SETTINGS.includes, ...(stored?.includes ?? {}) }, bibliographyPath: stored?.bibliographyPath ?? '', extensions: { ...DEFAULT_EXTENSIONS, ...(stored?.extensions ?? {}) } }
   }
 
   private reviewTimer: number | null = null
@@ -241,6 +268,8 @@ export default class CarvePlugin extends Plugin {
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings)
     this.includeCache.clear()
+    // Silent: the path setting saves on every keystroke.
+    await this.loadBibliography(false)
     for (const leaf of this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE)) { const view = leaf.view; if (view instanceof CarveView) view.redraw() }
   }
 
@@ -249,6 +278,7 @@ export default class CarvePlugin extends Plugin {
    * target that was missing is watched exactly so that creating it lands.
    */
   private invalidate(path: string): void {
+    if (this.settings.bibliographyPath !== '' && path === normalizePath(this.settings.bibliographyPath)) void this.loadBibliography().then(() => { for (const leaf of this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE)) if (leaf.view instanceof CarveView) leaf.view.redraw() })
     this.includeCache.invalidate(path)
     for (const leaf of this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE)) {
       const view = leaf.view

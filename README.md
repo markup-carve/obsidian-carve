@@ -105,6 +105,10 @@ Run **Carve: Create new note** to create a `.crv` note in Obsidian's new-note fo
   missing embed.
 - A `carve-query` fence lists Carve notes by tag, folder or frontmatter key, as
   a list or a table, sorted and limited; see [Query blocks](docs/reference.md#query-blocks).
+- `:cite[key]` resolves against the note's `::: references` directive and, when
+  **Citation library** names a CSL-JSON file (a Better BibTeX export, say),
+  against that library. Source completes keys after `:cite[`; see
+  [the reference](docs/reference.md#features).
 - Clicking a missing `:wiki[Note]` or `[[Note]]` creates a `.crv` note in Obsidian's new-note folder and opens it in Source mode. A path target such as `:wiki[folder/Note]` creates the note beside the linking file; `:wiki[/folder/Note]` starts at the vault root. The Carve template applies, and Ctrl/Cmd-click opens a new tab.
 - Source completion and drops write includes for standalone legacy embeds; other links use `:wiki[...]`.
 - After `Note.crv#` in a Carve link or `#` in a wiki link, Source completion offers heading ids and authored block ids. In Source or Live split, run **Carve: Copy link to this block** with the cursor in a block. It adds an authored id when needed and copies a vault-root link such as `[Label](/Note.crv#id)`.

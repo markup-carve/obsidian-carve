@@ -32,6 +32,23 @@ The plugin registers `.crv` as its own Obsidian view and provides four modes: A 
   Graphviz, chart, and Vega Lite fences remain visible as code because the
   plugin does not ship a local renderer for them or load one from a network.
   HTML exports show every tab and code group panel as a labeled section.
+- **Citations**: `:cite[key]` and `:cite[a; b]` resolve against the note's own
+  `::: references` or `::: bibliography` directive, whose definition-list terms
+  are the keys (C2-X-058). Set **Citation library** to the vault path of a
+  CSL-JSON file, such as a Better BibTeX export, and keys the note does not
+  define resolve against it; they are listed after the directive's own entries.
+  The file is read again when it changes. **Citation style** picks `numbered`
+  (`[1]`, the default) or `author-date` (`(Doe 2020)`). In Source, typing after
+  `:cite[` or after a `;` inside it completes keys, the note's own first.
+
+  ```crv
+  As shown :cite[smith2020] and :cite[doe2019]{locator="p. 4"}.
+
+  ::: references
+  :: smith2020
+  : Smith, J. 2020. A Book.
+  :::
+  ```
 - **Source** uses a full CodeMirror 6 editor with Carve highlighting, line
   numbers, search, history, selections, standard editing keys, and semantic
   Live Preview. Highlighting uses the same carve-grammars Prism grammar as the

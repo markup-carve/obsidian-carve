@@ -9,6 +9,7 @@ import { blocksFromDocument, extractMetadata, frontmatterOf, headingsFromDocumen
 import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, previewExtensions, renderCarve, safeDecodeURIComponent } from './render'
 import { embedFragment, renderCarveSection } from './embed-section'
 import { renderQueries } from './query'
+import { citationChoices, citeContext, documentCitationKeys } from './citations'
 import { directiveSiteAt, includeNavigation } from './include-navigation'
 import { renderCarveWithIncludes, resolveVaultPath, type IncludeDiagnostic } from './includes'
 import { carveClipboardPaste, carveClipboardPayload, writeCarveClipboard } from './clipboard'
@@ -331,7 +332,7 @@ export class CarveView extends TextFileView implements HoverParent {
   formatDocument(): void {
     if (!this.file || !this.editor || (this.mode !== 'source' && this.mode !== 'split')) return
     const current = this.editor.state.doc.toString()
-    const result = formatCarve(current, { extensions: previewExtensions(this.plugin.settings.extensions).extensions })
+    const result = formatCarve(current, { extensions: previewExtensions(this.plugin.renderSettings()).extensions })
     if (!result.ok) { new Notice(result.messages.join('\n')); return }
     if (result.text === current) { new Notice('Already formatted'); return }
     // One change per changed block: CodeMirror maps every cursor and selection through them, so untouched text keeps its carets.
@@ -592,6 +593,14 @@ export class CarveView extends TextFileView implements HoverParent {
 
   private wikiCompletions(context: CompletionContext): CompletionResult | null {
     const source = context.state.doc.toString()
+    const cite = this.plugin.settings.extensions.glossaryAndCitations ? citeContext(source, context.pos) : null
+    if (cite) {
+      const fuzzy = prepareFuzzySearch(cite.query)
+      const options = citationChoices(documentCitationKeys(source), this.plugin.bibliography ?? [])
+        .filter((choice) => !cite.query || fuzzy(choice.key) || fuzzy(choice.detail))
+        .map((choice) => ({ label: choice.key, detail: choice.detail }))
+      return { from: cite.from, options, filter: false }
+    }
     const site = wikiContext(source, context.pos)
     const standard = site ? null : linkFragmentContext(source, context.pos)
     if (!site && !standard) return null
@@ -717,7 +726,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const layout = preview.createDiv({ cls: 'carve-reading-layout' })
     if (expansion) this.drawDiagnostics(layout, expansion.diagnostics, expansion.suppressed)
     const article = layout.createEl('article', { cls: 'carve-document' })
-    article.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.settings.extensions, true, split), sanitizeHTMLToDom))
+    article.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.renderSettings(), true, split), sanitizeHTMLToDom))
     this.wireTasks(article)
     // The expanded path stamped origins from the tree, where the engine says
     // each node came from. The plain path has no tree, so the open file claims
@@ -768,7 +777,7 @@ export class CarveView extends TextFileView implements HoverParent {
       const source = !saved && this.file === file ? this.getViewData() : await this.app.vault.read(file)
       const expansion = await this.expand(source, file.path)
       const article = root.createEl('article', { cls: ['carve-document', 'markdown-rendered'] })
-      article.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.settings.extensions), sanitizeHTMLToDom))
+      article.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.renderSettings()), sanitizeHTMLToDom))
       if (!expansion) claimRenderedOrigins(article, file.path)
       // Links the root note wrote carry no origin, and the slides outlive what this tab shows next.
       else for (const link of Array.from(article.querySelectorAll(`a:not([${ORIGIN_ATTRIBUTE}])`))) link.setAttribute(ORIGIN_ATTRIBUTE, file.path)
@@ -832,7 +841,7 @@ export class CarveView extends TextFileView implements HoverParent {
    */
   private async expand(source: string, path = this.file?.path, interactiveTasks = false, sourceLines = false): Promise<(Awaited<ReturnType<typeof renderCarveWithIncludes>>) | null> {
     if (!this.plugin.settings.includes.enabled || !path || !source.includes('{{')) return null
-    const bundle = previewExtensions(this.plugin.settings.extensions)
+    const bundle = previewExtensions(this.plugin.renderSettings())
     return renderCarveWithIncludes(source, { sourcePath: path, gateway: this.plugin.gateway, cache: this.plugin.includeCache,
       renderOptions: { extensions: bundle.extensions, renderers: bundle.renderers, sourceLines }, interactiveTasks })
   }
@@ -844,7 +853,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const expansion = await this.expand(source)
     const article = createEl('article')
     if (expansion) this.drawDiagnostics(article, expansion.diagnostics, expansion.suppressed)
-    article.append(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.settings.extensions), sanitizeHTMLToDom))
+    article.append(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.renderSettings()), sanitizeHTMLToDom))
     if (!expansion) claimRenderedOrigins(article, this.file?.path ?? '')
     decorateCallouts(article, setIcon)
     await this.resolveEmbeds(article, this.file?.path ?? '', 0)
@@ -958,7 +967,7 @@ export class CarveView extends TextFileView implements HoverParent {
   private async markdownResult(): Promise<MarkdownResult | null> {
     const path = this.file?.path
     if (!path) return null
-    const extensions = previewExtensions(this.plugin.settings.extensions).extensions
+    const extensions = previewExtensions(this.plugin.renderSettings()).extensions
     const flattened = await flattenDocument(this.getViewData(), { sourcePath: path, gateway: this.plugin.gateway, cache: this.plugin.includeCache, renderOptions: { extensions } })
     const includeLosses = flattened.diagnostics.map((item) => `${item.rule} at line ${item.line}: ${item.message}`)
     if (flattened.suppressed) includeLosses.push(`${flattened.suppressed} additional include warnings were suppressed`)
@@ -1107,7 +1116,7 @@ export class CarveView extends TextFileView implements HoverParent {
       const file = target ? this.plugin.resolveCarve(target, origin) : null
       const fragment = embedFragment(link.getAttribute('href'))
       const source = file && depth < 3 ? await this.app.vault.cachedRead(file) : ''
-      const html = !file || depth >= 3 ? null : fragment ? renderCarveSection(source, fragment, this.plugin.settings.extensions) : renderCarve(source, this.plugin.settings.extensions)
+      const html = !file || depth >= 3 ? null : fragment ? renderCarveSection(source, fragment, this.plugin.renderSettings()) : renderCarve(source, this.plugin.renderSettings())
       const box = createDiv(); box.addClass('carve-embedded-note')
       if (!file) box.createDiv({ cls: 'carve-embed-error', text: `Missing embed: ${target ?? ''}` })
       else if (depth >= 3) box.createDiv({ cls: 'carve-embed-error', text: `Embed depth limit: ${file.path}` })
@@ -1224,7 +1233,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const source = await this.app.vault.cachedRead(file)
     const expansion = await this.expand(source, file.path)
     if (this.hoverPending !== popover) return
-    body.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.settings.extensions), sanitizeHTMLToDom))
+    body.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.renderSettings()), sanitizeHTMLToDom))
     if (!expansion) claimRenderedOrigins(body, file.path)
     decorateCallouts(body, setIcon)
     decorateSwitchers(body)

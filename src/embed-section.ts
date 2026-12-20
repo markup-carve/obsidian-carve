@@ -1,7 +1,7 @@
 import { parseWithDiagnostics, render } from '@markup-carve/carve'
 import { headingIdFromSource } from './metadata.js'
 import { RENDER_OPTIONS, WIKI_EXTENSIONS, previewExtensions, rewriteLegacyForRendering, safeDecodeURIComponent } from './render.js'
-import type { ExtensionSettings } from './standard-extensions.js'
+import type { RenderSettings } from './standard-extensions.js'
 
 const EMBED_ID = 'embed.crv'
 
@@ -18,7 +18,7 @@ export function embedFragment(href: string | null): string {
  * to that heading's id first. Null when no heading or block has the id, which
  * the caller shows as a missing embed.
  */
-export function renderCarveSection(source: string, fragment: string, settings?: ExtensionSettings): string | null {
+export function renderCarveSection(source: string, fragment: string, settings?: RenderSettings): string | null {
   const id = headingIdFromSource(source, fragment)
   if (id === null) return null
   const text = rewriteLegacyForRendering(source)
