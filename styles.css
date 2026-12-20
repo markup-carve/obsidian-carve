@@ -32,6 +32,8 @@
 .carve-embedded-note { margin: 1rem 0; padding: .8rem 1rem; border-left: 3px solid var(--interactive-accent); background: var(--background-secondary); }
 .carve-embed-title { margin-bottom: .5rem; color: var(--text-muted); font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
 .carve-embed-error { color: var(--text-error); }
+.carve-query-error { color: var(--text-error); }
+.carve-query-empty { color: var(--text-muted); }
 
 .carve-include-diagnostics { grid-column: 1 / -1; border: 1px solid var(--background-modifier-border); border-left: 3px solid var(--text-warning); border-radius: var(--radius-s); padding: 0.6rem 0.8rem; margin-bottom: 1rem; background: var(--background-secondary); font-size: var(--font-smaller); }
 .carve-include-diagnostics-title { font-weight: var(--font-semibold); margin-bottom: 0.3rem; }

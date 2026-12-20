@@ -1,6 +1,11 @@
 import { Events, TFile, type App, type EventRef } from 'obsidian'
 import { extractVaultMetadata, withCrvExtension, type VaultMetadata } from './metadata'
 
+/** What an index change touched: one note's content, or the set of notes itself (a rebuild, create, delete or rename). */
+export type IndexChange = { path: string; structural: boolean } | undefined
+
+const isCarvePath = (path: string): boolean => /\.crv$/i.test(path)
+
 export class CarveIndex extends Events {
   private entries = new Map<string, VaultMetadata>()
   private refs: EventRef[] = []
@@ -8,10 +13,10 @@ export class CarveIndex extends Events {
 
   async start(): Promise<void> {
     await this.rebuild()
-    this.refs.push(this.app.vault.on('create', (file) => { if (file instanceof TFile && file.extension === 'crv') void this.refresh(file) }))
+    this.refs.push(this.app.vault.on('create', (file) => { if (file instanceof TFile && file.extension === 'crv') void this.refresh(file, true, true) }))
     this.refs.push(this.app.vault.on('modify', (file) => { if (file instanceof TFile && file.extension === 'crv') void this.refresh(file) }))
-    this.refs.push(this.app.vault.on('delete', (file) => { this.entries.delete(file.path); this.trigger('changed') }))
-    this.refs.push(this.app.vault.on('rename', (file, oldPath) => { const removed = this.entries.delete(oldPath); if (file instanceof TFile && file.extension === 'crv') void this.refresh(file); else if (removed) this.trigger('changed') }))
+    this.refs.push(this.app.vault.on('delete', (file) => { this.entries.delete(file.path); this.trigger('changed', { path: file.path, structural: isCarvePath(file.path) }) }))
+    this.refs.push(this.app.vault.on('rename', (file, oldPath) => { this.entries.delete(oldPath); if (file instanceof TFile && file.extension === 'crv') void this.refresh(file, true, true); else if (isCarvePath(oldPath)) this.trigger('changed', { path: oldPath, structural: true }) }))
   }
 
   stop(): void { for (const ref of this.refs) this.app.vault.offref(ref); this.refs = []; this.entries.clear() }
@@ -39,9 +44,9 @@ export class CarveIndex extends Events {
     this.trigger('changed')
   }
 
-  private async refresh(file: TFile, notify = true): Promise<void> {
+  private async refresh(file: TFile, notify = true, structural = false): Promise<void> {
     try { this.entries.set(file.path, extractVaultMetadata(await this.app.vault.cachedRead(file))) }
     catch { this.entries.delete(file.path) }
-    if (notify) this.trigger('changed')
+    if (notify) this.trigger('changed', { path: file.path, structural })
   }
 }
