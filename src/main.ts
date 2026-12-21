@@ -267,11 +267,15 @@ export default class CarvePlugin extends Plugin {
   renameTag(tag: string): Promise<void> { return renameTag(this, tag) }
   private async loadPropertyTypes(): Promise<void> {
     let types: Record<string, string> = {}
+    const path = normalizePath(`${this.app.vault.configDir}/types.json`)
     try {
-      const stored = JSON.parse(await this.app.vault.adapter.read(normalizePath(`${this.app.vault.configDir}/types.json`))) as { types?: unknown }
+      const stored = JSON.parse(await this.app.vault.adapter.read(path)) as { types?: unknown }
       if (stored.types && typeof stored.types === 'object') types = Object.fromEntries(Object.entries(stored.types).filter((entry): entry is [string, string] => typeof entry[1] === 'string').map(([key, type]) => [key.toLowerCase(), type]))
       // Obsidian matches property names without regard to case.
-    } catch { /* No types.json: every value picks its editor from its own shape. */ }
+    } catch {
+      // Only a removed file drops the assignments; a read during a partial write keeps the last good ones.
+      if (await this.app.vault.adapter.exists(path)) return
+    }
     if (JSON.stringify(types) === JSON.stringify(this.propertyTypes)) return
     this.propertyTypes = types
     // refreshLinks redraws the inspector, and waits while a property is being typed.

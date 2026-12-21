@@ -5,6 +5,14 @@ import { tagsAndProperties } from './metadata.js'
 import { WIKI_EXTENSIONS, insideRanges, legacyWikiDestinations, wikilinkMatches } from './render.js'
 import { applyLinkEdits } from './rename-links.js'
 
+/** How many list entries beyond the first name tag `name` (or a child of it), `#` prefix ignored. */
+function twins(value: unknown, name: string): number {
+  if (!Array.isArray(value)) return 0
+  const seen = new Map<string, number>()
+  for (const item of value) if (typeof item === 'string') { const key = item.replace(/^#/, ''); if (key === name || key.startsWith(`${name}/`)) seen.set(key, (seen.get(key) ?? 0) + 1) }
+  return [...seen.values()].reduce((sum, count) => sum + count - 1, 0)
+}
+
 /** True when `name` reads back as exactly that one tag. */
 export function validTagName(name: string): boolean {
   if (!name || name.startsWith('#')) return false
@@ -40,9 +48,9 @@ export function tagRenameMissed(source: string, from: string, to: string): boole
   const text = applyLinkEdits(source, renameTagEdits(source, from, to))
   const after = tagsAndProperties(text, parse(text, { positions: true, extensions: WIKI_EXTENSIONS }))
   if (after.tags.includes(from)) return true
-  // A list the merge could not rewrite (a comment, a YAML tag) keeps the renamed tag twice.
-  const listed = after.properties.tags
-  if (Array.isArray(listed) && listed.filter((item) => item === to).length > 1) return true
+  // A list the merge could not rewrite (a comment, a YAML tag) can hold the renamed tag twice.
+  const before = tagsAndProperties(source, parse(source, { positions: true, extensions: WIKI_EXTENSIONS })).properties
+  if (['tags', 'tag'].some((key) => twins(after.properties[key], to) > twins(before[key], to))) return true
   return ['tags', 'tag'].some((key) => {
     const value = after.properties[key]
     // A list element is one tag; only a plain string is split, as the picker reads them.
