@@ -145,7 +145,9 @@ export class CarveView extends TextFileView implements HoverParent {
     if (Platform.isMobile) { this.issueAction = this.addAction('alert-triangle', 'Carve issues', () => showIssueNotice(this.issues)); this.issueAction.hide() }
     // Index writes include this view's own debounced saves. Redrawing an active
     // editor here would destroy its selection and browser undo history.
-    this.registerEvent(this.plugin.index.on('changed', (change: IndexChange) => { if (this.mode === 'preview') void this.draw(); else if (this.mode === 'split' && this.splitPreview) this.refreshSplitQueries(this.splitPreview, change) }))
+    this.registerEvent(this.plugin.index.on('changed', (change: IndexChange) => { if (this.mode === 'preview') this.redraw(); else if (this.mode === 'split' && this.splitPreview) this.refreshSplitQueries(this.splitPreview, change) }))
+    // A redraw skipped while a property was being typed runs once the inspector loses focus.
+    this.registerDomEvent(this.contentEl, 'focusout', () => window.setTimeout(() => { if (this.pendingRedraw && !this.editingInspector()) { this.pendingRedraw = false; this.redraw() } }, 0))
     this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf) => { if (leaf !== this.leaf) this.releaseHeldRender() }))
     this.registerEvent(this.app.metadataCache.on('resolved', () => { if (this.mode !== 'visual') { if (this.resolveTimer !== null) window.clearTimeout(this.resolveTimer); this.resolveTimer = window.setTimeout(() => { this.resolveTimer = null; this.refreshLinks() }, 120) } }))
   }
@@ -190,6 +192,7 @@ export class CarveView extends TextFileView implements HoverParent {
     else refreshQueries(preview, () => this.plugin.index.all())
   }
   redraw(): void {
+    if (this.editingInspector()) { this.pendingRedraw = true; return }
     if (this.mode === 'preview') void this.draw()
     // A held preview renders the latest source and dependencies when the hold releases.
     else if (this.mode === 'split' && this.splitPreview && this.heldLine === null) void this.renderPreview(this.splitPreview)
@@ -201,8 +204,13 @@ export class CarveView extends TextFileView implements HoverParent {
     this.markUnresolved(this.contentEl)
     this.resolveImages(this.contentEl, this.file?.path ?? '')
     const aside = this.contentEl.querySelector<HTMLElement>('.carve-inspector')
-    if (aside && this.inspectorMetadata) { aside.empty(); this.drawInspector(aside, this.inspectorMetadata) }
+    if (aside && this.inspectorMetadata) { if (this.editingInspector()) this.pendingRedraw = true; else { aside.empty(); this.drawInspector(aside, this.inspectorMetadata) } }
   }
+  /** A property being typed lives only in its input until committed, so a redraw then would drop it. */
+  private pendingRedraw = false
+  /** After a committed property edit: a held split preview would otherwise keep controls bound to the old keys. */
+  redrawInspector(): void { const aside = this.contentEl.querySelector<HTMLElement>('.carve-inspector'); if (aside && this.inspectorMetadata) { aside.empty(); this.drawInspector(aside, this.inspectorMetadata) } }
+  private editingInspector(): boolean { return this.contentEl.querySelector('.carve-inspector')?.contains(activeDocument.activeElement) ?? false }
   getMode(): CarveViewMode { return this.mode }
   runSourceCommand(command: (view: EditorView) => boolean): boolean {
     return this.editor !== null && (this.mode === 'source' || this.mode === 'split') ? command(this.editor) : false
@@ -370,6 +378,8 @@ export class CarveView extends TextFileView implements HoverParent {
     if (this.editor) this.editor.dispatch({ changes: edits.map((item) => ({ from: item.from, to: item.to, insert: item.insert })) })
     else { this.source = applyLinkEdits(current, edits); void this.draw() }
     this.requestSave()
+    // Review cards hold offsets into the text this edit moved.
+    this.plugin.refreshReview(true)
     return true
   }
   // Includes are expanded by the reading view, not by this bare parse, so its include-* notes are not issues.
@@ -732,6 +742,8 @@ export class CarveView extends TextFileView implements HoverParent {
     // The watch set belongs to the render that is about to be shown. A render
     // overtaken while it awaited must not leave its own dependencies behind.
     if (serial !== this.renderSerial) return
+    // A render that finishes while a property is being typed would drop it; it runs again on focus loss.
+    if (this.editingInspector()) { this.pendingRedraw = true; return }
     this.watched = new Set(expansion?.watchPaths ?? [])
     this.lastPreviewTarget = null
     preview.empty()

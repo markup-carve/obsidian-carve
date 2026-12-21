@@ -1,9 +1,11 @@
 import { NODE_TYPES, parse as parseCarve, type Block, type DocumentNode, type FrontmatterNode, type Inline, type Node } from '@markup-carve/carve'
 import { parse as parseYaml } from 'yaml'
 import { parse as parseToml } from 'smol-toml'
-import { WIKI_EXTENSIONS, wikilinkMatches } from './render.js'
+import { WIKI_EXTENSIONS, insideRanges, legacyWikiDestinations, wikilinkMatches } from './render.js'
 import { mappedNodes } from './engine.js'
 import { byteToUtf16 } from './engine.js'
+import { countReviewMarks } from './review.js'
+import { tasksFromDocument, type CarveTask } from './tasks.js'
 
 export interface CarveHeading { level: number; text: string; line: number; id?: string }
 export interface CarveBlock { id: string; line: number; start: number; end: number; label: string; type: string }
@@ -17,6 +19,12 @@ export interface CarveMetadata {
   includes: string[]
   tags: string[]
   properties: Record<string, unknown>
+}
+/** What the vault index keeps per note on top of the view's metadata. */
+export interface VaultMetadata extends CarveMetadata {
+  tasks: CarveTask[]
+  /** Open CriticMarkup changes and comments; a reply counts with its change. */
+  reviewMarks: number
 }
 
 const inlineText = (nodes: readonly unknown[]): string => (nodes as Inline[]).map((node) => {
@@ -89,14 +97,15 @@ export function headingIdFromSource(source: string, heading: string, extensions:
   return authored(document.children) ?? headings.find((item) => item.text === heading)?.id ?? null
 }
 
-function collectTags(node: unknown, tags: string[]): void {
+/** `linked` says a tag sits in a legacy wiki destination, where `#frag` is the link's fragment. */
+function collectTags(node: unknown, tags: string[], linked: (at: number) => boolean): void {
   if (node === null || typeof node !== 'object') return
-  const record = node as { type?: unknown; name?: unknown }
-  if (record.type === 'tag' && typeof record.name === 'string' && record.name !== '' && !tags.includes(record.name)) tags.push(record.name)
+  const record = node as { type?: unknown; name?: unknown; pos?: { startOffset?: number } }
+  if (record.type === 'tag' && typeof record.name === 'string' && record.name !== '' && !tags.includes(record.name) && !(record.pos?.startOffset !== undefined && linked(record.pos.startOffset))) tags.push(record.name)
   for (const [key, value] of Object.entries(record)) {
     if (key === 'pos') continue
-    if (Array.isArray(value)) for (const child of value) collectTags(child, tags)
-    else if (value !== null && typeof value === 'object') collectTags(value, tags)
+    if (Array.isArray(value)) for (const child of value) collectTags(child, tags, linked)
+    else if (value !== null && typeof value === 'object') collectTags(value, tags, linked)
   }
 }
 
@@ -119,17 +128,41 @@ function collectReferences(source: string, document: DocumentNode): { references
 }
 
 /** Tags and wikilinks come from the tree, so neither is indexed from code, comments or front matter. */
-export function extractMetadata(source: string): CarveMetadata {
+export function extractMetadata(source: string): CarveMetadata { return metadataOf(source, parseCarve(source, { positions: true, extensions: WIKI_EXTENSIONS })) }
+
+/**
+ * The index's entry: tasks and review marks are read only here, so a render does not pay for them.
+ * Marks are counted on the review panel's own parse, so both agree on a mark inside a wiki label.
+ */
+export function extractVaultMetadata(source: string): VaultMetadata {
   const document = parseCarve(source, { positions: true, extensions: WIKI_EXTENSIONS })
+  return { ...metadataOf(source, document), tasks: documentTasks(source, document), reviewMarks: countReviewMarks(source) }
+}
+
+/** Only the tasks, for finding one again without the cost of the full metadata. */
+export function extractTasks(source: string): CarveTask[] { return documentTasks(source, parseCarve(source, { positions: true, extensions: WIKI_EXTENSIONS })) }
+
+const documentTasks = (source: string, document: DocumentNode): CarveTask[] => tasksFromDocument(document, source, source.includes('[[') ? legacyWikiDestinations(wikilinkMatches(source, document)) : [])
+
+function metadataOf(source: string, document: DocumentNode): CarveMetadata {
   const headings = headingsFromDocument(document)
   const blocks = blocksFromDocument(document, source)
   const links: CarveLink[] = []
-  for (const match of wikilinkMatches(source, document)) {
+  const matches = wikilinkMatches(source, document)
+  for (const match of matches) {
     const target = match.target.trim()
     if (target) links.push({ target, label: match.alias.trim() || target, embed: match.embed, line: lineAt(source, match.start), offset: match.start })
   }
+  return { headings, blocks, links, ...collectReferences(source, document), ...tagsAndProperties(source, document, matches) }
+}
+
+/** The note's tags (not a legacy wiki link's `#frag`) and its parsed frontmatter, without the per-link work of full metadata. */
+export function tagsAndProperties(source: string, document: DocumentNode, matches = wikilinkMatches(source, document)): Pick<CarveMetadata, 'tags' | 'properties'> {
   const tags: string[] = []
-  collectTags(document.children, tags)
+  const destinations = legacyWikiDestinations(matches)
+  const toUtf16 = byteToUtf16(source)
+  const linked = insideRanges(destinations)
+  collectTags(document.children, tags, (at) => destinations.length > 0 && linked(toUtf16(at)))
   let properties: Record<string, unknown> = {}
   const frontmatter = frontmatterOf(document)
   if (frontmatter) {
@@ -141,7 +174,7 @@ export function extractMetadata(source: string): CarveMetadata {
       else properties = { format: frontmatter.format, raw: frontmatter.value }
     } catch { properties = { format: frontmatter.format, raw: frontmatter.value, parseError: true } }
   }
-  return { headings, blocks, links, ...collectReferences(source, document), tags, properties }
+  return { tags, properties }
 }
 
 export function withCrvExtension(target: string): string {

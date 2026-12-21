@@ -618,3 +618,21 @@ body.is-phone .carve-present:not(:fullscreen) .reveal { height: calc(100% - var(
 .carve-present .reveal .slide-number a { text-decoration: none; color: inherit; }
 .carve-present .reveal .slide-number { right: auto; left: 8px; background: var(--background-modifier-hover); color: var(--text-muted); }
 .carve-present .copy-code-button { display: none; }
+.carve-properties { display: grid; gap: var(--size-4-1); }
+.carve-property { display: grid; grid-template-columns: minmax(4rem, 35%) 1fr auto; gap: var(--size-4-1); align-items: center; }
+.carve-property input[type=text], .carve-property input[type=number], .carve-property input[type=date], .carve-property input[type=datetime-local] { width: 100%; min-width: 0; font-size: var(--font-ui-small); }
+.carve-property-key { color: var(--text-muted); }
+.carve-property .carve-property-pills input { flex: 1 1 4rem; min-width: 3rem; }
+.carve-property-remove { padding: 0 var(--size-4-1); background: none; box-shadow: none; color: var(--text-faint); }
+.carve-property-remove:hover { color: var(--text-error); }
+.carve-property-add { margin-top: var(--size-4-2); font-size: var(--font-ui-small); }
+.carve-property-note { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.carve-vault-list { padding: var(--size-4-3); }
+.carve-vault-list ul { list-style: none; padding: 0; margin: 0 0 var(--size-4-3); }
+.carve-vault-list h4 { margin: var(--size-4-3) 0 var(--size-4-1); color: var(--text-muted); font-size: var(--font-ui-small); overflow-wrap: anywhere; }
+.carve-vault-item { display: flex; gap: var(--size-4-2); width: 100%; height: auto; justify-content: space-between; text-align: left; white-space: normal; overflow-wrap: anywhere; background: none; box-shadow: none; }
+.carve-vault-item:hover { background: var(--background-modifier-hover); }
+.carve-vault-count, .carve-task-state { flex: none; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.carve-task-state { min-width: 5.5em; }
+.carve-task-list li.is-done span:not(.carve-task-state), .carve-task-list li.is-canceled span:not(.carve-task-state) { text-decoration: line-through; color: var(--text-muted); }
+.carve-task-filters { display: flex; flex-wrap: wrap; gap: var(--size-4-2); margin-bottom: var(--size-4-2); }

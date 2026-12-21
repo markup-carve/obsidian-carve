@@ -350,6 +350,34 @@ keeping link text, titles, attributes, queries, and fragments intact.
   lines count, and so do links from Markdown notes that Obsidian resolves. A
   note that links only to itself is still an orphan.
 - Both commands read open Carve notes as they are in the editor, saved or not.
+- The Properties inspector edits the note's frontmatter. Text, number,
+  checkbox, date, date-and-time and list values each get their own control;
+  a key Obsidian has a type for in `.obsidian/types.json` gets that type's
+  control, as in Markdown notes. Rename a key in place, remove it with `×`, or
+  use **Add property**. A note without frontmatter gets a YAML block. Each edit
+  rewrites only the key it changes, in the note's own format (YAML, TOML or
+  JSON); TOML keys are added before the first table. Nested tables and objects
+  stay read-only, and frontmatter with errors, a flow-style YAML mapping or
+  dotted TOML keys is shown read-only with the reason.
+- `Carve: Rename tag` picks a tag used in any Carve note and renames it.
+  Right-clicking a tag in the Tags inspector does the same. Tag nodes in the
+  text and entries of the `tags` (or `tag`) frontmatter key change, also nested
+  `old/child` entries there; code, comments and other keys do not. Tags in
+  headings stay, because links and includes may name a heading by its generated
+  id, and the notice lists those notes. Renaming to
+  an existing tag merges the two. Open notes are rewritten in the editor, the
+  rest on disk, and a notice reports how many notes changed.
+- `Carve: Open task list` opens a side panel with the tasks of every Carve
+  note, grouped by note. It shows open tasks by default; filter by any task
+  state (todo `[ ]` `[_]`, done `[x]`, in progress `[/]`, blocked `[!]`,
+  canceled `[-]`, partial `[>]`, other `[?]`) or by a tag on the task's line.
+  Select a task to open its line. A task can carry dates as span attributes,
+  `- [ ] Ship it [due]{due=2026-12-10}`; the panel reads the keys `due`,
+  `scheduled` and `done` and shows them next to the task.
+- `Carve: List notes with open review marks` opens a side panel with every
+  Carve note that holds CriticMarkup changes or comments, sorted by count.
+  The status bar shows the active note's count and hides at zero; click it to
+  open the review panel.
 - Admonitions, embedded notes, tables, and the inspector use Obsidian theme
   variables and remain responsive on narrow/mobile layouts.
 

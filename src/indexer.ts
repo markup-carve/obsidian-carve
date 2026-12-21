@@ -1,5 +1,5 @@
 import { Events, TFile, type App, type EventRef } from 'obsidian'
-import { extractMetadata, withCrvExtension, type CarveMetadata } from './metadata'
+import { extractVaultMetadata, withCrvExtension, type VaultMetadata } from './metadata'
 
 /** What an index change touched: one note's content, or the set of notes itself (a rebuild, create, delete or rename). */
 export type IndexChange = { path: string; structural: boolean } | undefined
@@ -7,7 +7,7 @@ export type IndexChange = { path: string; structural: boolean } | undefined
 const isCarvePath = (path: string): boolean => /\.crv$/i.test(path)
 
 export class CarveIndex extends Events {
-  private entries = new Map<string, CarveMetadata>()
+  private entries = new Map<string, VaultMetadata>()
   private refs: EventRef[] = []
   constructor(private app: App) { super() }
 
@@ -20,10 +20,10 @@ export class CarveIndex extends Events {
   }
 
   stop(): void { for (const ref of this.refs) this.app.vault.offref(ref); this.refs = []; this.entries.clear() }
-  get(path: string): CarveMetadata | undefined { return this.entries.get(path) }
+  get(path: string): VaultMetadata | undefined { return this.entries.get(path) }
   /** Indexes an open buffer that has not been saved yet. */
-  update(path: string, source: string): void { try { this.entries.set(path, extractMetadata(source)) } catch { /* keep the saved entry */ } }
-  all(): ReadonlyMap<string, CarveMetadata> { return this.entries }
+  update(path: string, source: string): void { try { this.entries.set(path, extractVaultMetadata(source)) } catch { /* keep the saved entry */ } }
+  all(): ReadonlyMap<string, VaultMetadata> { return this.entries }
 
   backlinks(path: string): string[] {
     const wanted = path.replace(/\.crv$/i, '')
@@ -45,7 +45,7 @@ export class CarveIndex extends Events {
   }
 
   private async refresh(file: TFile, notify = true, structural = false): Promise<void> {
-    try { this.entries.set(file.path, extractMetadata(await this.app.vault.cachedRead(file))) }
+    try { this.entries.set(file.path, extractVaultMetadata(await this.app.vault.cachedRead(file))) }
     catch { this.entries.delete(file.path) }
     if (notify) this.trigger('changed', { path: file.path, structural })
   }
