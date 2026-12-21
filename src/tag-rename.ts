@@ -40,6 +40,9 @@ export function tagRenameMissed(source: string, from: string, to: string): boole
   const text = applyLinkEdits(source, renameTagEdits(source, from, to))
   const after = tagsAndProperties(text, parse(text, { positions: true, extensions: WIKI_EXTENSIONS }))
   if (after.tags.includes(from)) return true
+  // A list the merge could not rewrite (a comment, a YAML tag) keeps the renamed tag twice.
+  const listed = after.properties.tags
+  if (Array.isArray(listed) && listed.filter((item) => item === to).length > 1) return true
   return ['tags', 'tag'].some((key) => {
     const value = after.properties[key]
     // A list element is one tag; only a plain string is split, as the picker reads them.

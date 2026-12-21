@@ -161,3 +161,7 @@ test('review round 22: heading tags stay, whatever names the heading', () => {
     assert.equal(tagRenameMissed(source, 'old', 'new'), true)
   }
 })
+
+test('review round 25: an unmerged duplicate is reported', () => {
+  assert.equal(tagRenameMissed('---\ntags:\n  - old # important\n  - new\n---\n', 'old', 'new'), true)
+})

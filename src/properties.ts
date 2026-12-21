@@ -238,7 +238,7 @@ function located(source: string): Located | Error | null {
 const inBody = (found: Located, from: number, to: number, insert: string): SourceEdit => ({ from: found.body.from + from, to: found.body.from + to, insert: found.eol === '\n' ? insert : insert.replace(/\n/g, found.eol) })
 
 /** True when a typed number keeps every digit as a JavaScript number. */
-export function exactDecimal(text: string): boolean { const key = decimalKey(text.trim()); return key !== null && key === decimalKey(String(Number(text))) }
+export function exactDecimal(text: string): boolean { const key = decimalKey(text.trim()); return key !== null && key === decimalKey(String(Number(text))) && exactNumber(Number(text)) }
 
 /** A decimal as `digits` and `exponent` with zeros trimmed, so `1e3`, `1000` and `1_000` compare equal; null for anything else. */
 function decimalKey(token: string): string | null {

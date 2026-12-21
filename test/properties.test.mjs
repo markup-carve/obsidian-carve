@@ -336,3 +336,7 @@ test('review round 23: tagged collections and hex numbers keep their spelling in
   const toml = '---toml\ntags = ["old", "new", 0x10]\n---\n'
   assert.match(applyAll(toml, frontmatterTagEdits(toml, 'old', 'new')), /0x10/)
 })
+
+test('review round 25: unsafe integers are refused', () => {
+  assert.equal(exactDecimal('1000000000000000100'), false)
+})

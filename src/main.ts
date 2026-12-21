@@ -266,16 +266,16 @@ export default class CarvePlugin extends Plugin {
   private reviewView(): CarveView | null { return this.app.workspace.getActiveViewOfType(CarveView) }
   renameTag(tag: string): Promise<void> { return renameTag(this, tag) }
   private async loadPropertyTypes(): Promise<void> {
+    let types: Record<string, string> = {}
     try {
       const stored = JSON.parse(await this.app.vault.adapter.read(normalizePath(`${this.app.vault.configDir}/types.json`))) as { types?: unknown }
-      if (!stored.types || typeof stored.types !== 'object') return
-      const types = Object.fromEntries(Object.entries(stored.types).filter((entry): entry is [string, string] => typeof entry[1] === 'string').map(([key, type]) => [key.toLowerCase(), type]))
+      if (stored.types && typeof stored.types === 'object') types = Object.fromEntries(Object.entries(stored.types).filter((entry): entry is [string, string] => typeof entry[1] === 'string').map(([key, type]) => [key.toLowerCase(), type]))
       // Obsidian matches property names without regard to case.
-      if (JSON.stringify(types) === JSON.stringify(this.propertyTypes)) return
-      this.propertyTypes = types
-      // refreshLinks redraws the inspector, and waits while a property is being typed.
-      for (const leaf of this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE)) if (leaf.view instanceof CarveView) leaf.view.refreshLinks()
     } catch { /* No types.json: every value picks its editor from its own shape. */ }
+    if (JSON.stringify(types) === JSON.stringify(this.propertyTypes)) return
+    this.propertyTypes = types
+    // refreshLinks redraws the inspector, and waits while a property is being typed.
+    for (const leaf of this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE)) if (leaf.view instanceof CarveView) leaf.view.refreshLinks()
   }
   async openSideView(type: string): Promise<void> {
     let leaf: WorkspaceLeaf | null = this.app.workspace.getLeavesOfType(type)[0] ?? null
