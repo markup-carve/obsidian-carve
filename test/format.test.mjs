@@ -64,3 +64,65 @@ test('line changes rebuild the target and leave unchanged lines alone', async ()
   const body = '# A\n'.length
   assert.ok(changes.every((c) => c.to <= body || c.from >= body + 'body\n'.length), 'the unchanged line stays out of every change')
 })
+
+test('line changes add and remove the final newline without touching the last line', async () => {
+  const { lineChanges } = await import('../dist-test/format.js')
+  assert.deepEqual(lineChanges('text', 'text\n'), [{ from: 4, to: 4, insert: '\n' }])
+  assert.deepEqual(lineChanges('text\n\n', 'text\n'), [{ from: 5, to: 6, insert: '' }])
+  assert.deepEqual(lineChanges('# Hi\n\nlast', '= Hi\n\nlast\n'), [{ from: 0, to: 5, insert: '= Hi\n' }, { from: 10, to: 10, insert: '\n' }])
+})
+
+test('unchanged text stays out of a change next to it', async () => {
+  const { lineChanges } = await import('../dist-test/format.js')
+  assert.deepEqual(lineChanges('# Title\nbody text', '= Title\n\nbody text\n').at(-1), { from: 17, to: 17, insert: '\n' })
+  const [, middle] = lineChanges('# Title\nbody\n\n\nok\n', '= Title\n\nbody\n\nok\n')
+  assert.ok(middle.from >= '# Title\nbody'.length, 'a shared blank line at the end does not cost the text before it')
+  const before = `${'# Heading\n'.repeat(2000)}\nkept paragraph\n`
+  const after = `${'= Heading\n\n'.repeat(2000)}kept paragraph\n`
+  assert.ok(lineChanges(before, after).every(({ to }) => to <= before.indexOf('kept')))
+})
+
+test('a paragraph between many changed lines stays out of the changes', async () => {
+  const { lineChanges } = await import('../dist-test/format.js')
+  for (const end of ['\n\n# End\n', '']) {
+    const before = `${'# Heading\n'.repeat(700)}kept paragraph${end}`, at = before.indexOf('kept')
+    const { ok, text } = formatCarve(before, options)
+    assert.ok(ok)
+    assert.ok(lineChanges(before, text).every(({ from, to }) => to <= at || from >= at + 'kept paragraph'.length), JSON.stringify(end))
+  }
+})
+
+test('two unrelated blank lines do not anchor a long diff', async () => {
+  const { lineChanges } = await import('../dist-test/format.js')
+  const rows = '| c | d |\n| c | d |\n'
+  const changes = lineChanges(`\n${rows}${'|a|b|\n'.repeat(600)}`.trimEnd(), `${rows}${'| a | b |\n'.repeat(600)}`)
+  assert.ok(changes.every(({ from, to }) => to <= 1 || from >= rows.length), JSON.stringify(changes.map(({ from, to }) => [from, to])))
+})
+
+test('line changes rebuild random texts', async () => {
+  const { lineChanges } = await import('../dist-test/format.js')
+  let seed = 5
+  const next = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 16) % n }
+  const text = () => Array.from({ length: next(7) }, () => ['a', 'b', '', 'ab'][next(4)] + (next(5) ? '\n' : '')).join('')
+  for (let round = 0; round < 3000; round++) {
+    const before = text(), after = text()
+    let result = '', at = 0
+    for (const { from, to, insert } of lineChanges(before, after)) { assert.ok(from >= at && to >= from && to <= before.length); result += before.slice(at, from) + insert; at = to }
+    assert.equal(result + before.slice(at), after, JSON.stringify([before, after]))
+  }
+})
+
+test('the diff of a reformatted table stays linear in memory and still finds the text after it', async () => {
+  const { lineChanges } = await import('../dist-test/format.js')
+  const copied = (rows) => {
+    const before = `${'|a|b|\n'.repeat(rows)}\nafter\n`, after = `${'| a | b |\n'.repeat(rows)}\nafter\n`
+    let total = 0
+    const originals = [Array, Int32Array].map((type) => [type.prototype, type.prototype.slice])
+    for (const [prototype, slice] of originals) prototype.slice = function (...args) { const out = slice.apply(this, args); total += out.length; return out }
+    let changes
+    try { changes = lineChanges(before, after) } finally { for (const [prototype, slice] of originals) prototype.slice = slice }
+    assert.equal(changes.at(-1).to, '|a|b|\n'.length * rows)
+    return total
+  }
+  assert.ok(copied(2000) < copied(1000) * 2.5)
+})
