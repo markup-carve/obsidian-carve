@@ -78,3 +78,12 @@ test('a child gets its own id and inline ids reserve names', () => {
   const inline = '*foo*{#foo}\n\nFoo\n'
   assert.equal(edited(inline, inline.lastIndexOf('Foo') + 1).target.id, 'foo-2')
 })
+
+test('copy link keeps one list item for every marker and task state', () => {
+  for (const source of ['- [!] work', '- [/] work', '- [_] work', '- [>] work', '. work', 'a. work', 'ii) work', '- - work', '> - [ ] work', '-{#item} work', '-{title="a>b"} work', '[^1]: work\n\nx[^1]']) {
+    const { target, result } = edited(source, source.indexOf('work') + 1)
+    assert.equal(result.match(/work/g).length, 2, source)
+    const block = extractMetadata(result).blocks.find(({ id }) => id === target.id)
+    assert.equal(block?.label, 'work', result)
+  }
+})
