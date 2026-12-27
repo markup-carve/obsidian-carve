@@ -637,6 +637,7 @@ test('escaped punctuation survives at the end of a block and inside inline marku
     ['Total 50\\%', 'Total 50\\%\n'], ['text \\!', 'text \\!\n'], ['# x\\!', '= x\\!\n'], ['- a\\#', '- a\\#\n'], ['> a\\%', '> a\\%\n'],
     ['a \\!\nb', 'a \\!\nb\n'], ['\\!\\!', '\\!\\!\n'], ['**a\\!**', '*a\\!*\n'], ['http://a.b/\\#c', '[http://a.b/\\#c](http://a.b/\\#c)\n'],
     ['foo\\!_important_', 'foo\\!/important/\n'], ['foo\\!__bold__', 'foo\\!*bold*\n'],
+    ['![[image.png|Nice _image_\\!]]', '![Nice _image_\\!](image.png)\n'], ['[[Note|a _b_\\! c]] \\!_d_', ':wiki[Note|a _b_\\! c] \\!/d/\n'],
     ['a\\![[X]]', 'a\\!:wiki[X]\n'],
   ]) assert.deepEqual(markdownToCarve(markdown), { source: carve, losses: [] }, markdown)
 })

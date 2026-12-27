@@ -366,19 +366,24 @@ function pairComments(nodes: TreeNode[]): TreeNode[] {
   return result
 }
 
+/** The characters around the token of an escaped mark: a wiki link after it must not touch a word, and a space would be trimmed. */
+const WORD_EDGES = ['', '\uE000'], MARK_EDGES = ['\u2058', '\u2058']
+
 export function markdownToCarve(source: string, options: Options = {}): Conversion {
   // The importer drops the backslash of `\[[` and `\[!`, so escaped Obsidian markers travel as unique tokens.
   const escapes: Array<[string, string]> = ['\\[[', '\\[!', '\\]', '\\|', '\\!', '\\#', '\\%'].map((escaped, index) => {
     let token = `CarveEscaped${index}x`
     while (source.includes(token)) token += 'x'
-    // Punctuation on both sides, since the emphasis rules read an escaped mark as punctuation and a space would be trimmed.
-    return [`\u2058${token}\u2058`, escaped]
+    return [token, escaped]
   })
+  const wikiLinks = [...source.matchAll(/\\.|\[\[(?:\\.|[^[\]\n\\])*\]\]/g)].filter((match) => match[0].startsWith('[[')).map((match) => [match.index, match.index + match[0].length])
   // Only an odd run of backslashes escapes the marker after it; `\\[[` is a literal backslash and a live link.
-  const protectedSource = source.replace(/(\\+)(\[\[|\[!|\]|\||!|#|%)/g, (found, slashes: string, marker: string) => {
+  const protectedSource = source.replace(/(\\+)(\[\[|\[!|\]|\||!|#|%)/g, (found, slashes: string, marker: string, at: number) => {
     if (slashes.length % 2 === 0) return found
     const entry = escapes.find(([, escaped]) => escaped === `\\${marker}`)
-    return entry ? slashes.slice(1) + entry[0] : found
+    // The emphasis rules read an escaped mark as punctuation. In a wiki link that would split its text, so there it is part of a word.
+    const [before, after] = wikiLinks.some(([from, to]) => at > from && at < to) ? WORD_EDGES : MARK_EDGES
+    return entry ? slashes.slice(1) + before + entry[0] + after : found
   })
   // Callouts are transformed in source order, so each takes the quote lines from its own marker on.
   const sourceLines = source.split('\n')
@@ -412,6 +417,6 @@ export function markdownToCarve(source: string, options: Options = {}): Conversi
   for (const node of rawHtml(document.children ?? [])) losses.push(`raw HTML shown as code: ${String(node.value ?? '').trim().slice(0, 40)}`)
   const written = write(document as unknown as Parameters<typeof write>[0])
   // An image embed's destination carries the token percent-encoded, and there the backslash is not part of the name.
-  const restore = (value: string): string => escapes.reduce((text, [token, escaped]) => text.replaceAll(token, escaped).replaceAll(encodeURIComponent(token), encodeURIComponent(escaped.slice(1))), value)
+  const restore = (value: string): string => [WORD_EDGES, MARK_EDGES].reduce((all, [before, after]) => escapes.reduce((text, [name, escaped]) => { const token = before + name + after; return text.replaceAll(token, escaped).replaceAll(encodeURIComponent(token), encodeURIComponent(escaped.slice(1))) }, all), value)
   return { source: restore(written), losses: losses.map(restore) }
 }
