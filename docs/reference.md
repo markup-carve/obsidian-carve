@@ -415,7 +415,7 @@ it never changes a note.
 
 Carve marks insertions with `{+text+}`, deletions with `{-text-}`, highlights with `{=text=}`, and editorial comments with `{#text#}`. A replacement is a deletion immediately followed by an insertion, such as `{-old-}{+new+}`. Each side can carry its own `{author=Ann datetime=2026-11-20T10:00Z}` block. The review author setting adds that metadata to new suggestions and replies.
 
-Use **Open review panel** to show changes and comments for the active note in the right sidebar. The panel shows source text, metadata, and replies. A reply is an editorial comment glued directly after the change or comment it answers, so it stays readable in any Carve tool. Select a card to jump to its source range. Accept or reject a change, resolve a comment, or reply in the card. Resolving a comment also unwraps its highlighted anchor. These edits use the editor undo history in Source and Live split. Reading view saves edits through the note view. Visual mode shows cards without edit controls; switch to Source or Live split to review. The panel follows the most recent note in the main area and empties when that is not a Carve note.
+Use **Open review panel** to show changes and comments for the active note in the right sidebar. The panel shows source text, metadata, and replies. A reply is an editorial comment glued directly after the change or comment it answers, so it stays readable in any Carve tool. Select a card to jump to its source range. Accept or reject a change, resolve a comment, or reply in the card. Resolving a comment also unwraps its highlighted anchor. These edits use the editor undo history in Source and Live split. Reading view saves edits through the note view. Visual mode shows cards without edit controls; switch to Source or Live split to review. If the note changed after the panel was drawn, a click updates the panel instead of editing the note, and a notice asks you to try again. The panel follows the most recent note in the main area and empties when that is not a Carve note.
 
 Source and Live split offer **Accept change at cursor**, **Reject change at cursor**, **Next change**, **Previous change**, **Accept all changes**, **Reject all changes**, **Suggest deletion**, **Suggest replacement**, **Suggest insertion**, and **Add comment**. The all commands ask for confirmation with the change count and also resolve changes nested inside other changes. Suggestion commands select editable text inside the new mark. They refuse a selection that spans a blank line, contains the mark's own closer, such as `-}` for a deletion, or ends in a backslash, because escaping it would change the text once the mark is accepted or rejected.
 
@@ -626,10 +626,11 @@ attributes are removed from the exported copy.
 
 The standalone page embeds its light stylesheet and contains no scripts. Math
 is written as MathML, which browsers render without MathJax or its fonts. Local
-images up to 10 MB are embedded as data URIs. Larger or unreadable images keep
+images up to 10 MB are embedded as data URIs, with the `#fragment` that picks a
+view of an SVG. Larger or unreadable images keep
 vault-relative paths, and the notice counts them. Remote image URLs stay
-unchanged. Links to other notes and kept images are relative to the HTML file
-and keep their `#heading` fragments. Links point to the target's `.crv` file,
+unchanged. Links to other notes and kept images are relative to the HTML file.
+Links keep their `?query` and `#heading` parts, kept images their `#fragment`. Links point to the target's `.crv` file,
 not to an HTML page, because the target usually has no HTML export. URLs with a
 scheme, such as `obsidian://` or `mailto:`, stay as written. In the print view,
 an image kept as a path is loaded from the vault so it still prints.
