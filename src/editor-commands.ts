@@ -6,6 +6,7 @@ import { escapeWikiTarget } from './wiki-source.js'
 import { encodePathHref } from './export-html.js'
 import { includePathForWikiTarget } from './wiki-convert.js'
 import { includePathToken } from './wiki-source.js'
+import { byteToUtf16, mappedNodes } from './engine.js'
 
 export interface FormatEdit {
   changes: Array<{ from: number; to: number; insert: string }>
@@ -45,58 +46,59 @@ export function linkFormatEdit(source: string, from: number, to: number): Format
   return { changes: [{ from, to, insert }], anchor: cursor, head: cursor }
 }
 
+interface SourceRow { from: number; to: number; cells: Array<{ start: number; end: number }> }
+
+/** Rows and cells of the table around `at` as the parser reads them; null for an indented or quoted table, or a row continued on another line. */
+function sourceTable(source: string, at: number): SourceRow[] | null {
+  if (source[source.lastIndexOf('\n', at - 1) + 1] !== '|') return null
+  // A table holds no blank line, so the text between two of them is enough to parse.
+  const blockStart = at > 0 ? source.lastIndexOf('\n\n', at - 1) + 1 : 0
+  const blank = source.indexOf('\n\n', at)
+  const block = source.slice(blockStart, blank < 0 ? source.length : blank)
+  const toUtf16 = byteToUtf16(block)
+  const table = mappedNodes(block).filter((node) => node.type === 'table' && blockStart + node.start <= at && at <= blockStart + node.end).at(-1)
+  type Node = { type?: string; pos?: Position; children?: Node[] }
+  const place = (node: Node): { start: number; end: number } | null => node.pos ? { start: blockStart + toUtf16(node.pos.startOffset), end: blockStart + toUtf16(node.pos.endOffset) } : null
+  const rows: SourceRow[] = []
+  for (const row of ((table?.node as Node | undefined)?.children ?? []).flatMap((body) => body.children ?? [])) {
+    const range = place(row), cells = (row.children ?? []).map(place)
+    if (!range || (range.start > 0 && source[range.start - 1] !== '\n')) return null
+    const lineEnd = source.indexOf('\n', range.start)
+    rows.push({ from: range.start, to: lineEnd < 0 ? source.length : lineEnd, cells: cells.filter((cell) => cell !== null) })
+  }
+  return rows
+}
+
+/** Edits a table by its parsed cells; null where the edit is impossible or would move a merge marker (`<` or `^`) to another cell. */
 export function simpleTableEdit(source: string, at: number, direction: TableDirection): FormatEdit | null {
-  const lineStart = source.lastIndexOf('\n', Math.max(0, at - 1)) + 1
-  const lineEndMatch = source.indexOf('\n', at)
-  const lineEnd = lineEndMatch < 0 ? source.length : lineEndMatch
-  const line = source.slice(lineStart, lineEnd).replace(/\r$/, '')
-  if (!/^\|[^\r\n]*\|$/.test(line) || /\\\|/.test(line)) return null
-  const cells = line.slice(1, -1).split('|')
-  let blockStart = lineStart
-  while (blockStart > 0) {
-    const previousEnd = blockStart - 1
-    const previousStart = source.lastIndexOf('\n', Math.max(0, previousEnd - 1)) + 1
-    const previous = source.slice(previousStart, previousEnd).replace(/\r$/, '')
-    if (!/^\|[^\r\n]*\|$/.test(previous) || /\\\|/.test(previous)) break
-    blockStart = previousStart
-  }
-  let blockEnd = lineEnd
-  while (blockEnd < source.length) {
-    const nextStart = blockEnd + 1
-    const nextBreak = source.indexOf('\n', nextStart)
-    const nextEnd = nextBreak < 0 ? source.length : nextBreak
-    const next = source.slice(nextStart, nextEnd).replace(/\r$/, '')
-    if (!/^\|[^\r\n]*\|$/.test(next) || /\\\|/.test(next)) break
-    blockEnd = nextEnd
-  }
-  if (direction === 'delete-row') {
-    if (source.slice(blockStart, blockEnd).split('\n').length <= 1) return null
-    let from = lineStart
-    let to = lineEnd
-    if (to < source.length) to += 1
-    else if (from > 0) from -= 1
-    return { changes: [{ from, to, insert: '' }], anchor: from, head: from }
-  }
-  if (direction.startsWith('row-')) {
-    const row = `|${cells.map(() => '  ').join('|')}|`
+  const rows = sourceTable(source, at)
+  const index = rows?.findIndex((row) => row.from <= at && at <= row.to) ?? -1
+  if (!rows || index < 0) return null
+  const row = rows[index]
+  const holds = (cells: SourceRow['cells'], marker: string): boolean => cells.some((cell) => source.slice(cell.start, cell.end).trim() === marker)
+  if (direction === 'delete-row' || direction === 'row-before' || direction === 'row-after') {
+    if (holds(rows[direction === 'row-before' ? index : index + 1]?.cells ?? [], '^')) return null
+    if (direction === 'delete-row') {
+      if (rows.length <= 1) return null
+      const from = row.to < source.length ? row.from : Math.max(0, row.from - 1)
+      return { changes: [{ from, to: Math.min(row.to + 1, source.length), insert: '' }], anchor: from, head: from }
+    }
+    const blank = `|${row.cells.map(() => '  ').join('|')}|`
     const before = direction === 'row-before'
-    const from = before ? lineStart : lineEnd
-    const insert = before ? `${row}\n` : `\n${row}`
-    return { changes: [{ from, to: from, insert }], anchor: from + (before ? 2 : 3), head: from + (before ? 2 : 3) }
+    const from = before ? row.from : row.to
+    const caret = from + (before ? 2 : 3)
+    return { changes: [{ from, to: from, insert: before ? `${blank}\n` : `\n${blank}` }], anchor: caret, head: caret }
   }
-  const relative = Math.max(1, Math.min(line.length - 1, at - lineStart))
-  const cellIndex = line.slice(1, relative).split('|').length - 1 + (direction === 'column-after' ? 1 : 0)
-  const block = source.slice(blockStart, blockEnd)
-  const lines = block.split('\n')
-  if (lines.some((row) => row.slice(1, -1).split('|').length !== cells.length)) return null
-  if (direction === 'delete-column' && cells.length <= 1) return null
-  const replacement = lines.map((row) => {
-    const rowCells = row.replace(/\r$/, '').slice(1, -1).split('|')
-    if (direction === 'delete-column') rowCells.splice(Math.min(cellIndex, rowCells.length - 1), 1)
-    else rowCells.splice(cellIndex, 0, '  ')
-    return `|${rowCells.join('|')}|${row.endsWith('\r') ? '\r' : ''}`
-  }).join('\n')
-  return { changes: [{ from: blockStart, to: blockEnd, insert: replacement }], anchor: at, head: at }
+  const count = row.cells.length
+  if (rows.some(({ cells }) => cells.length !== count || holds(cells, '<')) || (direction === 'delete-column' && count <= 1)) return null
+  const column = Math.max(0, row.cells.filter((cell) => cell.start <= at).length - 1)
+  const changes = rows.map(({ cells }) => {
+    const cell = cells[column]
+    if (direction === 'delete-column') return { from: cell.start - 1, to: cell.end, insert: '' }
+    const from = direction === 'column-before' ? cell.start - 1 : cell.end
+    return { from, to: from, insert: '|  ' }
+  })
+  return { changes, anchor: at, head: at }
 }
 
 export type LinePrefix = 'bullet' | 'ordered' | 'task' | 'quote'
@@ -147,8 +149,11 @@ export function linePrefixEdits(source: string, from: number, to: number, kind: 
 
 export function fencedBlockEdit(source: string, from: number, to: number, language = ''): FormatEdit {
   const selected = source.slice(from, to)
-  const open = `\`\`\`${language}\n`
-  const close = `${selected.endsWith('\n') ? '' : '\n'}\`\`\``
+  const fence = '`'.repeat(Math.max(3, ...Array.from(selected.matchAll(/`+/g), ([run]) => run.length + 1)))
+  // Text before the opener or after the closer on the same line would keep it from being a fence.
+  const lead = source.slice(source.lastIndexOf('\n', from - 1) + 1, from).trim() ? '\n' : ''
+  const open = `${lead}${fence}${language}\n`
+  const close = `${selected.endsWith('\n') ? '' : '\n'}${fence}${to < source.length && !/[\r\n]/.test(source[to]) ? '\n' : ''}`
   return { changes: [{ from, to: from, insert: open }, { from: to, to, insert: close }], anchor: from + open.length, head: to + open.length }
 }
 
