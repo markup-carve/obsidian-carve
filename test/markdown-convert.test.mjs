@@ -636,12 +636,13 @@ test('escaped punctuation survives at the end of a block and inside inline marku
   for (const [markdown, carve] of [
     ['Total 50\\%', 'Total 50\\%\n'], ['text \\!', 'text \\!\n'], ['# x\\!', '= x\\!\n'], ['- a\\#', '- a\\#\n'], ['> a\\%', '> a\\%\n'],
     ['a \\!\nb', 'a \\!\nb\n'], ['\\!\\!', '\\!\\!\n'], ['**a\\!**', '*a\\!*\n'], ['http://a.b/\\#c', '[http://a.b/\\#c](http://a.b/\\#c)\n'],
+    ['foo\\!_important_', 'foo\\!/important/\n'], ['foo\\!__bold__', 'foo\\!*bold*\n'],
     ['a\\![[X]]', 'a\\!:wiki[X]\n'],
   ]) assert.deepEqual(markdownToCarve(markdown), { source: carve, losses: [] }, markdown)
 })
 
 test('an escape in an embed path leaves no internal token in the note or the report', () => {
-  assert.equal(markdownToCarve('![[p\\#q.png]]').source, '![p\\#q.png](p%5C%23q.png)\n')
+  assert.equal(markdownToCarve('![[p\\#q.png]]').source, '![p\\#q.png](p%23q.png)\n')
   const sized = markdownToCarve('![[p.png\\|100]]')
   assert.doesNotMatch(JSON.stringify(sized), /CarveEscaped/)
 })
