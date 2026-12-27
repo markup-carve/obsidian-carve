@@ -64,3 +64,37 @@ test('line changes rebuild the target and leave unchanged lines alone', async ()
   const body = '# A\n'.length
   assert.ok(changes.every((c) => c.to <= body || c.from >= body + 'body\n'.length), 'the unchanged line stays out of every change')
 })
+
+test('text after a block opener that Carve does not read refuses the format', () => {
+  const message = (line, text) => `Line ${line}: formatting would delete "${text}", which Carve does not read after a block opener. Put attributes on their own line above the block, or remove the text.`
+  assert.deepEqual(formatCarve('```js foo\nx\n```\n', options), { ok: false, messages: [message(1, 'foo')] })
+  assert.deepEqual(formatCarve('---\ntitle: é\n---\n\né😀\n\n> ::: note "T" extra words\n> x\n> :::\n', options), { ok: false, messages: [message(7, 'extra words')] })
+  for (const source of ['```js {#example}\nx\n```\n', '::: note {.wide}\nx\n:::\n']) {
+    const result = formatCarve(source, options)
+    // An engine that reads these attributes keeps them; one that does not must refuse.
+    if (result.ok) assert.match(result.text, /^\{[#.]\w+\}\n/)
+    else assert.match(result.messages[0], /^Line 1: formatting would delete "\{[#.]\w+\}"/)
+  }
+})
+
+test('line changes add and remove the final newline without touching the last line', async () => {
+  const { lineChanges } = await import('../dist-test/format.js')
+  assert.deepEqual(lineChanges('text', 'text\n'), [{ from: 4, to: 4, insert: '\n' }])
+  assert.deepEqual(lineChanges('text\n\n', 'text\n'), [{ from: 5, to: 6, insert: '' }])
+  assert.deepEqual(lineChanges('# Hi\n\nlast', '= Hi\n\nlast\n'), [{ from: 0, to: 5, insert: '= Hi\n' }, { from: 10, to: 10, insert: '\n' }])
+})
+
+test('the diff of a reformatted table stays linear in memory and still finds the text after it', async () => {
+  const { lineChanges } = await import('../dist-test/format.js')
+  const copied = (rows) => {
+    const before = `${'|a|b|\n'.repeat(rows)}\nafter\n`, after = `${'| a | b |\n'.repeat(rows)}\nafter\n`
+    let total = 0
+    const originals = [Array, Int32Array].map((type) => [type.prototype, type.prototype.slice])
+    for (const [prototype, slice] of originals) prototype.slice = function (...args) { const out = slice.apply(this, args); total += out.length; return out }
+    let changes
+    try { changes = lineChanges(before, after) } finally { for (const [prototype, slice] of originals) prototype.slice = slice }
+    assert.equal(changes.at(-1).to, '|a|b|\n'.length * rows)
+    return total
+  }
+  assert.ok(copied(2000) < copied(1000) * 2.5)
+})
