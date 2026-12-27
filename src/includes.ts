@@ -107,6 +107,7 @@ export const MAX_CACHE_ENTRIES = 128
  */
 export class IncludeCache {
   private entries = new Map<string, { mtime: number; source: string }>()
+  constructor(private limit = MAX_CACHE_ENTRIES) {}
 
   get(path: string, mtime: number): string | undefined {
     const entry = this.entries.get(path)
@@ -117,7 +118,7 @@ export class IncludeCache {
     this.entries.delete(path)
     this.entries.set(path, { mtime, source })
     for (const key of this.entries.keys()) {
-      if (this.entries.size <= MAX_CACHE_ENTRIES) break
+      if (this.entries.size <= this.limit) break
       this.entries.delete(key)
     }
   }
@@ -234,6 +235,8 @@ export async function expandForPreview(source: string, options: PreviewExpansion
   // A read that throws is not retried: without this the next round would ask
   // for it again and the loop would only end at the round cap.
   const unreadable = new Set<string>()
+  // Every file this expansion has seen: the shared cache may evict one that a later round still needs.
+  const seen = new IncludeCache(Infinity)
 
   for (let round = 0; ; round++) {
     let foundCanonicalWiki = needsWikiExtension
@@ -250,8 +253,9 @@ export async function expandForPreview(source: string, options: PreviewExpansion
       if (unreadable.has(vaultPath)) return { error: 'unreadable' as const }
       const mtime = gateway.mtime(vaultPath)
       if (mtime === null) return { error: 'not-found' as const }
-      const cached = cache.get(vaultPath, mtime)
+      const cached = seen.get(vaultPath, mtime) ?? cache.get(vaultPath, mtime)
       if (cached === undefined) { pending.set(vaultPath, mtime); return { error: 'not-found' as const } }
+      seen.set(vaultPath, mtime, cached)
       const text = rewrite(cached, directoryOf(vaultPath))
       if (text.includes(':wiki[')) foundCanonicalWiki = true
       sources.set(vaultPath, text)
@@ -282,7 +286,7 @@ export async function expandForPreview(source: string, options: PreviewExpansion
     }
 
     await Promise.all([...pending].map(async ([path, mtime]) => {
-      try { cache.set(path, mtime, await gateway.read(path)) } catch { unreadable.add(path) }
+      try { const text = await gateway.read(path); seen.set(path, mtime, text); cache.set(path, mtime, text) } catch { unreadable.add(path) }
     }))
   }
 }

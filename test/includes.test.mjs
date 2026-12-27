@@ -444,3 +444,20 @@ test('an inline directive naming block content stays literal without a diagnosti
   assert.match(result.html, /\{\{ sub\/child\.crv \}\}/)
   assert.deepEqual(result.diagnostics.map((d) => d.rule), [])
 })
+
+test('more files than the shared cache holds still expand, each read once', async () => {
+  for (const count of [MAX_CACHE_ENTRIES + 1, MAX_CACHE_ENTRIES + 32]) {
+    const names = Array.from({ length: count }, (_, index) => `${index}.crv`)
+    let reads = 0
+    const gateway = { mtime: () => 1, read: async (path) => { reads++; return `Text ${path}\n` } }
+    const cache = new IncludeCache()
+    const source = names.map((name) => `{{ ${name} }}`).join('\n\n')
+    for (const round of ['cold', 'warm']) {
+      const { diagnostics, resolvedPaths } = await expandForPreview(source, { sourcePath: 'book.crv', gateway, cache })
+      assert.deepEqual(diagnostics, [], round)
+      assert.equal(new Set(resolvedPaths).size, count)
+      if (round === 'cold') assert.equal(reads, count)
+    }
+    assert.equal(cache.size, MAX_CACHE_ENTRIES)
+  }
+})
