@@ -1,5 +1,4 @@
 import { CarveWriteError, parseWithDiagnostics, write, type WriteOptions } from '@markup-carve/carve'
-import { byteToUtf16 } from './engine.js'
 import { splitFrontmatter } from './frontmatter.js'
 
 export type FormatResult = { ok: true; text: string } | { ok: false; messages: string[] }
@@ -10,18 +9,6 @@ export function formatCarve(source: string, options: WriteOptions = {}): FormatR
     const parsed = parseWithDiagnostics(body, { extensions: options.extensions })
     const errors = parsed.diagnostics.filter((entry) => entry.channel === 'parse' && entry.severity === 'error')
     if (errors.length) return { ok: false, messages: errors.map((entry) => entry.message) }
-    // The tree does not hold these words, so the writer would delete them.
-    const unread = parsed.diagnostics.filter((entry) => entry.code === 'fence-title-syntax')
-    const toUtf16 = byteToUtf16(unread.length ? body : '')
-    const breaks = (text: string): number => text.split('\n').length - 1
-    let line = 1 + breaks(frontmatter), counted = 0
-    const losses = unread.sort((a, b) => (a.range?.startOffset ?? 0) - (b.range?.startOffset ?? 0)).flatMap(({ range }) => {
-      const from = toUtf16(range?.startOffset ?? 0), text = body.slice(from, toUtf16(range?.endOffset ?? 0)).trim()
-      line += breaks(body.slice(counted, from))
-      counted = from
-      return text ? [`Line ${line}: formatting would delete "${text}", which Carve does not read after a block opener. Put attributes on their own line above the block, or remove the text.`] : []
-    })
-    if (losses.length) return { ok: false, messages: losses }
     return { ok: true, text: frontmatter + write(parsed.tree, options) }
   } catch (error) {
     if (error instanceof CarveWriteError) return { ok: false, messages: error.diagnostics.map((entry) => entry.message) }

@@ -65,18 +65,6 @@ test('line changes rebuild the target and leave unchanged lines alone', async ()
   assert.ok(changes.every((c) => c.to <= body || c.from >= body + 'body\n'.length), 'the unchanged line stays out of every change')
 })
 
-test('text after a block opener that Carve does not read refuses the format', () => {
-  const message = (line, text) => `Line ${line}: formatting would delete "${text}", which Carve does not read after a block opener. Put attributes on their own line above the block, or remove the text.`
-  assert.deepEqual(formatCarve('```js foo\nx\n```\n', options), { ok: false, messages: [message(1, 'foo')] })
-  assert.deepEqual(formatCarve('---\ntitle: é\n---\n\né😀\n\n> ::: note "T" extra words\n> x\n> :::\n', options), { ok: false, messages: [message(7, 'extra words')] })
-  for (const source of ['```js {#example}\nx\n```\n', '::: note {.wide}\nx\n:::\n']) {
-    const result = formatCarve(source, options)
-    // An engine that reads these attributes keeps them; one that does not must refuse.
-    if (result.ok) assert.match(result.text, /^\{[#.]\w+\}\n/)
-    else assert.match(result.messages[0], /^Line 1: formatting would delete "\{[#.]\w+\}"/)
-  }
-})
-
 test('line changes add and remove the final newline without touching the last line', async () => {
   const { lineChanges } = await import('../dist-test/format.js')
   assert.deepEqual(lineChanges('text', 'text\n'), [{ from: 4, to: 4, insert: '\n' }])
