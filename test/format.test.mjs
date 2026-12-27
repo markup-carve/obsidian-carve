@@ -84,6 +84,27 @@ test('line changes add and remove the final newline without touching the last li
   assert.deepEqual(lineChanges('# Hi\n\nlast', '= Hi\n\nlast\n'), [{ from: 0, to: 5, insert: '= Hi\n' }, { from: 10, to: 10, insert: '\n' }])
 })
 
+test('unchanged text stays out of a change next to it', async () => {
+  const { lineChanges } = await import('../dist-test/format.js')
+  assert.deepEqual(lineChanges('# Title\nbody text', '= Title\n\nbody text\n').at(-1), { from: 17, to: 17, insert: '\n' })
+  const before = `${'# Heading\n'.repeat(2000)}\nkept paragraph\n`
+  const after = `${'= Heading\n\n'.repeat(2000)}kept paragraph\n`
+  assert.ok(lineChanges(before, after).every(({ to }) => to <= before.indexOf('kept')))
+})
+
+test('line changes rebuild random texts', async () => {
+  const { lineChanges } = await import('../dist-test/format.js')
+  let seed = 5
+  const next = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n
+  const text = () => Array.from({ length: next(7) }, () => ['a', 'b', '', 'ab'][next(4)] + (next(5) ? '\n' : '')).join('')
+  for (let round = 0; round < 3000; round++) {
+    const before = text(), after = text()
+    let result = '', at = 0
+    for (const { from, to, insert } of lineChanges(before, after)) { assert.ok(from >= at && to >= from && to <= before.length); result += before.slice(at, from) + insert; at = to }
+    assert.equal(result + before.slice(at), after, JSON.stringify([before, after]))
+  }
+})
+
 test('the diff of a reformatted table stays linear in memory and still finds the text after it', async () => {
   const { lineChanges } = await import('../dist-test/format.js')
   const copied = (rows) => {

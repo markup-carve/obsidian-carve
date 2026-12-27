@@ -13,9 +13,12 @@ export function formatCarve(source: string, options: WriteOptions = {}): FormatR
     // The tree does not hold these words, so the writer would delete them.
     const unread = parsed.diagnostics.filter((entry) => entry.code === 'fence-title-syntax')
     const toUtf16 = byteToUtf16(unread.length ? body : '')
-    const losses = unread.flatMap(({ range }) => {
+    const breaks = (text: string): number => text.split('\n').length - 1
+    let line = 1 + breaks(frontmatter), counted = 0
+    const losses = unread.sort((a, b) => (a.range?.startOffset ?? 0) - (b.range?.startOffset ?? 0)).flatMap(({ range }) => {
       const from = toUtf16(range?.startOffset ?? 0), text = body.slice(from, toUtf16(range?.endOffset ?? 0)).trim()
-      const line = (frontmatter + body.slice(0, from)).split('\n').length
+      line += breaks(body.slice(counted, from))
+      counted = from
       return text ? [`Line ${line}: formatting would delete "${text}", which Carve does not read after a block opener. Put attributes on their own line above the block, or remove the text.`] : []
     })
     if (losses.length) return { ok: false, messages: losses }
@@ -29,14 +32,18 @@ export function formatCarve(source: string, options: WriteOptions = {}): FormatR
 export interface TextChange { from: number; to: number; insert: string }
 
 /** Edits the diff looks ahead before it settles for the best match so far, which bounds its memory. */
-const DIFF_WINDOW = 256
+const DIFF_WINDOW = 1024
 
 /** Index pairs of lines kept from `a` to `b` (Myers diff, in windows of DIFF_WINDOW edits). */
 function keptLines(a: readonly string[], b: readonly string[]): Array<[number, number]> {
   const kept: Array<[number, number]> = []
   const zero = DIFF_WINDOW + 1
-  for (let ax = 0, by = 0; ax < a.length && by < b.length;) {
-    const n = a.length - ax, m = b.length - by
+  // A full window may not reach the lines both texts end with, so those are kept up front.
+  let same = 0
+  while (same < a.length && same < b.length && a[a.length - 1 - same] === b[b.length - 1 - same]) same++
+  const aEnd = a.length - same, bEnd = b.length - same
+  for (let ax = 0, by = 0; ax < aEnd && by < bEnd;) {
+    const n = aEnd - ax, m = bEnd - by
     const v = new Int32Array(2 * zero + 1)
     const trace: Int32Array[] = []
     // Where the window ends: the far corner, or the furthest point inside the grid, nearest the diagonal.
@@ -69,17 +76,17 @@ function keptLines(a: readonly string[], b: readonly string[]): Array<[number, n
     for (const pair of pairs.reverse()) kept.push(pair);
     [ax, by] = next
   }
+  for (let at = 0; at < same; at++) kept.push([aEnd + at, bEnd + at])
   return kept
 }
 
 /** Line-level changes from `before` to `after`, so an editor maps every cursor through only what changed. */
 export function lineChanges(before: string, after: string): TextChange[] {
   if (before === after) return []
-  // Each line keeps its terminator, so a changed final newline is a change too.
-  const lines = (text: string): string[] => text.match(/[^\n]*\n|[^\n]+$/g) ?? []
-  const a = lines(before)
-  const b = lines(after)
-  const starts = (list: string[]): number[] => { const out = [0]; for (const line of list) out.push(out[out.length - 1] + line.length); return out }
+  // Offsets count one more newline after the last line of each text; a change that reaches it moves off it below.
+  const a = before.split('\n')
+  const b = after.split('\n')
+  const starts = (list: string[]): number[] => { const out = [0]; for (const line of list) out.push(out[out.length - 1] + line.length + 1); return out }
   const as = starts(a)
   const bs = starts(b)
   const changes: TextChange[] = []
@@ -87,11 +94,15 @@ export function lineChanges(before: string, after: string): TextChange[] {
   let bi = 0
   for (const [ka, kb] of [...keptLines(a, b), [a.length, b.length] as [number, number]]) {
     if (ka > ai || kb > bi) {
-      let from = as[ai]
-      const insert = after.slice(bs[bi], bs[kb])
+      let from = as[ai], to = as[ka], insert = `${after}\n`.slice(bs[bi], bs[kb])
+      if (to > before.length) {
+        to--
+        if (from > to || insert === '') { from--; if (insert) insert = `\n${insert}` }
+        insert = insert.slice(0, -1)
+      }
       let shared = 0
-      while (from < as[ka] && shared < insert.length && before[from] === insert[shared]) { from++; shared++ }
-      changes.push({ from, to: as[ka], insert: insert.slice(shared) })
+      while (from < to && shared < insert.length && before[from] === insert[shared]) { from++; shared++ }
+      changes.push({ from, to, insert: insert.slice(shared) })
     }
     ai = ka + 1
     bi = kb + 1
