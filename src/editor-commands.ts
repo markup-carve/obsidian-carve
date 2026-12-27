@@ -57,7 +57,8 @@ function sourceTable(source: string, at: number): SourceRow[] | null {
   type Node = { type?: string; span?: string; pos?: Position; children?: Node[] }
   const rows: SourceRow[] = []
   for (const section of (table?.node as Node | undefined)?.children ?? []) for (const row of section.children ?? []) {
-    if (row.type !== 'table_row' || !row.pos) continue
+    if (row.type !== 'table_row') continue
+    if (!row.pos) return null
     const from = toUtf16(row.pos.startOffset)
     if (from > 0 && source[from - 1] !== '\n') return null
     const lineEnd = source.indexOf('\n', from)
@@ -74,7 +75,7 @@ export function simpleTableEdit(source: string, at: number, direction: TableDire
   if (!rows || index < 0) return null
   const row = rows[index]
   // A lone marker character counts too: it is text here, but an edit could give it a cell to merge with.
-  const holds = (cells: SourceRow['cells'], marker: '<' | '^'): boolean => cells.some((cell) => cell.span === (marker === '<' ? 'colspan' : 'rowspan') || source.slice(cell.start, cell.end).trim() === marker)
+  const holds = (cells: SourceRow['cells'], marker: '<' | '^'): boolean => cells.some((cell) => cell.span === (marker === '<' ? 'colspan' : 'rowspan') || source.slice(cell.start, cell.end).replace(/^=?(?:\{[^}]*\})?/, '').trim() === marker)
   if (direction === 'delete-row' || direction === 'row-before' || direction === 'row-after') {
     if (holds(rows[direction === 'row-before' ? index : index + 1]?.cells ?? [], '^')) return null
     if (direction === 'delete-row') {

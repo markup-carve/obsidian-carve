@@ -408,6 +408,12 @@ test('table commands read merges, comments and header rows from the parser', () 
   assert.equal(parse(headed).children[0].children[0].type, 'table_head')
 })
 
+test('table commands refuse a continued row and a decorated lone marker', () => {
+  for (const direction of ['delete-column', 'delete-row', 'column-after']) assert.equal(simpleTableEdit('| a | b |\n| c | d |\n+ e | f |', 2, direction), null)
+  assert.equal(simpleTableEdit('|= < |= a |\n%% note\n| c | d |', 4, 'column-before'), null)
+  assert.equal(simpleTableEdit('|{.m} ^ | a |\n| c | d |', 9, 'row-before'), null)
+})
+
 test('a fence around many backtick runs is built in one pass', () => {
   assert.ok(fencedBlockEdit('`x'.repeat(150_000), 0, 300_000).changes[0].insert.startsWith('```\n'))
 })
