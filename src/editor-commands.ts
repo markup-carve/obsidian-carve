@@ -46,7 +46,7 @@ export function linkFormatEdit(source: string, from: number, to: number): Format
   return { changes: [{ from, to, insert }], anchor: cursor, head: cursor }
 }
 
-interface SourceRow { from: number; to: number; head: boolean; cells: Array<{ start: number; end: number; span?: string }> }
+interface SourceRow { from: number; to: number; head: boolean; cells: Array<{ start: number; end: number; text: string; span?: string }> }
 
 /** Rows and cells of the table around `at` as the parser reads them; null for an indented or quoted table, or a row continued on another line. */
 function sourceTable(source: string, at: number): SourceRow[] | null {
@@ -62,7 +62,11 @@ function sourceTable(source: string, at: number): SourceRow[] | null {
     const from = toUtf16(row.pos.startOffset)
     if (from > 0 && source[from - 1] !== '\n') return null
     const lineEnd = source.indexOf('\n', from)
-    const cells = (row.children ?? []).flatMap(({ pos, span }) => pos ? [{ start: toUtf16(pos.startOffset), end: toUtf16(pos.endOffset), ...(span && { span }) }] : [])
+    const cells = (row.children ?? []).flatMap(({ pos, span, children }) => {
+      if (!pos) return []
+      const content = children?.[0]?.pos
+      return [{ start: toUtf16(pos.startOffset), end: toUtf16(pos.endOffset), text: content ? source.slice(toUtf16(content.startOffset), toUtf16(content.endOffset)) : '', ...(span && { span }) }]
+    })
     rows.push({ from, to: lineEnd < 0 ? source.length : lineEnd, head: section.type === 'table_head', cells })
   }
   return rows
@@ -75,7 +79,7 @@ export function simpleTableEdit(source: string, at: number, direction: TableDire
   if (!rows || index < 0) return null
   const row = rows[index]
   // A lone marker character counts too: it is text here, but an edit could give it a cell to merge with.
-  const holds = (cells: SourceRow['cells'], marker: '<' | '^'): boolean => cells.some((cell) => cell.span === (marker === '<' ? 'colspan' : 'rowspan') || source.slice(cell.start, cell.end).replace(/^=?(?:\{[^}]*\})?/, '').trim() === marker)
+  const holds = (cells: SourceRow['cells'], marker: '<' | '^'): boolean => cells.some((cell) => cell.span === (marker === '<' ? 'colspan' : 'rowspan') || cell.text === marker)
   if (direction === 'delete-row' || direction === 'row-before' || direction === 'row-after') {
     if (holds(rows[direction === 'row-before' ? index : index + 1]?.cells ?? [], '^')) return null
     if (direction === 'delete-row') {

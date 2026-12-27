@@ -411,6 +411,8 @@ test('table commands read merges, comments and header rows from the parser', () 
 test('table commands refuse a continued row and a decorated lone marker', () => {
   for (const direction of ['delete-column', 'delete-row', 'column-after']) assert.equal(simpleTableEdit('| a | b |\n| c | d |\n+ e | f |', 2, direction), null)
   assert.equal(simpleTableEdit('|= < |= a |\n%% note\n| c | d |', 4, 'column-before'), null)
+  for (const cell of ['{.a}{.b} <', '{t="}"} <', '= <']) assert.equal(simpleTableEdit(`|${cell} | a |`, 12, 'column-before'), null, cell)
+  for (const cell of ['=^', ' \\^']) assert.notEqual(simpleTableEdit(`|${cell} | a |`, 5, 'row-before'), null, cell)
   assert.equal(simpleTableEdit('|{.m} ^ | a |\n| c | d |', 9, 'row-before'), null)
 })
 
