@@ -32,9 +32,9 @@ test('a reply to a stale card is not written into the note', async () => {
   const view = await host.open('note.crv')
   const panel = await host.openReview()
   button(panel, 'Reply').click()
-  panel.contentEl.querySelector('textarea').value = 'Sure'
+  panel.contentEl.querySelector('textarea').value = 'Sure,\n  go'
   view.editor.dispatch({ changes: { from: 0, insert: 'More ' } })
   button(panel, 'Save').click()
   assert.equal(view.getViewData(), 'More A {+yes+}.')
-  assert.equal(panel.contentEl.querySelector('.carve-review-error').textContent, 'Reply not saved: Sure', 'the typed text can be copied')
+  assert.equal(panel.contentEl.querySelector('textarea[readonly]').value, 'Sure,\n  go', 'the typed text can be copied')
 })

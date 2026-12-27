@@ -700,7 +700,7 @@ class CarveReviewView extends ItemView {
       const box = form.createEl('textarea', { attr: { 'aria-label': 'Reply', rows: '3' } })
       const error = form.createEl('p', { cls: 'carve-review-error' })
       const row = form.createDiv({ cls: 'carve-review-actions' })
-      row.createEl('button', { text: 'Save', cls: 'mod-cta' }).addEventListener('click', () => { const edit = replyEdit(item, box.value.trim(), this.plugin.settings.reviewAuthorName); if (edit instanceof Error) error.setText(edit.message); else if (current()) view.applyReview([edit]); else root.createEl('p', { cls: 'carve-review-error', text: `Reply not saved: ${box.value}` }) })
+      row.createEl('button', { text: 'Save', cls: 'mod-cta' }).addEventListener('click', () => { const edit = replyEdit(item, box.value.trim(), this.plugin.settings.reviewAuthorName); if (edit instanceof Error) error.setText(edit.message); else if (current()) view.applyReview([edit]); else { root.createEl('p', { cls: 'carve-review-error', text: 'Reply not saved:' }); root.createDiv({ cls: 'carve-review-form' }).createEl('textarea', { attr: { 'aria-label': 'Reply not saved', readonly: '', rows: '3' } }).value = box.value } })
       row.createEl('button', { text: 'Cancel' }).addEventListener('click', () => { form.remove(); reply.disabled = false })
       box.focus()
     })

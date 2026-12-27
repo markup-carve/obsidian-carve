@@ -18,7 +18,7 @@ import { flattenDocument, flattenSummary, flattenedPath, type FlattenResult } fr
 import { bundleEntryPath, bundleManifest, bundlePath, bundleSummary, foldersFor, planBundle } from './bundle'
 import { carveHighlighting, type TokenizingPrism } from './syntax'
 import { createCarveLivePreview, refreshWikiLinks } from './live-preview'
-import { clickedTaskEdit, TASK_LINE_ATTRIBUTE, TASK_OFFSET_ATTRIBUTE, TASK_PREFIX_ATTRIBUTE } from './task-preview'
+import { clickedTaskEdit, TASK_LINE_ATTRIBUTE, TASK_OFFSET_ATTRIBUTE } from './task-preview'
 import { highlightCodeBlocks } from './highlight'
 import { carveEditorCommands, createLink, editTable, embedEdit, imageEdit, includeEdit, insertFootnote, insertHorizontalRule, insertSimpleTable, setHeading, setLinePrefix, toggleCode, toggleComment, toggleEmphasis, toggleHighlight, toggleStrike, toggleStrong, toggleSubscript, toggleSuperscript, wrapCallout, wrapCodeBlock } from './editor-commands'
 import { previewHoldUpdate } from './preview-hold'
@@ -826,14 +826,13 @@ export class CarveView extends TextFileView implements HoverParent {
     const raw = item?.getAttribute(TASK_OFFSET_ATTRIBUTE)
     if (raw === null || raw === undefined || !/^\d+$/.test(raw)) return
     const line = item?.getAttribute(TASK_LINE_ATTRIBUTE)
-    const prefix = item?.getAttribute(TASK_PREFIX_ATTRIBUTE) ?? ''
     if (line === null || line === undefined) { this.redraw(); return }
     const offset = Number(raw)
     const origin = originAt(item)
     const path = origin ?? this.file?.path
     if (!path) return
     if (path === this.file?.path) {
-      const edit = clickedTaskEdit(this.getViewData(), offset, line, prefix)
+      const edit = clickedTaskEdit(this.getViewData(), offset, line)
       if (edit) { this.applyReview([edit]); if (this.mode === 'preview') void this.draw() }
       else this.redraw()
       return
@@ -844,14 +843,14 @@ export class CarveView extends TextFileView implements HoverParent {
     const cached = await this.app.vault.cachedRead(file)
     const open = views.find((view) => view.getViewData() !== cached) ?? views[0]
     if (open) {
-      const edit = clickedTaskEdit(open.getViewData(), offset, line, prefix)
+      const edit = clickedTaskEdit(open.getViewData(), offset, line)
       if (edit) { open.applyReview([edit]); await open.save() }
       else this.redraw()
     } else {
-      if (!clickedTaskEdit(cached, offset, line, prefix)) { this.redraw(); return }
+      if (!clickedTaskEdit(cached, offset, line)) { this.redraw(); return }
       let changed = false
       await this.app.vault.process(file, (source) => {
-        const edit = clickedTaskEdit(source, offset, line, prefix)
+        const edit = clickedTaskEdit(source, offset, line)
         if (!edit) return source
         changed = true
         return source.slice(0, edit.from) + edit.insert + source.slice(edit.to)

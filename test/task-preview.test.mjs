@@ -102,7 +102,4 @@ test('a click on a task inside a list marker toggles that task', () => {
   assert.equal(clickedTaskEdit(`intro\n\n${source}`, 0, line), null, 'two candidates for a stale offset')
   const checked = source.replace(/- \[ \] inner\n$/, '- [x] inner\n')
   assert.equal(clickedTaskEdit(checked, source.lastIndexOf(line), line), null, 'the other task is not the clicked one')
-  assert.equal(clickedTaskEdit(source.replace('[ ]', '[x]'), 2, line, '-'), null, 'nor the other way around')
-  assert.equal(clickedTaskEdit(`intro\n\n- ${line}\n`, 2, line, '-')?.from, 12)
-  assert.match(renderCarve(source, undefined, true), /data-carve-task-prefix="-"/)
 })
