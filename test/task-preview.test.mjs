@@ -93,3 +93,11 @@ test('task offsets are stamped with the standard extensions on', async () => {
   const { DEFAULT_EXTENSIONS } = await import('../dist-test/standard-extensions.js')
   assert.match(renderCarve('- [ ] a\n', DEFAULT_EXTENSIONS, true), new RegExp(`${TASK_OFFSET_ATTRIBUTE}="0"`))
 })
+
+test('a click on a task inside a list marker toggles that task', () => {
+  const line = '- [ ] inner'
+  const source = `- ${line}\n\n${line}\n`
+  assert.equal(clickedTaskEdit(source, 2, line)?.from, 5)
+  assert.equal(clickedTaskEdit(source, source.lastIndexOf(line), line)?.from, source.lastIndexOf(line) + 3)
+  assert.equal(clickedTaskEdit(`intro\n\n${source}`, 0, line), null, 'two candidates for a stale offset')
+})
