@@ -109,11 +109,12 @@ export function simpleTableEdit(source: string, at: number, direction: TableDire
       return { from, to: from, insert: head ? '|=  ' : '|  ' }
     }), anchor: at, head: at }
   }
-  // The edited table is read again, since a marker can gain, lose or change the cell it merges with.
-  let text = '', position = rows[0].from
-  for (const { from, to, insert } of edit.changes) { text += source.slice(position, from) + insert; position = Math.max(position, to) }
-  text = (text + source.slice(position, Math.max(position, rows[rows.length - 1].to))).replace(/^[^|][^]*?\n(?=\|)|^\n/, '')
-  const edited = sourceTable(text, 0)
+  // The edited source is read again, since a marker can gain, lose or change the cell it merges with.
+  let text = '', position = 0
+  for (const { from, to, insert } of edit.changes) { text += source.slice(position, from) + insert; position = to }
+  text += source.slice(position)
+  const first = text.startsWith('|', rows[0].from) ? rows[0].from : text.indexOf('\n|', rows[0].from) + 1
+  const edited = sourceTable(text, first)
   if (!edited) return null
   const removed = direction.startsWith('delete'), line = (byRow ? index : column) + (removed || before ? 0 : 1)
   const moved = (value: number): number => value < line ? value : removed ? value - 1 : value + 1

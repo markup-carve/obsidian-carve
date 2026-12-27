@@ -394,6 +394,7 @@ test('table commands refuse edits that would separate merged cells', () => {
   assert.equal(apply(wide, simpleTableEdit(wide, 6, 'column-after').changes), '| a | < |  | c |\n| d | e |  | f |')
   assert.equal(apply(wide, simpleTableEdit(wide, 6, 'delete-column').changes), '| a | c |\n| d | f |')
   assert.equal(apply('| x | a | < |\n| d | e | f |', simpleTableEdit('| x | a | < |\n| d | e | f |', 2, 'delete-column').changes), '| a | < |\n| e | f |')
+  assert.equal(simpleTableEdit('{header-rows=1}\n| a |\n| ^ |\n| ^ |', 18, 'delete-row'), null)
   assert.equal(simpleTableEdit('| a | b | < |\n| d | e | f |', 6, 'delete-column'), null, 'the marker would merge with another cell')
   assert.equal(apply(wide, simpleTableEdit(wide, 2, 'row-after').changes), '| a | < | c |\n|  |  |  |\n| d | e | f |')
   const tall = '| a | b |\n| ^ | c |\n| e | f |'
