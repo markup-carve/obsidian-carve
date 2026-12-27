@@ -36,7 +36,5 @@ test('a reply to a stale card is not written into the note', async () => {
   view.editor.dispatch({ changes: { from: 0, insert: 'More ' } })
   button(panel, 'Save').click()
   assert.equal(view.getViewData(), 'More A {+yes+}.')
-  assert.equal(panel.contentEl.querySelector('textarea')?.value, 'Sure', 'the typed reply stays open')
-  button(panel, 'Save').click()
-  assert.equal(view.getViewData(), 'More A {+yes+}{#Sure#}.')
+  assert.equal(panel.contentEl.querySelector('.carve-review-error').textContent, 'Reply not saved: Sure', 'the typed text can be copied')
 })
