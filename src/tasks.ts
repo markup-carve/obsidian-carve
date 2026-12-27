@@ -26,7 +26,7 @@ function wikiLabel(node: InlineNode): string {
   return typeof target === 'string' && shown === target ? target.replace(/#.*$/, '') || target : shown
 }
 
-function inlineText(nodes: readonly InlineNode[]): string {
+export function inlineText(nodes: readonly InlineNode[]): string {
   return nodes.map((node): string => {
     if (node.type === 'tag' && typeof node.name === 'string') return `#${node.name}`
     if (node.type === 'mention' && typeof node.target === 'string') return `@${node.target}`

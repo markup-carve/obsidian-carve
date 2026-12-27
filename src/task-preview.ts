@@ -44,12 +44,11 @@ export function stampTaskOffsets(tree: unknown, sources: Map<string | undefined,
 export function clickedTaskEdit(source: string, offset: number, line: string): { from: number; to: number; insert: string } | null {
   if (!Number.isSafeInteger(offset) || offset < 0 || !line) return null
   const taskStarts = new Set(mappedNodes(source).filter((node) => node.type === 'list_item' && node.node.task !== undefined).map((node) => node.start))
-  const matchesAt = (at: number): boolean => {
-    const start = source.lastIndexOf('\n', at - 1) + 1
-    return /^[ \t]*(?:>[ \t]*)*$/.test(source.slice(start, at)) && source.slice(at, at + line.length) === line && (at + line.length === source.length || /[\r\n]/.test(source[at + line.length]))
-  }
+  const matchesAt = (at: number): boolean => source.startsWith(line, at) && (at + line.length === source.length || /[\r\n]/.test(source[at + line.length]))
   if (taskStarts.has(offset) && matchesAt(offset)) return taskToggle(source, offset)
   const matches: number[] = []
   for (let at = source.indexOf(line); at !== -1; at = source.indexOf(line, at + 1)) if (taskStarts.has(at) && matchesAt(at)) matches.push(at)
-  return matches.length === 1 ? taskToggle(source, matches[0]) : null
+  // Behind another list marker the same text is more likely another task, so such a task is not looked up again.
+  const alone = (at: number): boolean => /^[ \t]*(?:>[ \t]*)*$/.test(source.slice(source.lastIndexOf('\n', at - 1) + 1, at))
+  return matches.length === 1 && alone(matches[0]) ? taskToggle(source, matches[0]) : null
 }

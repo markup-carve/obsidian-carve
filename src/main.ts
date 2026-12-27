@@ -15,7 +15,7 @@ import { DEFAULT_EXTENSIONS, type ExtensionSettings, type RenderSettings } from 
 import type { CslEntry } from '@markup-carve/carve/extensions'
 import { parseCslJson } from './citations'
 
-import { changeAt, collectReviewItems, countReviewMarks, reviewEdit, reviewAllSource, replyEdit, suggest, type ReviewItem } from './review'
+import { changeAt, collectReviewItems, countReviewMarks, reviewEdit, reviewAllSource, replyEdit, suggest, type ReviewEdit, type ReviewItem } from './review'
 import { CarveSearchModal, LinkAuditModal, linkCandidates, showIssueNotice } from './view-helpers'
 import { brokenLinks, orphanedNotes } from './link-audit'
 import { toggleSuperscript, toggleSubscript, toggleComment, insertFootnote } from './editor-commands'
@@ -55,7 +55,7 @@ export const DEFAULT_SETTINGS: CarveSettings = { defaultMode: 'source', updateLi
 export default class CarvePlugin extends Plugin {
   // Renames are handled one at a time: a scan sees the links the previous one wrote.
   private renameQueue: Promise<void> = Promise.resolve()
-  index = new CarveIndex(this.app)
+  index = new CarveIndex(this.app, (target, sourcePath, names) => this.resolveWiki(target, sourcePath, names)?.path ?? null)
   settings: CarveSettings = { defaultMode: DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: DEFAULT_SETTINGS.updateLinksOnRename, convertPastedHtml: true, reviewAuthorName: '', templatePath: '', newNoteFolder: '', includes: { ...DEFAULT_SETTINGS.includes }, bibliographyPath: '', extensions: { ...DEFAULT_EXTENSIONS } }
   /** The loaded citation library; undefined without one, so no empty pool changes the output. */
   bibliography: CslEntry[] | undefined
@@ -585,9 +585,9 @@ export default class CarvePlugin extends Plugin {
 
   /** A file appeared, vanished or moved, so links to it may have changed state. */
   private refreshLinks(): void { for (const leaf of this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE)) if (leaf.view instanceof CarveView) leaf.view.refreshLinks() }
-  resolveWiki(target: string, sourcePath: string): TFile | null {
+  resolveWiki(target: string, sourcePath: string, names?: Map<string, TFile | null>): TFile | null {
     const clean = safeDecodeURIComponent(target.split('#', 1)[0] ?? '')
-    return /\.[a-z0-9]+$/i.test(clean) && !/\.crv$/i.test(clean) ? this.app.metadataCache.getFirstLinkpathDest(clean, sourcePath) : this.resolveCarve(clean, sourcePath)
+    return /\.[a-z0-9]+$/i.test(clean) && !/\.crv$/i.test(clean) ? this.app.metadataCache.getFirstLinkpathDest(clean, sourcePath) : this.resolveCarve(clean, sourcePath, names)
   }
   async openCarve(path: string, offset?: number): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(normalizePath(path))
@@ -624,14 +624,19 @@ export default class CarvePlugin extends Plugin {
     if (!orphans.length) { new Notice('Carve: no orphaned notes.'); return }
     new LinkAuditModal(this, orphans.map((path) => ({ path, text: path.split('/').at(-1)?.replace(/\.crv$/i, '') ?? path, note: path })), `${orphans.length} orphaned note${orphans.length === 1 ? '' : 's'}`).open()
   }
-  resolveCarve(target: string, sourcePath: string): TFile | null {
+  /** `names` keeps the vault scan for a basename while many targets are resolved in one go. */
+  resolveCarve(target: string, sourcePath: string, names?: Map<string, TFile | null>): TFile | null {
     const clean = safeDecodeURIComponent(target.split('#', 1)[0] ?? ''); const wanted = withCrvExtension(clean)
     for (const candidate of linkCandidates(wanted, sourcePath)) { const file = this.app.vault.getAbstractFileByPath(candidate); if (file instanceof TFile) return file }
     if (wanted.startsWith('/')) return null
-    const basename = wanted.split('/').at(-1)?.toLocaleLowerCase()
+    const basename = wanted.split('/').at(-1)?.toLocaleLowerCase() ?? ''
+    const known = names?.get(basename)
+    if (known !== undefined) return known
     // Only a basename one Carve file has: picking among several would depend on vault order.
     const matches = this.app.vault.getFiles().filter((file) => file.extension === 'crv' && file.name.toLocaleLowerCase() === basename)
-    return matches.length === 1 ? matches[0] : null
+    const only = matches.length === 1 ? matches[0] : null
+    names?.set(basename, only)
+    return only
   }
 }
 class ReviewConfirmModal extends Modal {
@@ -660,11 +665,20 @@ class CarveReviewView extends ItemView {
     const root = this.contentEl; root.empty(); root.addClass('carve-review')
     if (!view?.file) { root.createEl('p', { text: 'Open a Carve note to review its changes.' }); return }
     if (view.getReviewMode() === 'visual') root.createEl('p', { text: 'Switch to Source or Live split to review changes.' })
-    const items = collectReviewItems(view.getViewData())
+    const source = view.getViewData()
+    const items = collectReviewItems(source)
     if (!items.length) { root.createEl('p', { text: 'No changes or comments in this note.' }); return }
-    for (const item of items) this.card(root, view, item)
+    for (const item of items) this.card(root, view, item, source)
   }
-  private card(root: HTMLElement, view: CarveView, item: ReviewItem): void {
+  private card(root: HTMLElement, view: CarveView, item: ReviewItem, source: string): void {
+    // A card's offsets count in the text it was drawn from, and the redraw after an edit is delayed.
+    const current = (): boolean => {
+      if (view.getViewData() === source) return true
+      this.refresh()
+      new Notice('Carve: the note changed, so the review panel was updated. Try again.')
+      return false
+    }
+    const apply = (edit: ReviewEdit): void => { if (current()) view.applyReview([edit]) }
     const card = root.createDiv({ cls: ['carve-review-card', `is-${item.kind}`] })
     card.createDiv({ cls: 'carve-review-kind', text: REVIEW_LABELS[item.kind] })
     if (item.anchor !== undefined) card.createEl('pre', { cls: 'carve-review-anchor', text: item.anchor })
@@ -678,12 +692,12 @@ class CarveReviewView extends ItemView {
       if (reply.author) line.createEl('strong', { text: `${reply.author}: ` })
       line.appendText(reply.text)
     }
-    card.addEventListener('click', () => { if (view.getReviewMode() === 'source' || view.getReviewMode() === 'split') view.selectReview(item.from, item.markTo) })
+    card.addEventListener('click', () => { if ((view.getReviewMode() === 'source' || view.getReviewMode() === 'split') && current()) view.selectReview(item.from, item.markTo) })
     if (view.getReviewMode() === 'visual') return
     const actions = card.createDiv({ cls: 'carve-review-actions' })
     const button = (label: string, run: () => void, cls?: string): HTMLButtonElement => { const el = actions.createEl('button', { text: label, cls }); el.addEventListener('click', (event) => { event.stopPropagation(); run() }); return el }
-    if (item.kind === 'comment') button('Resolve', () => view.applyReview([reviewEdit(item, 'resolve')]), 'mod-cta')
-    else { button('Accept', () => view.applyReview([reviewEdit(item, 'accept')]), 'mod-cta'); button('Reject', () => view.applyReview([reviewEdit(item, 'reject')])) }
+    if (item.kind === 'comment') button('Resolve', () => apply(reviewEdit(item, 'resolve')), 'mod-cta')
+    else { button('Accept', () => apply(reviewEdit(item, 'accept')), 'mod-cta'); button('Reject', () => apply(reviewEdit(item, 'reject'))) }
     const reply = button('Reply', () => {
       reply.disabled = true
       const form = card.createDiv({ cls: 'carve-review-form' })
@@ -691,7 +705,7 @@ class CarveReviewView extends ItemView {
       const box = form.createEl('textarea', { attr: { 'aria-label': 'Reply', rows: '3' } })
       const error = form.createEl('p', { cls: 'carve-review-error' })
       const row = form.createDiv({ cls: 'carve-review-actions' })
-      row.createEl('button', { text: 'Save', cls: 'mod-cta' }).addEventListener('click', () => { const edit = replyEdit(item, box.value.trim(), this.plugin.settings.reviewAuthorName); if (edit instanceof Error) error.setText(edit.message); else view.applyReview([edit]) })
+      row.createEl('button', { text: 'Save', cls: 'mod-cta' }).addEventListener('click', () => { const edit = replyEdit(item, box.value.trim(), this.plugin.settings.reviewAuthorName); if (edit instanceof Error) error.setText(edit.message); else if (current()) view.applyReview([edit]); else { root.createEl('p', { cls: 'carve-review-error', text: 'Reply not saved:' }); root.createDiv({ cls: 'carve-review-form' }).createEl('textarea', { attr: { 'aria-label': 'Reply not saved', readonly: '', rows: '3' } }).value = box.value } })
       row.createEl('button', { text: 'Cancel' }).addEventListener('click', () => { form.remove(); reply.disabled = false })
       box.focus()
     })
