@@ -34,8 +34,30 @@ export interface TextChange { from: number; to: number; insert: string }
 /** Edits the diff looks ahead before it settles for the best match so far, which bounds its memory. */
 const DIFF_WINDOW = 1024
 
+/** Index pairs of the lines with text that occur once in each text, in the longest run that both have in the same order. */
+function sharedLines(a: readonly string[], b: readonly string[]): Array<[number, number]> {
+  const once = (lines: readonly string[]): Map<string, number> => {
+    const at = new Map<string, number>()
+    lines.forEach((line, index) => at.set(line, at.has(line) ? -1 : index))
+    return at
+  }
+  const inB = once(b)
+  type Link = { pair: [number, number]; before?: Link }
+  const runs: Link[] = []
+  for (const [line, from] of once(a)) {
+    const to = inB.get(line) ?? -1
+    if (!line.trim() || from < 0 || to < 0) continue
+    let low = 0, high = runs.length
+    while (low < high) { const middle = (low + high) >> 1; if (runs[middle].pair[1] < to) low = middle + 1; else high = middle }
+    runs[low] = { pair: [from, to], before: runs[low - 1] }
+  }
+  const pairs: Array<[number, number]> = []
+  for (let link = runs.at(-1); link; link = link.before) pairs.push(link.pair)
+  return pairs.reverse()
+}
+
 /** Index pairs of lines kept from `a` to `b` (Myers diff, in windows of DIFF_WINDOW edits). */
-function keptLines(a: readonly string[], b: readonly string[]): Array<[number, number]> {
+function keptLines(a: readonly string[], b: readonly string[], split = true): Array<[number, number]> {
   const kept: Array<[number, number]> = []
   const zero = DIFF_WINDOW + 1
   let same = -1, aEnd = a.length, bEnd = b.length
@@ -58,7 +80,23 @@ function keptLines(a: readonly string[], b: readonly string[]): Array<[number, n
         if (atX === n && atY === m) { found = true; break }
       }
     }
-    // A window that ends early may not reach the lines both texts end with, so those are kept first.
+    // A window that ends early may skip lines both texts have, so the texts are split at those first.
+    if (!found && split) {
+      split = false
+      const pairs = sharedLines(a, b)
+      if (pairs.length > 0) {
+        const all: Array<[number, number]> = []
+        let fromA = 0, fromB = 0
+        for (const [toA, toB] of [...pairs, [a.length, b.length] as [number, number]]) {
+          for (const [atA, atB] of keptLines(a.slice(fromA, toA), b.slice(fromB, toB), false)) all.push([fromA + atA, fromB + atB])
+          if (toA < a.length) all.push([toA, toB])
+          fromA = toA + 1
+          fromB = toB + 1
+        }
+        return all
+      }
+    }
+    // The lines both texts end with are kept before the rest.
     if (!found && same < 0) {
       for (same = 0; same < n && same < m && a[a.length - 1 - same] === b[b.length - 1 - same];) same++
       aEnd -= same

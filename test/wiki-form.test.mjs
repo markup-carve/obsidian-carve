@@ -168,3 +168,11 @@ test('conversion escapes heading fragments and drops keep .crv after a dotted na
   assert.equal(wikiDropSource('notes/Guide.v1.crv'), ':wiki[notes/Guide.v1.crv]')
   assert.equal(wikiDropSource('notes/Guide.crv'), ':wiki[notes/Guide]')
 })
+
+test('an unfinished legacy link does not reach a later one', () => {
+  const source = '[[draft\n\nSee [[Real|link]].\n'
+  assert.equal(convertLegacyWiki(source).text, '[[draft\n\nSee :wiki[Real|link].\n')
+  assert.deepEqual(wikilinkMatches(source).map(({ target, alias }) => [target, alias]), [['Real', 'link']])
+  assert.match(renderCarve(source), /<p>\[\[draft<\/p>\s*<p>See <a href="Real"/)
+  for (const line of ['[[draft [[Real]]', '[[a#b [[Real]]', '[[a|b [[Real]]']) assert.deepEqual(wikilinkMatches(line).map(({ target }) => target), ['Real'], line)
+})

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { extractMetadata } from '../dist-test/metadata.js'
+import { extractMetadata, extractVaultMetadata } from '../dist-test/metadata.js'
 import { brokenLinks, orphanedNotes, outgoingLinks } from '../dist-test/link-audit.js'
 
 const vault = (notes) => new Map(Object.entries(notes).map(([path, source]) => [path, extractMetadata(source)]))
@@ -85,4 +85,16 @@ test('local links and includes can resolve the same spelling differently', () =>
     { kind: 'Local link', target: 'child', path: 'folder/child.crv' },
     { kind: 'Include', target: 'file%20name.crv', path: 'folder/file%20name.crv' },
   ])
+})
+
+test('link offsets count a CRLF as one character and lines are found in one forward scan', () => {
+  assert.deepEqual(extractVaultMetadata(`${'a\r\n'.repeat(12)}[[X]] [[Y]]`).links.map(({ line, offset }) => [line, offset]), [[13, 24], [13, 30]])
+  const scans = (links) => {
+    const source = '[[A]]\n\n'.repeat(links), original = String.prototype.indexOf
+    let count = 0
+    String.prototype.indexOf = function (search, ...rest) { if (search === '\n') count++; return original.call(this, search, ...rest) }
+    try { extractVaultMetadata(source) } finally { String.prototype.indexOf = original }
+    return count
+  }
+  assert.ok(scans(1000) < scans(500) * 3)
 })
