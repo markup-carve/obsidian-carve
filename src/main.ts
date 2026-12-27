@@ -15,7 +15,7 @@ import { DEFAULT_EXTENSIONS, type ExtensionSettings, type RenderSettings } from 
 import type { CslEntry } from '@markup-carve/carve/extensions'
 import { parseCslJson } from './citations'
 
-import { changeAt, collectReviewItems, countReviewMarks, reviewEdit, reviewAllSource, replyEdit, suggest, type ReviewItem } from './review'
+import { changeAt, collectReviewItems, countReviewMarks, reviewEdit, reviewAllSource, replyEdit, suggest, type ReviewEdit, type ReviewItem } from './review'
 import { CarveSearchModal, LinkAuditModal, linkCandidates, showIssueNotice } from './view-helpers'
 import { brokenLinks, orphanedNotes } from './link-audit'
 import { toggleSuperscript, toggleSubscript, toggleComment, insertFootnote } from './editor-commands'
@@ -665,11 +665,20 @@ class CarveReviewView extends ItemView {
     const root = this.contentEl; root.empty(); root.addClass('carve-review')
     if (!view?.file) { root.createEl('p', { text: 'Open a Carve note to review its changes.' }); return }
     if (view.getReviewMode() === 'visual') root.createEl('p', { text: 'Switch to Source or Live split to review changes.' })
-    const items = collectReviewItems(view.getViewData())
+    const source = view.getViewData()
+    const items = collectReviewItems(source)
     if (!items.length) { root.createEl('p', { text: 'No changes or comments in this note.' }); return }
-    for (const item of items) this.card(root, view, item)
+    for (const item of items) this.card(root, view, item, source)
   }
-  private card(root: HTMLElement, view: CarveView, item: ReviewItem): void {
+  private card(root: HTMLElement, view: CarveView, item: ReviewItem, source: string): void {
+    // A card's offsets count in the text it was drawn from, and the redraw after an edit is delayed.
+    const current = (): boolean => {
+      if (view.getViewData() === source) return true
+      this.refresh()
+      new Notice('Carve: the note changed, so the review panel was updated. Try again.')
+      return false
+    }
+    const apply = (edit: ReviewEdit): void => { if (current()) view.applyReview([edit]) }
     const card = root.createDiv({ cls: ['carve-review-card', `is-${item.kind}`] })
     card.createDiv({ cls: 'carve-review-kind', text: REVIEW_LABELS[item.kind] })
     if (item.anchor !== undefined) card.createEl('pre', { cls: 'carve-review-anchor', text: item.anchor })
@@ -683,12 +692,12 @@ class CarveReviewView extends ItemView {
       if (reply.author) line.createEl('strong', { text: `${reply.author}: ` })
       line.appendText(reply.text)
     }
-    card.addEventListener('click', () => { if (view.getReviewMode() === 'source' || view.getReviewMode() === 'split') view.selectReview(item.from, item.markTo) })
+    card.addEventListener('click', () => { if ((view.getReviewMode() === 'source' || view.getReviewMode() === 'split') && current()) view.selectReview(item.from, item.markTo) })
     if (view.getReviewMode() === 'visual') return
     const actions = card.createDiv({ cls: 'carve-review-actions' })
     const button = (label: string, run: () => void, cls?: string): HTMLButtonElement => { const el = actions.createEl('button', { text: label, cls }); el.addEventListener('click', (event) => { event.stopPropagation(); run() }); return el }
-    if (item.kind === 'comment') button('Resolve', () => view.applyReview([reviewEdit(item, 'resolve')]), 'mod-cta')
-    else { button('Accept', () => view.applyReview([reviewEdit(item, 'accept')]), 'mod-cta'); button('Reject', () => view.applyReview([reviewEdit(item, 'reject')])) }
+    if (item.kind === 'comment') button('Resolve', () => apply(reviewEdit(item, 'resolve')), 'mod-cta')
+    else { button('Accept', () => apply(reviewEdit(item, 'accept')), 'mod-cta'); button('Reject', () => apply(reviewEdit(item, 'reject'))) }
     const reply = button('Reply', () => {
       reply.disabled = true
       const form = card.createDiv({ cls: 'carve-review-form' })
@@ -696,7 +705,7 @@ class CarveReviewView extends ItemView {
       const box = form.createEl('textarea', { attr: { 'aria-label': 'Reply', rows: '3' } })
       const error = form.createEl('p', { cls: 'carve-review-error' })
       const row = form.createDiv({ cls: 'carve-review-actions' })
-      row.createEl('button', { text: 'Save', cls: 'mod-cta' }).addEventListener('click', () => { const edit = replyEdit(item, box.value.trim(), this.plugin.settings.reviewAuthorName); if (edit instanceof Error) error.setText(edit.message); else view.applyReview([edit]) })
+      row.createEl('button', { text: 'Save', cls: 'mod-cta' }).addEventListener('click', () => { const edit = replyEdit(item, box.value.trim(), this.plugin.settings.reviewAuthorName); if (edit instanceof Error) error.setText(edit.message); else if (current()) view.applyReview([edit]); else { root.createEl('p', { cls: 'carve-review-error', text: 'Reply not saved:' }); root.createDiv({ cls: 'carve-review-form' }).createEl('textarea', { attr: { 'aria-label': 'Reply not saved', readonly: '', rows: '3' } }).value = box.value } })
       row.createEl('button', { text: 'Cancel' }).addEventListener('click', () => { form.remove(); reply.disabled = false })
       box.focus()
     })
