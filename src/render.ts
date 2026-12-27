@@ -76,7 +76,8 @@ export function renderCarve(source: string, settings?: RenderSettings, interacti
   return render(input, options)
 }
 
-const LEGACY_WIKI = /(!?)\[\[([^\]|#]+)(#[^\]|]+)?(?:\|([^\]]+))?\]\]/g
+// One line, and no part may open another link, so an unfinished `[[` never reaches a later one.
+const LEGACY_WIKI = /(!?)\[\[((?:(?!\[\[)[^\]|#\n])+)(#(?:(?!\[\[)[^\]|\n])+)?(?:\|((?:(?!\[\[)[^\]\n])+))?\]\]/g
 
 // Wiki syntax overlapping one of these is literal source, not a link.
 const VERBATIM = new Set(['code', 'code_block', 'math', 'raw_inline', 'raw_block', 'comment', 'escaped_text', 'autolink', 'literal_inline', 'critic_comment', 'link_reference_definition'])
