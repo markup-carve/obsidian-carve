@@ -87,6 +87,8 @@ test('line changes add and remove the final newline without touching the last li
 test('unchanged text stays out of a change next to it', async () => {
   const { lineChanges } = await import('../dist-test/format.js')
   assert.deepEqual(lineChanges('# Title\nbody text', '= Title\n\nbody text\n').at(-1), { from: 17, to: 17, insert: '\n' })
+  const [, middle] = lineChanges('# Title\nbody\n\n\nok\n', '= Title\n\nbody\n\nok\n')
+  assert.ok(middle.from >= '# Title\nbody'.length, 'a shared blank line at the end does not cost the text before it')
   const before = `${'# Heading\n'.repeat(2000)}\nkept paragraph\n`
   const after = `${'= Heading\n\n'.repeat(2000)}kept paragraph\n`
   assert.ok(lineChanges(before, after).every(({ to }) => to <= before.indexOf('kept')))
@@ -95,7 +97,7 @@ test('unchanged text stays out of a change next to it', async () => {
 test('line changes rebuild random texts', async () => {
   const { lineChanges } = await import('../dist-test/format.js')
   let seed = 5
-  const next = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n
+  const next = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 16) % n }
   const text = () => Array.from({ length: next(7) }, () => ['a', 'b', '', 'ab'][next(4)] + (next(5) ? '\n' : '')).join('')
   for (let round = 0; round < 3000; round++) {
     const before = text(), after = text()

@@ -38,10 +38,7 @@ const DIFF_WINDOW = 1024
 function keptLines(a: readonly string[], b: readonly string[]): Array<[number, number]> {
   const kept: Array<[number, number]> = []
   const zero = DIFF_WINDOW + 1
-  // A full window may not reach the lines both texts end with, so those are kept up front.
-  let same = 0
-  while (same < a.length && same < b.length && a[a.length - 1 - same] === b[b.length - 1 - same]) same++
-  const aEnd = a.length - same, bEnd = b.length - same
+  let same = -1, aEnd = a.length, bEnd = b.length
   for (let ax = 0, by = 0; ax < aEnd && by < bEnd;) {
     const n = aEnd - ax, m = bEnd - by
     const v = new Int32Array(2 * zero + 1)
@@ -60,6 +57,13 @@ function keptLines(a: readonly string[], b: readonly string[]): Array<[number, n
         if (atX + atY > x + y || (atX + atY === x + y && Math.abs(k) < Math.abs(x - y))) { x = atX; y = atY }
         if (atX === n && atY === m) { found = true; break }
       }
+    }
+    // A window that ends early may not reach the lines both texts end with, so those are kept first.
+    if (!found && same < 0) {
+      for (same = 0; same < n && same < m && a[a.length - 1 - same] === b[b.length - 1 - same];) same++
+      aEnd -= same
+      bEnd -= same
+      if (same > 0) continue
     }
     const next = [ax + x, by + y]
     const pairs: Array<[number, number]> = []
@@ -89,12 +93,13 @@ export function lineChanges(before: string, after: string): TextChange[] {
   const starts = (list: string[]): number[] => { const out = [0]; for (const line of list) out.push(out[out.length - 1] + line.length + 1); return out }
   const as = starts(a)
   const bs = starts(b)
+  const padded = `${after}\n`
   const changes: TextChange[] = []
   let ai = 0
   let bi = 0
   for (const [ka, kb] of [...keptLines(a, b), [a.length, b.length] as [number, number]]) {
     if (ka > ai || kb > bi) {
-      let from = as[ai], to = as[ka], insert = `${after}\n`.slice(bs[bi], bs[kb])
+      let from = as[ai], to = as[ka], insert = padded.slice(bs[bi], bs[kb])
       if (to > before.length) {
         to--
         if (from > to || insert === '') { from--; if (insert) insert = `\n${insert}` }
