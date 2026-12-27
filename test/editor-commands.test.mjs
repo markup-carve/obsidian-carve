@@ -388,7 +388,13 @@ test('table commands leave text that is not a table row alone', () => {
 
 test('table commands refuse edits that would separate merged cells', () => {
   const wide = '| a | < | c |\n| d | e | f |'
-  for (const direction of ['column-before', 'column-after', 'delete-column']) assert.equal(simpleTableEdit(wide, 2, direction), null)
+  for (const direction of ['column-after', 'delete-column']) assert.equal(simpleTableEdit(wide, 2, direction), null)
+  assert.equal(simpleTableEdit(wide, 6, 'column-before'), null)
+  assert.equal(apply(wide, simpleTableEdit(wide, 2, 'column-before').changes), '|  | a | < | c |\n|  | d | e | f |')
+  assert.equal(apply(wide, simpleTableEdit(wide, 6, 'column-after').changes), '| a | < |  | c |\n| d | e |  | f |')
+  assert.equal(apply(wide, simpleTableEdit(wide, 6, 'delete-column').changes), '| a | c |\n| d | f |')
+  assert.equal(apply('| x | a | < |\n| d | e | f |', simpleTableEdit('| x | a | < |\n| d | e | f |', 2, 'delete-column').changes), '| a | < |\n| e | f |')
+  assert.equal(simpleTableEdit('| a | b | < |\n| d | e | f |', 6, 'delete-column'), null, 'the marker would merge with another cell')
   assert.equal(apply(wide, simpleTableEdit(wide, 2, 'row-after').changes), '| a | < | c |\n|  |  |  |\n| d | e | f |')
   const tall = '| a | b |\n| ^ | c |\n| e | f |'
   for (const direction of ['row-after', 'delete-row']) assert.equal(simpleTableEdit(tall, 2, direction), null)
