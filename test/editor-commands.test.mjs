@@ -379,6 +379,8 @@ test('table commands follow the parsed cells through code, escapes, row attribut
 })
 
 test('table commands leave text that is not a table row alone', () => {
+  assert.equal(simpleTableEdit('```\n\n| a \\| b | c |\n```', 7, 'delete-column'), null, 'a fence that opens before a blank line')
+  assert.ok(simpleTableEdit('```\nx\n\n```\n| a | b |', 13, 'delete-column'), 'a table right after a fence')
   for (const source of ['```\n| a | b |\n| c | d |\n```', '| a | b |\n+ | c | d |', '| a | b\n| c | d']) {
     for (const direction of ['row-after', 'column-after', 'delete-row', 'delete-column']) assert.equal(simpleTableEdit(source, 6, direction), null, source)
   }
@@ -395,12 +397,27 @@ test('table commands refuse edits that would separate merged cells', () => {
   assert.equal(apply(tall, simpleTableEdit(tall, 2, 'delete-column').changes), '| b |\n| c |\n| f |')
 })
 
+test('table commands read merges, comments and header rows from the parser', () => {
+  assert.equal(simpleTableEdit('|= A |= < |{.r}\n| x | y |', 2, 'delete-column'), null)
+  assert.equal(simpleTableEdit('| a | b |\n|{.m} ^ | c |', 2, 'delete-row'), null)
+  assert.equal(simpleTableEdit('| a | b |\n%% note\n| ^ | c |', 2, 'delete-row'), null)
+  const edit = (source, direction) => apply(source, simpleTableEdit(source, 2, direction).changes)
+  assert.equal(edit('| a | b |\n%% note\n| c | d |', 'delete-column'), '| b |\n%% note\n| d |')
+  const headed = edit('|= A |= B |{.r}\n| x | y |', 'column-after')
+  assert.equal(headed, '|= A |=  |= B |{.r}\n| x |  | y |')
+  assert.equal(parse(headed).children[0].children[0].type, 'table_head')
+})
+
+test('a fence around many backtick runs is built in one pass', () => {
+  assert.ok(fencedBlockEdit('`x'.repeat(150_000), 0, 300_000).changes[0].insert.startsWith('```\n'))
+})
+
 test('a code fence holds exactly the selection', () => {
   const wrap = (source, from, to) => apply(source, fencedBlockEdit(source, from, to).changes)
   assert.equal(wrap('first\nsecond', 0, 6), '```\nfirst\n```\nsecond')
   assert.equal(wrap('one\n```\ntwo', 0, 11), '````\none\n```\ntwo\n````')
   assert.equal(wrap('ab cd ef', 3, 5), 'ab \n```\ncd\n```\n ef')
-  for (const [source, from, to] of [['first\nsecond', 0, 6], ['one\n```\ntwo', 0, 11], ['ab cd ef', 3, 5], ['x\n````\ny', 2, 6]]) {
+  for (const [source, from, to] of [['first\nsecond', 0, 6], ['one\n```\ntwo', 0, 11], ['ab cd ef', 3, 5], ['x\n````\ny', 2, 6], ['  first\n  second tail', 2, 16]]) {
     const edit = fencedBlockEdit(source, from, to)
     const blocks = parse(apply(source, edit.changes)).children.filter((node) => node.type === 'code_block')
     assert.deepEqual(blocks.map((node) => node.content ?? node.value), [source.slice(from, to).replace(/\n?$/, '\n')])
