@@ -555,7 +555,7 @@ export class CarveView extends TextFileView implements HoverParent {
       button.addEventListener('mousedown', (event) => {
         event.preventDefault()
         const applied = this.editor ? command(this.editor) : false
-        status.setText(applied ? '' : 'That action is unavailable here. Place the cursor in a compatible element; the final table row and column are protected.')
+        status.setText(applied ? '' : 'That action is unavailable here. Place the cursor in a compatible element; the final table row and column and merged cells are protected.')
         status.toggleClass('is-warning', !applied)
         this.editor?.focus()
       })

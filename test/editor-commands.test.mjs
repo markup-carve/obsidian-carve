@@ -110,8 +110,7 @@ test('table column commands modify every row on the selected axis', () => {
   assert.equal(apply(source, simpleTableEdit(source, 16, 'column-after').changes), '| A | B |  |\n| x | y |  |')
 })
 
-test('table commands refuse escaped and ragged grids', () => {
-  assert.equal(simpleTableEdit('| a \\| b |', 3, 'column-after'), null)
+test('table column commands refuse ragged grids', () => {
   assert.equal(simpleTableEdit('| a | b |\n| x |', 3, 'column-after'), null)
 })
 
@@ -367,4 +366,76 @@ test('Enter at the end of an item inserts on that line, not inside the next item
   const edit = listContinuationEdit(source, 0, 6, 6)
   assert.deepEqual(edit.changes, [{ from: 6, to: 6, insert: '\n- ' }])
   assert.equal(edit.head, 9)
+})
+
+test('table commands follow the parsed cells through code, escapes, row attributes and captions', () => {
+  const edit = (source, direction, at = 2) => apply(source, simpleTableEdit(source, at, direction).changes)
+  assert.equal(edit('| `a|b` | c |', 'delete-column'), '| c |')
+  assert.equal(edit('| a | b |\n| c \\| d | e |', 'delete-column'), '| b |\n| e |')
+  assert.equal(edit('| a \\| b |', 'column-after'), '| a \\| b |  |')
+  assert.equal(edit('| a | b |{.r}\n| c | d |\n^ cap', 'column-after'), '| a |  | b |{.r}\n| c |  | d |\n^ cap')
+  assert.equal(edit('Text é😀\n\n| a | b |\n| c | d |\n\nafter', 'delete-row', 12), 'Text é😀\n\n| c | d |\n\nafter')
+  assert.equal(edit('| a | b |', 'delete-column', 9), '| a |')
+})
+
+test('table commands leave text that is not a table row alone', () => {
+  assert.equal(simpleTableEdit('```\n\n| a \\| b | c |\n```', 7, 'delete-column'), null, 'a fence that opens before a blank line')
+  assert.ok(simpleTableEdit('```\nx\n\n```\n| a | b |', 13, 'delete-column'), 'a table right after a fence')
+  for (const source of ['```\n| a | b |\n| c | d |\n```', '| a | b |\n+ | c | d |', '| a | b\n| c | d']) {
+    for (const direction of ['row-after', 'column-after', 'delete-row', 'delete-column']) assert.equal(simpleTableEdit(source, 6, direction), null, source)
+  }
+})
+
+test('table commands refuse edits that would separate merged cells', () => {
+  const wide = '| a | < | c |\n| d | e | f |'
+  for (const direction of ['column-after', 'delete-column']) assert.equal(simpleTableEdit(wide, 2, direction), null)
+  assert.equal(simpleTableEdit(wide, 6, 'column-before'), null)
+  assert.equal(apply(wide, simpleTableEdit(wide, 2, 'column-before').changes), '|  | a | < | c |\n|  | d | e | f |')
+  assert.equal(apply(wide, simpleTableEdit(wide, 6, 'column-after').changes), '| a | < |  | c |\n| d | e |  | f |')
+  assert.equal(apply(wide, simpleTableEdit(wide, 6, 'delete-column').changes), '| a | c |\n| d | f |')
+  assert.equal(apply('| x | a | < |\n| d | e | f |', simpleTableEdit('| x | a | < |\n| d | e | f |', 2, 'delete-column').changes), '| a | < |\n| e | f |')
+  assert.equal(simpleTableEdit('{header-rows=1}\n| a |\n| ^ |\n| ^ |', 18, 'delete-row'), null)
+  assert.equal(simpleTableEdit('| a | b | < |\n| d | e | f |', 6, 'delete-column'), null, 'the marker would merge with another cell')
+  assert.equal(apply(wide, simpleTableEdit(wide, 2, 'row-after').changes), '| a | < | c |\n|  |  |  |\n| d | e | f |')
+  const tall = '| a | b |\n| ^ | c |\n| e | f |'
+  for (const direction of ['row-after', 'delete-row']) assert.equal(simpleTableEdit(tall, 2, direction), null)
+  assert.equal(simpleTableEdit(tall, 12, 'row-before'), null)
+  assert.equal(apply(tall, simpleTableEdit(tall, 12, 'row-after').changes), '| a | b |\n| ^ | c |\n|  |  |\n| e | f |')
+  assert.equal(apply(tall, simpleTableEdit(tall, 2, 'delete-column').changes), '| b |\n| c |\n| f |')
+})
+
+test('table commands read merges, comments and header rows from the parser', () => {
+  assert.equal(simpleTableEdit('|= A |= < |{.r}\n| x | y |', 2, 'delete-column'), null)
+  assert.equal(simpleTableEdit('| a | b |\n|{.m} ^ | c |', 2, 'delete-row'), null)
+  assert.equal(simpleTableEdit('| a | b |\n%% note\n| ^ | c |', 2, 'delete-row'), null)
+  const edit = (source, direction) => apply(source, simpleTableEdit(source, 2, direction).changes)
+  assert.equal(edit('| a | b |\n%% note\n| c | d |', 'delete-column'), '| b |\n%% note\n| d |')
+  const headed = edit('|= A |= B |{.r}\n| x | y |', 'column-after')
+  assert.equal(headed, '|= A |=  |= B |{.r}\n| x |  | y |')
+  assert.equal(parse(headed).children[0].children[0].type, 'table_head')
+})
+
+test('table commands refuse a continued row and a decorated lone marker', () => {
+  for (const direction of ['delete-column', 'delete-row', 'column-after']) assert.equal(simpleTableEdit('| a | b |\n| c | d |\n+ e | f |', 2, direction), null)
+  assert.equal(simpleTableEdit('|= < |= a |\n%% note\n| c | d |', 4, 'column-before'), null)
+  for (const cell of ['{.a}{.b} <', '{t="}"} <', '= <']) assert.equal(simpleTableEdit(`|${cell} | a |`, 1, 'column-before'), null, cell)
+  for (const cell of ['=^', ' \\^']) assert.notEqual(simpleTableEdit(`|${cell} | a |`, 5, 'row-before'), null, cell)
+  assert.equal(simpleTableEdit('|{.m} ^ | a |\n| c | d |', 9, 'row-before'), null)
+})
+
+test('a fence around many backtick runs is built in one pass', () => {
+  assert.ok(fencedBlockEdit('`x'.repeat(150_000), 0, 300_000).changes[0].insert.startsWith('```\n'))
+})
+
+test('a code fence holds exactly the selection', () => {
+  const wrap = (source, from, to) => apply(source, fencedBlockEdit(source, from, to).changes)
+  assert.equal(wrap('first\nsecond', 0, 6), '```\nfirst\n```\nsecond')
+  assert.equal(wrap('one\n```\ntwo', 0, 11), '````\none\n```\ntwo\n````')
+  assert.equal(wrap('ab cd ef', 3, 5), 'ab \n```\ncd\n```\n ef')
+  for (const [source, from, to] of [['first\nsecond', 0, 6], ['one\n```\ntwo', 0, 11], ['ab cd ef', 3, 5], ['x\n````\ny', 2, 6], ['  first\n  second tail', 2, 16]]) {
+    const edit = fencedBlockEdit(source, from, to)
+    const blocks = parse(apply(source, edit.changes)).children.filter((node) => node.type === 'code_block')
+    assert.deepEqual(blocks.map((node) => node.content ?? node.value), [source.slice(from, to).replace(/\n?$/, '\n')])
+    assert.equal(apply(source, edit.changes).slice(edit.anchor, edit.head), source.slice(from, to))
+  }
 })

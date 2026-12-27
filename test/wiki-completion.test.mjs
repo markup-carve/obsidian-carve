@@ -75,3 +75,10 @@ test('legacy completion escapes brackets in a retained alias', () => {
   const edit = wikiInsertion(source, 2, 4, 'Guide')
   assert.equal(source.slice(0, edit.from) + edit.insert + source.slice(edit.to), ':wiki[Guide|a\\[b]')
 })
+
+test('a tilde run is text, so completion works after it', () => {
+  const source = '~~~\n\n:wiki[Pa'
+  assert.equal(wikiContext(source, source.length)?.query, 'Pa')
+  const fenced = '```\n\n:wiki[Pa'
+  assert.equal(wikiContext(fenced, fenced.length), null)
+})

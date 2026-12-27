@@ -205,7 +205,8 @@ Source mode exposes the same common writing operations without leaving the
 lossless editor: all six heading levels; strong, emphasis, strike, highlight,
 inline and fenced code; links; bullet, numbered, and task lists; quotes;
 callouts; horizontal rules; table creation; and row/column insertion or deletion
-on either side of the cursor. Invalid table operations give visible feedback.
+on either side of the cursor. Invalid table operations give visible feedback;
+an insertion or deletion after which a remaining cell would leave its merge or join another is one of them.
 Resolved local and remote images render lazily in place while their exact source
 syntax remains available at the cursor.
 
