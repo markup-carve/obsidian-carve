@@ -626,10 +626,11 @@ attributes are removed from the exported copy.
 
 The standalone page embeds its light stylesheet and contains no scripts. Math
 is written as MathML, which browsers render without MathJax or its fonts. Local
-images up to 10 MB are embedded as data URIs. Larger or unreadable images keep
+images up to 10 MB are embedded as data URIs, with the `#fragment` that picks a
+view of an SVG. Larger or unreadable images keep
 vault-relative paths, and the notice counts them. Remote image URLs stay
 unchanged. Links to other notes and kept images are relative to the HTML file
-and keep their `#heading` fragments. Links point to the target's `.crv` file,
+and keep their `?query` and `#heading` parts. Links point to the target's `.crv` file,
 not to an HTML page, because the target usually has no HTML export. URLs with a
 scheme, such as `obsidian://` or `mailto:`, stay as written. In the print view,
 an image kept as a path is loaded from the vault so it still prints.
