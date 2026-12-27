@@ -213,7 +213,9 @@ syntax remains available at the cursor.
 writer on the open buffer, including unsaved edits, and applies the canonical
 source as one undoable edit. Frontmatter keeps its original bytes. An unchanged
 note shows **Already formatted**; if the writer refuses the note, the notice
-shows its diagnostic messages. Visual mode formats its own edits.
+shows its diagnostic messages. It also refuses a note where text after a code or
+colon fence opener is not read by Carve, since the writer would delete it; the
+notice names the line and the text. Visual mode formats its own edits.
 
 The plugin uses positioned editor ranges to isolate constructs that HTML cannot
 round-trip. Those constructs remain visible as atomic protected islands while
