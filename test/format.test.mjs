@@ -92,6 +92,13 @@ test('a paragraph between many changed lines stays out of the changes', async ()
   }
 })
 
+test('two unrelated blank lines do not anchor a long diff', async () => {
+  const { lineChanges } = await import('../dist-test/format.js')
+  const rows = '| c | d |\n| c | d |\n'
+  const changes = lineChanges(`\n${rows}${'|a|b|\n'.repeat(600)}`.trimEnd(), `${rows}${'| a | b |\n'.repeat(600)}`)
+  assert.ok(changes.every(({ from, to }) => to <= 1 || from >= rows.length), JSON.stringify(changes.map(({ from, to }) => [from, to])))
+})
+
 test('line changes rebuild random texts', async () => {
   const { lineChanges } = await import('../dist-test/format.js')
   let seed = 5

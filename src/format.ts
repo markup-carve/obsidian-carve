@@ -21,7 +21,7 @@ export interface TextChange { from: number; to: number; insert: string }
 /** Edits the diff looks ahead before it settles for the best match so far, which bounds its memory. */
 const DIFF_WINDOW = 1024
 
-/** Index pairs of the lines that occur once in each text, in the longest run that both have in the same order. */
+/** Index pairs of the lines with text that occur once in each text, in the longest run that both have in the same order. */
 function sharedLines(a: readonly string[], b: readonly string[]): Array<[number, number]> {
   const once = (lines: readonly string[]): Map<string, number> => {
     const at = new Map<string, number>()
@@ -33,7 +33,7 @@ function sharedLines(a: readonly string[], b: readonly string[]): Array<[number,
   const runs: Link[] = []
   for (const [line, from] of once(a)) {
     const to = inB.get(line) ?? -1
-    if (from < 0 || to < 0) continue
+    if (!line.trim() || from < 0 || to < 0) continue
     let low = 0, high = runs.length
     while (low < high) { const middle = (low + high) >> 1; if (runs[middle].pair[1] < to) low = middle + 1; else high = middle }
     runs[low] = { pair: [from, to], before: runs[low - 1] }
@@ -69,6 +69,7 @@ function keptLines(a: readonly string[], b: readonly string[], split = true): Ar
     }
     // A window that ends early may skip lines both texts have, so the texts are split at those first.
     if (!found && split) {
+      split = false
       const pairs = sharedLines(a, b)
       if (pairs.length > 0) {
         const all: Array<[number, number]> = []
