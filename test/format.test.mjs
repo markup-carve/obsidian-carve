@@ -82,6 +82,16 @@ test('unchanged text stays out of a change next to it', async () => {
   assert.ok(lineChanges(before, after).every(({ to }) => to <= before.indexOf('kept')))
 })
 
+test('a paragraph between many changed lines stays out of the changes', async () => {
+  const { lineChanges } = await import('../dist-test/format.js')
+  for (const end of ['\n\n# End\n', '']) {
+    const before = `${'# Heading\n'.repeat(700)}kept paragraph${end}`, at = before.indexOf('kept')
+    const { ok, text } = formatCarve(before, options)
+    assert.ok(ok)
+    assert.ok(lineChanges(before, text).every(({ from, to }) => to <= at || from >= at + 'kept paragraph'.length), JSON.stringify(end))
+  }
+})
+
 test('line changes rebuild random texts', async () => {
   const { lineChanges } = await import('../dist-test/format.js')
   let seed = 5
