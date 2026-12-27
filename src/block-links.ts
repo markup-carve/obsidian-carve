@@ -37,8 +37,8 @@ export function blockLinkEdit(source: string, cursor: number): BlockLinkEdit | n
   const base = label.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'block'
   let id = base, next = 2
   while (used.has(id)) id = `${base}-${next++}`
-  // Only quote markers repeat on the next line; a list marker, its attributes and a task box would open another item.
-  const continuation = source.slice(lineStart, start).replace(/\{[^\n]*?\}|\[>\]/g, (marker) => ' '.repeat(marker.length)).replace(/[^>\t]/g, ' ')
+  // Only quote markers repeat on the next line; a list marker, its attributes, a task box or a footnote label would open another block.
+  const continuation = source.slice(lineStart, start).replace(/\{(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^"'}])*\}|\[[^\]]*\]/g, (marker) => ' '.repeat(marker.length)).replace(/[^>\t]/g, ' ')
   return { id, label, change: { from: start, insert: `{#${id}}\n${continuation}` } }
 }
 

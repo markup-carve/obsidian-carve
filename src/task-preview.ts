@@ -48,5 +48,7 @@ export function clickedTaskEdit(source: string, offset: number, line: string): {
   if (taskStarts.has(offset) && matchesAt(offset)) return taskToggle(source, offset)
   const matches: number[] = []
   for (let at = source.indexOf(line); at !== -1; at = source.indexOf(line, at + 1)) if (taskStarts.has(at) && matchesAt(at)) matches.push(at)
-  return matches.length === 1 ? taskToggle(source, matches[0]) : null
+  // A task on another item's marker line may be a different task with the same text.
+  const alone = (at: number): boolean => /^[ \t]*(?:>[ \t]*)*$/.test(source.slice(source.lastIndexOf('\n', at - 1) + 1, at))
+  return matches.length === 1 && alone(matches[0]) ? taskToggle(source, matches[0]) : null
 }

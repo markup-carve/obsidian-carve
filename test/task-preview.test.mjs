@@ -100,4 +100,6 @@ test('a click on a task inside a list marker toggles that task', () => {
   assert.equal(clickedTaskEdit(source, 2, line)?.from, 5)
   assert.equal(clickedTaskEdit(source, source.lastIndexOf(line), line)?.from, source.lastIndexOf(line) + 3)
   assert.equal(clickedTaskEdit(`intro\n\n${source}`, 0, line), null, 'two candidates for a stale offset')
+  const checked = source.replace(/- \[ \] inner\n$/, '- [x] inner\n')
+  assert.equal(clickedTaskEdit(checked, source.lastIndexOf(line), line), null, 'the other task is not the clicked one')
 })
