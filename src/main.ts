@@ -55,7 +55,7 @@ export const DEFAULT_SETTINGS: CarveSettings = { defaultMode: 'source', updateLi
 export default class CarvePlugin extends Plugin {
   // Renames are handled one at a time: a scan sees the links the previous one wrote.
   private renameQueue: Promise<void> = Promise.resolve()
-  index = new CarveIndex(this.app, (target, sourcePath) => this.resolvedPath(target, sourcePath))
+  index = new CarveIndex(this.app, (target, sourcePath, names) => this.resolveWiki(target, sourcePath, names)?.path ?? null)
   settings: CarveSettings = { defaultMode: DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: DEFAULT_SETTINGS.updateLinksOnRename, convertPastedHtml: true, reviewAuthorName: '', templatePath: '', newNoteFolder: '', includes: { ...DEFAULT_SETTINGS.includes }, bibliographyPath: '', extensions: { ...DEFAULT_EXTENSIONS } }
   /** The loaded citation library; undefined without one, so no empty pool changes the output. */
   bibliography: CslEntry[] | undefined
@@ -585,9 +585,9 @@ export default class CarvePlugin extends Plugin {
 
   /** A file appeared, vanished or moved, so links to it may have changed state. */
   private refreshLinks(): void { for (const leaf of this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE)) if (leaf.view instanceof CarveView) leaf.view.refreshLinks() }
-  resolveWiki(target: string, sourcePath: string): TFile | null {
+  resolveWiki(target: string, sourcePath: string, names?: Map<string, TFile | null>): TFile | null {
     const clean = safeDecodeURIComponent(target.split('#', 1)[0] ?? '')
-    return /\.[a-z0-9]+$/i.test(clean) && !/\.crv$/i.test(clean) ? this.app.metadataCache.getFirstLinkpathDest(clean, sourcePath) : this.resolveCarve(clean, sourcePath)
+    return /\.[a-z0-9]+$/i.test(clean) && !/\.crv$/i.test(clean) ? this.app.metadataCache.getFirstLinkpathDest(clean, sourcePath) : this.resolveCarve(clean, sourcePath, names)
   }
   async openCarve(path: string, offset?: number): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(normalizePath(path))
@@ -624,14 +624,19 @@ export default class CarvePlugin extends Plugin {
     if (!orphans.length) { new Notice('Carve: no orphaned notes.'); return }
     new LinkAuditModal(this, orphans.map((path) => ({ path, text: path.split('/').at(-1)?.replace(/\.crv$/i, '') ?? path, note: path })), `${orphans.length} orphaned note${orphans.length === 1 ? '' : 's'}`).open()
   }
-  resolveCarve(target: string, sourcePath: string): TFile | null {
+  /** `names` keeps the vault scan for a basename while many targets are resolved in one go. */
+  resolveCarve(target: string, sourcePath: string, names?: Map<string, TFile | null>): TFile | null {
     const clean = safeDecodeURIComponent(target.split('#', 1)[0] ?? ''); const wanted = withCrvExtension(clean)
     for (const candidate of linkCandidates(wanted, sourcePath)) { const file = this.app.vault.getAbstractFileByPath(candidate); if (file instanceof TFile) return file }
     if (wanted.startsWith('/')) return null
-    const basename = wanted.split('/').at(-1)?.toLocaleLowerCase()
+    const basename = wanted.split('/').at(-1)?.toLocaleLowerCase() ?? ''
+    const known = names?.get(basename)
+    if (known !== undefined) return known
     // Only a basename one Carve file has: picking among several would depend on vault order.
     const matches = this.app.vault.getFiles().filter((file) => file.extension === 'crv' && file.name.toLocaleLowerCase() === basename)
-    return matches.length === 1 ? matches[0] : null
+    const only = matches.length === 1 ? matches[0] : null
+    names?.set(basename, only)
+    return only
   }
 }
 class ReviewConfirmModal extends Modal {

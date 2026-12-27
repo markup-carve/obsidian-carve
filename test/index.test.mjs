@@ -55,3 +55,13 @@ test('opening a broken link in a closed CRLF note puts the caret on the link', a
   await host.plugin.openCarve('crlf.crv', 1000)
   assert.equal(host.plugin.app.workspace.active.view.editor.state.selection.main.head, state.doc.length)
 })
+
+test('backlinks scan the vault once per name and read a target as navigation does', async () => {
+  const pages = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`F${i}/Page.crv`, ':wiki[Note]']))
+  const host = await loadPlugin({ ...pages, 'Z/Note.crv': '', 'Y/Coded.crv': ':wiki[Note%23Section]' })
+  const { getFiles } = host.vault
+  let scans = 0
+  host.vault.getFiles = () => { scans++; return getFiles() }
+  assert.equal(host.plugin.index.backlinks('Z/Note.crv').length, 31)
+  assert.equal(scans, 1)
+})

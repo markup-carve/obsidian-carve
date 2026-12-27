@@ -14,7 +14,7 @@ export class CarveIndex extends Events {
   /** The latest read started per path; an older read, or one for a path deleted or renamed since, is dropped. */
   private reads = new Map<string, number>()
   private lastRead = 0
-  constructor(private app: App, private resolve: (target: string, sourcePath: string) => string | null) { super() }
+  constructor(private app: App, private resolve: (target: string, sourcePath: string, names: Map<string, TFile | null>) => string | null) { super() }
 
   async start(): Promise<void> {
     await this.rebuild()
@@ -34,12 +34,15 @@ export class CarveIndex extends Events {
   /** Notes with a wiki link that navigation resolves to `path`. */
   backlinks(path: string): string[] {
     const name = basename(path)
-    // Resolving can scan the vault, so only links naming this file are resolved, once per source folder and target.
+    // Resolving can scan the vault, so only links naming this file are resolved, once per source folder and target, with one shared scan.
     const resolved = new Map<string, boolean>()
+    const names = new Map<string, TFile | null>()
+    // Navigation decodes a target twice, and cuts a fragment each time.
+    const clean = (target: string): string => safeDecodeURIComponent(target.split('#', 1)[0] ?? '')
     const leadsHere = (target: string, source: string): boolean => {
-      if (basename(withCrvExtension(safeDecodeURIComponent(target))) !== name) return false
+      if (basename(withCrvExtension(clean(clean(target)))) !== name) return false
       const key = `${source.slice(0, source.lastIndexOf('/') + 1)}\0${target}`
-      const known = resolved.get(key) ?? this.resolve(target, source) === path
+      const known = resolved.get(key) ?? this.resolve(target, source, names) === path
       resolved.set(key, known)
       return known
     }
