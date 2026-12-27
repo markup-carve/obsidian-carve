@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { render as carveToHtml } from '@markup-carve/carve'
-import { extractMetadata, withCrvExtension } from '../dist-test/metadata.js'
+import { extractMetadata, headingIdFromSource, withCrvExtension } from '../dist-test/metadata.js'
 import { renderCarve, rewriteWikiSyntax, safeDecodeURIComponent } from '../dist-test/render.js'
 import { appendOpaqueConstruct, editOpaqueWithPrompts, normalizeVisualHtml, sourceToVisualDocument, updateOpaqueConstruct, visualHtmlToSource } from '../dist-test/wysiwyg.js'
 
@@ -263,4 +263,9 @@ test('metadata takes tags and wikilinks from the document, not from code or comm
 test('a malformed percent sequence decodes to itself instead of throwing', () => {
   assert.equal(safeDecodeURIComponent('50%off'), '50%off')
   assert.equal(safeDecodeURIComponent('%E0%A4%A'), '%E0%A4%A')
+})
+
+test('heading text includes tags, mentions and wiki labels', () => {
+  for (const [source, text] of [['= #work', '#work'], ['= @Mike', '@Mike'], ['= :wiki[Foo|Dept]', 'Dept'], ['= Foo #tag', 'Foo #tag'], ['= *#work* now', '#work now']]) assert.equal(extractMetadata(source).headings[0].text, text)
+  assert.equal(headingIdFromSource('= #work', '#work'), 'work')
 })

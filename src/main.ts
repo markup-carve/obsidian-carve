@@ -55,7 +55,7 @@ export const DEFAULT_SETTINGS: CarveSettings = { defaultMode: 'source', updateLi
 export default class CarvePlugin extends Plugin {
   // Renames are handled one at a time: a scan sees the links the previous one wrote.
   private renameQueue: Promise<void> = Promise.resolve()
-  index = new CarveIndex(this.app)
+  index = new CarveIndex(this.app, (target, sourcePath) => this.resolvedPath(target, sourcePath))
   settings: CarveSettings = { defaultMode: DEFAULT_SETTINGS.defaultMode, updateLinksOnRename: DEFAULT_SETTINGS.updateLinksOnRename, convertPastedHtml: true, reviewAuthorName: '', templatePath: '', newNoteFolder: '', includes: { ...DEFAULT_SETTINGS.includes }, bibliographyPath: '', extensions: { ...DEFAULT_EXTENSIONS } }
   /** The loaded citation library; undefined without one, so no empty pool changes the output. */
   bibliography: CslEntry[] | undefined

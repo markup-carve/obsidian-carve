@@ -333,7 +333,7 @@ export class CarveView extends TextFileView implements HoverParent {
     if (this.mode !== 'source' && this.mode !== 'split') this.setMode('source')
     this.pendingPosition = null
     this.pendingSubpath = null
-    this.placeCaret(Math.min(offset, this.source.length))
+    this.placeCaret(Math.min(offset, this.editor?.state.doc.length ?? 0))
   }
   placeCaret(offset: number): void { this.editor?.dispatch({ selection: { anchor: offset }, scrollIntoView: true }); this.editor?.focus() }
   setViewData(data: string, clear: boolean): void { this.loads++; this.source = data; this.plugin.scheduleStatus(); this.plugin.refreshReview(); if (clear) this.contentEl.empty(); void this.draw() }
