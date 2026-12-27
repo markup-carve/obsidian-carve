@@ -17,12 +17,15 @@ export async function inlineExportImages(root: HTMLElement, resolve: (src: strin
     if (/^(?:https?:|data:)/i.test(src)) continue
     const target = resolve(src, image)
     if (!target) continue
-    if (target.size !== undefined && target.size > IMAGE_LIMIT) { image.setAttribute('src', keptSrc(target.path)); kept++; continue }
+    // An SVG fragment picks a view or symbol of the file, embedded or not.
+    const fragment = /#.*$/s.exec(src)?.[0] ?? ''
+    const keep = (): void => { image.setAttribute('src', keptSrc(target.path) + fragment); kept++ }
+    if (target.size !== undefined && target.size > IMAGE_LIMIT) { keep(); continue }
     try {
       const bytes = new Uint8Array(await readBinary(target.path))
-      if (bytes.byteLength > IMAGE_LIMIT) { image.setAttribute('src', keptSrc(target.path)); kept++; continue }
-      image.setAttribute('src', `data:${target.mime};base64,${base64(bytes)}`)
-    } catch { image.setAttribute('src', keptSrc(target.path)); kept++ }
+      if (bytes.byteLength > IMAGE_LIMIT) { keep(); continue }
+      image.setAttribute('src', `data:${target.mime};base64,${base64(bytes)}${fragment}`)
+    } catch { keep() }
   }
   return kept
 }

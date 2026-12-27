@@ -890,12 +890,13 @@ export class CarveView extends TextFileView implements HoverParent {
       const href = link.getAttribute('href') ?? ''
       if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(href)) continue
       const origin = link.getAttribute(ORIGIN_ATTRIBUTE) ?? this.file?.path ?? ''
-      const hash = href.indexOf('#')
-      const fragment = hash < 0 ? '' : href.slice(hash)
-      const decoded = safeDecodeURIComponent(hash < 0 ? href : href.slice(0, hash))
+      // A `?query` or `#fragment` is not part of the file name; a name holding either has it percent-encoded.
+      const [written] = href.split(/[?#]/, 1)
+      const suffix = href.slice(written.length)
+      const decoded = safeDecodeURIComponent(written)
       const target = this.plugin.resolveWiki(decoded, origin) ?? this.app.metadataCache.getFirstLinkpathDest(decoded, origin)
       const path = target?.path ?? resolveVaultPath(decoded, origin)
-      if (path) link.setAttribute('href', `${encodePathHref(relativeHref(exportPath, path))}${fragment}`)
+      if (path) link.setAttribute('href', `${encodePathHref(relativeHref(exportPath, path))}${suffix}`)
     }
     const files = this.app.vault.getFiles().filter((file) => IMAGE_EXTENSIONS.has(file.extension.toLowerCase()))
     const resources = new Map(files.map((file) => [this.app.vault.getResourcePath(file), file]))
@@ -903,7 +904,7 @@ export class CarveView extends TextFileView implements HoverParent {
       const origin = image.getAttribute(ORIGIN_ATTRIBUTE) ?? image.closest(`[${ORIGIN_ATTRIBUTE}]`)?.getAttribute(ORIGIN_ATTRIBUTE) ?? this.file?.path ?? ''
       // A fragment or query names a part of the file, not the file.
       const path = resolveVaultPath(safeDecodeURIComponent(src.replace(/[?#].*$/s, '')), origin)
-      const file = resources.get(src) ?? (path ? this.app.vault.getAbstractFileByPath(path) : null)
+      const file = resources.get(src.replace(/#.*$/s, '')) ?? (path ? this.app.vault.getAbstractFileByPath(path) : null)
       const targetPath = file instanceof TFile ? file.path : path
       if (!targetPath) return null
       const extension = targetPath.split('.').pop()?.toLowerCase() ?? ''
@@ -1204,7 +1205,7 @@ export class CarveView extends TextFileView implements HoverParent {
       const path = resolveVaultPath(decoded, origin)
       const direct = path ? this.app.vault.getAbstractFileByPath(path) : null
       const file = direct instanceof TFile ? direct : this.app.metadataCache.getFirstLinkpathDest(decoded, origin)
-      if (file) image.setAttribute('src', this.app.vault.getResourcePath(file))
+      if (file) image.setAttribute('src', this.app.vault.getResourcePath(file) + (/#.*$/s.exec(src)?.[0] ?? ''))
     }
   }
 

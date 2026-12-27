@@ -371,14 +371,18 @@ export function markdownToCarve(source: string, options: Options = {}): Conversi
   const escapes: Array<[string, string]> = ['\\[[', '\\[!', '\\]', '\\|', '\\!', '\\#', '\\%'].map((escaped, index) => {
     let token = `CarveEscaped${index}x`
     while (source.includes(token)) token += 'x'
-    // A trailing space keeps the token apart from a wiki link right after it, which the writer would refuse.
-    return [`${token} `, escaped]
+    return [token, escaped]
   })
+  const wikiLinks = [...source.matchAll(/\\.|\[\[(?:\\.|[^[\]\n\\])*\]\](?!\()/g)].filter((match) => match[0].startsWith('[['))
+  let link = 0
   // Only an odd run of backslashes escapes the marker after it; `\\[[` is a literal backslash and a live link.
-  const protectedSource = source.replace(/(\\+)(\[\[|\[!|\]|\||!|#|%)/g, (found, slashes: string, marker: string) => {
+  const protectedSource = source.replace(/(\\+)(\[\[|\[!|\]|\||!|#|%)/g, (found, slashes: string, marker: string, at: number) => {
     if (slashes.length % 2 === 0) return found
     const entry = escapes.find(([, escaped]) => escaped === `\\${marker}`)
-    return entry ? slashes.slice(1) + entry[0] : found
+    if (!entry) return found
+    while (link < wikiLinks.length && wikiLinks[link].index + wikiLinks[link][0].length <= at) link++
+    // The emphasis rules read an escaped mark as punctuation, but emphasis would split the text of a wiki link.
+    return slashes.slice(1) + (link < wikiLinks.length && wikiLinks[link].index < at ? `${entry[0]} ` : `\u2058${entry[0]}\u2058`)
   })
   // Callouts are transformed in source order, so each takes the quote lines from its own marker on.
   const sourceLines = source.split('\n')
@@ -411,5 +415,9 @@ export function markdownToCarve(source: string, options: Options = {}): Conversi
   const rawHtml = (nodes: TreeNode[]): TreeNode[] => nodes.flatMap((node) => [...(node.type === 'raw_block' || node.type === 'raw_inline' ? [node] : []), ...rawHtml(node.children ?? [])])
   for (const node of rawHtml(document.children ?? [])) losses.push(`raw HTML shown as code: ${String(node.value ?? '').trim().slice(0, 40)}`)
   const written = write(document as unknown as Parameters<typeof write>[0])
-  return { source: escapes.reduce((text, [token, escaped]) => text.replaceAll(token, escaped), written), losses }
+  // An image embed's destination carries the token percent-encoded, and there the backslash is not part of the name.
+  const restore = (value: string): string => escapes.reduce((text, [token, escaped]) => text
+    .replace(new RegExp(`%E2%81%98${token}(?:%E2%81%98)?|${token}(?:%E2%81%98|%20)`, 'g'), encodeURIComponent(escaped.slice(1)))
+    .replace(new RegExp(`\\u2058?${token}[\\u2058 ]?`, 'g'), escaped), value)
+  return { source: restore(written), losses: losses.map(restore) }
 }
