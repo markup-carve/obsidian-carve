@@ -5,11 +5,11 @@ import { WIKI_EXTENSIONS, insideRanges, legacyWikiDestinations, wikilinkMatches 
 import { mappedNodes } from './engine.js'
 import { byteToUtf16 } from './engine.js'
 import { countReviewMarks } from './review.js'
-import { tasksFromDocument, type CarveTask } from './tasks.js'
+import { inlineText as visibleText, tasksFromDocument, type CarveTask } from './tasks.js'
 
 export interface CarveHeading { level: number; text: string; line: number; id?: string }
 export interface CarveBlock { id: string; line: number; start: number; end: number; label: string; type: string }
-/** `offset` is the UTF-16 offset of the link in the source, `line` its 1-based line. */
+/** `offset` is the UTF-16 offset of the link, a CRLF counting as one character as in the editor; `line` is its 1-based line. */
 export interface CarveLink { target: string; label: string; embed: boolean; line: number; offset: number }
 export interface CarveMetadata {
   headings: CarveHeading[]
@@ -28,6 +28,7 @@ export interface VaultMetadata extends CarveMetadata {
 }
 
 const inlineText = (nodes: readonly unknown[]): string => (nodes as Inline[]).map((node) => {
+  if (node.type === 'tag' || node.type === 'mention' || (node.type === 'inline_extension' && node.name === 'carve.wiki')) return visibleText([node])
   if ('value' in node && typeof node.value === 'string') return node.value
   if ('content' in node && typeof node.content === 'string') return node.content
   if ('children' in node && Array.isArray(node.children)) return inlineText(node.children)
@@ -109,8 +110,6 @@ function collectTags(node: unknown, tags: string[], linked: (at: number) => bool
   }
 }
 
-const lineAt = (source: string, offset: number): number => { let line = 1; for (let i = source.indexOf('\n'); i !== -1 && i < offset; i = source.indexOf('\n', i + 1)) line++; return line }
-
 /** Local link destinations, without `?query` or `#fragment`; URLs and same-note links stay out. Include paths are kept as written. */
 function collectReferences(source: string, document: DocumentNode): { references: string[]; includes: string[] } {
   const references: string[] = [], includes: string[] = []
@@ -149,9 +148,12 @@ function metadataOf(source: string, document: DocumentNode): CarveMetadata {
   const blocks = blocksFromDocument(document, source)
   const links: CarveLink[] = []
   const matches = wikilinkMatches(source, document)
+  // Matches come in document order, so one forward scan counts the line breaks before each.
+  let line = 1, crlf = 0, next = source.indexOf('\n')
   for (const match of matches) {
+    while (next !== -1 && next < match.start) { line++; if (source[next - 1] === '\r') crlf++; next = source.indexOf('\n', next + 1) }
     const target = match.target.trim()
-    if (target) links.push({ target, label: match.alias.trim() || target, embed: match.embed, line: lineAt(source, match.start), offset: match.start })
+    if (target) links.push({ target, label: match.alias.trim() || target, embed: match.embed, line, offset: match.start - crlf })
   }
   return { headings, blocks, links, ...collectReferences(source, document), ...tagsAndProperties(source, document, matches) }
 }

@@ -631,3 +631,20 @@ test('brackets in wiki targets and aliases are escaped', () => {
   const link = parse(markdownToCarve('[[Note|A[B]]\n').source).children[0].children[0]
   assert.equal(link.type, 'inline_extension')
 })
+
+test('escaped punctuation survives at the end of a block and inside inline markup', () => {
+  for (const [markdown, carve] of [
+    ['Total 50\\%', 'Total 50\\%\n'], ['text \\!', 'text \\!\n'], ['# x\\!', '= x\\!\n'], ['- a\\#', '- a\\#\n'], ['> a\\%', '> a\\%\n'],
+    ['a \\!\nb', 'a \\!\nb\n'], ['\\!\\!', '\\!\\!\n'], ['**a\\!**', '*a\\!*\n'], ['http://a.b/\\#c', '[http://a.b/\\#c](http://a.b/\\#c)\n'],
+    ['foo\\!_important_', 'foo\\!/important/\n'], ['foo\\!__bold__', 'foo\\!*bold*\n'],
+    ['![[image.png|Nice _image_\\!]]', '![Nice _image_\\!](image.png)\n'], ['[[Note|a _b_\\! c]] \\!_d_', ':wiki[Note|a _b_\\! c] \\!/d/\n'],
+    ['[[_hello_\\!]](https://example.com)', '[[/hello/\\!]](https://example.com)\n'], ['![[\\#b]]', '{{ "\\#b.crv" }}\n'],
+    ['a\\![[X]]', 'a\\!:wiki[X]\n'],
+  ]) assert.deepEqual(markdownToCarve(markdown), { source: carve, losses: [] }, markdown)
+})
+
+test('an escape in an embed path leaves no internal token in the note or the report', () => {
+  assert.equal(markdownToCarve('![[p\\#q.png]]').source, '![p\\#q.png](p%23q.png)\n')
+  const sized = markdownToCarve('![[p.png\\|100]]')
+  assert.doesNotMatch(JSON.stringify(sized), /CarveEscaped/)
+})
