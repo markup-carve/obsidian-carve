@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.2.8 (2026-12-30)
+
+Edit note properties, rename tags, query your vault and find open tasks and review marks inside Obsidian. Many fixes make formatting, tables and links safer.
+
+### Breaking
+
+- A saved link to a heading that contains a tag, mention or wiki link now needs the full heading text. Choose the heading again in link completion to update it. (#255)
+
+### Fixes
+
+- **Format document** changes nothing when it would delete text that Carve does not read after a block opener. The notice names the line and the text. Before, that text was deleted. (#254)
+- **Format document** applies a missing or surplus final newline, leaves unchanged lines alone more often, and handles large tables faster. (#258)
+- Table commands follow the parsed table, so pipes in code, escaped pipes and comments no longer damage it. A row or column command that would break a merged cell is refused. (#257)
+- Wrapping a selection in a code fence uses a fence longer than any backtick run inside it. (#257)
+- Links to notes with apostrophes, dashes, dots, parentheses or markup characters in their name open the right note after completion, drag and drop, conversion or a rename. (#262)
+- Converting or renaming a labeled wiki link inside a table keeps the cell in one piece. (#262)
+- Tables and callouts inserted inside a line get their own lines, and the **Embed note** picker offers only `.crv` notes. (#262)
+- Tag search and `carve-query` find tags written in frontmatter as plain text or under `tag`. (#262)
+- The review panel updates itself and changes nothing when the note was edited after the panel was drawn. Clicking a task behind another list marker toggles that task. (#253)
+- Backlinks belong to the note that a link opens. A deleted or renamed note no longer returns to the index. (#255)
+- The outline and heading search include tags, mentions and wiki labels. (#255)
+- Converting a Markdown note keeps escaped punctuation. An unclosed `[[` no longer swallows a later wiki link. (#256)
+- A document that includes more than 128 files expands fully, and the HTML export keeps link queries and SVG fragments. (#256)
+- The new-note template, new-note folder and review author settings are back on Obsidian 1.13 and newer. (#251)
+- Footnotes, extensions, spans, symbols, smart typography and other constructs that looked like plain text are now colored in Source mode, Live Preview and the HTML export. (#261)
+
+### Improvements
+
+- Edit frontmatter properties in the inspector, with a control for each type. (#250)
+- Rename a tag across the vault, see the tasks of all notes in one list, and list the notes with open review marks. (#250)
+- Embed one section of a note, and list notes with a `carve-query` block. (#249)
+- Cite sources from a CSL-JSON library that you choose in the settings. (#249)
+
+**Full Changelog**: https://github.com/markup-carve/obsidian-carve/compare/0.2.7...0.2.8
+
 ## 0.2.7 (2026-12-15)
 
 You can now link directly to a block, browse outgoing links in the inspector, and customize syntax colors in Obsidian.
