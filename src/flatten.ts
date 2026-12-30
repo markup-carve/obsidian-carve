@@ -116,13 +116,20 @@ export function rebaseChildWikilinks(
         const rebased = resolveVaultPath(path, file)
         if (rebased !== null && exists(withCrvExtension(rebased))) {
           const tail = target.slice(path.length)
-          // A written label keeps its source; without one the target was the label.
-          const pipe = wiki.source.body.indexOf('|')
-          const label = pipe < 0 ? literal(target) : wiki.source.body.slice(pipe + 1)
           // The writer takes only its own spelling of the body, which is the one a parse returns.
-          const spelled = parse(`:wiki[${literal(`/${rebased}${tail}`)}|${label}]`, { extensions: WIKI_EXTENSIONS }).children[0]
-          const link = spelled?.type === 'paragraph' ? spelled.children[0] : undefined
-          if (link?.type === 'inline_extension') {
+          const relabel = (label: string): InlineExtensionNode | null => {
+            const block = parse(`:wiki[${literal(`/${rebased}${tail}`)}|${label}]`, { extensions: WIKI_EXTENSIONS }).children[0]
+            const first = block?.type === 'paragraph' ? block.children[0] : undefined
+            return first?.type === 'inline_extension' ? first : null
+          }
+          // A written label keeps its source; without one the target was the label.
+          const fallback = wiki.fallback?.[0]
+          const shown = fallback?.type === 'text' ? fallback.value : target
+          const pipe = wiki.source.body.indexOf('|')
+          const written = pipe < 0 ? null : relabel(wiki.source.body.slice(pipe + 1))
+          // A code span across the separator leaves half of itself in the slice.
+          const link = written && JSON.stringify(written.fallback) === JSON.stringify(wiki.fallback) ? written : relabel(literal(pipe < 0 ? target : shown))
+          if (link) {
             wiki.props = link.props
             wiki.source = link.source
             wiki.fallback = link.fallback

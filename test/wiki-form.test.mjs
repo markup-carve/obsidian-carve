@@ -260,6 +260,7 @@ test('flatten rebases a child link however its target and label are escaped', as
   }
   assert.equal(wikilinkMatches((await flat('see :wiki[A|a\\*b\\*]\n')).text)[0].alias, 'a*b*')
   assert.equal(wikilinkMatches((await flat('see :wiki[A|a\\.\\.\\.b]\n')).text)[0].alias, 'a...b')
+  assert.equal(wikilinkMatches((await flat('see :wiki[A#`p|q`] and `x` z\n')).text)[0].alias, 'q')
   assert.match((await flat('see :wiki[A|:smile: x]\n')).text, /\|:smile: x\]/)
   assert.equal(wikilinkMatches((await flat("see :wiki[A|it's]\n")).text)[0].alias, 'it\u2019s')
 })
