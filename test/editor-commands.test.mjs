@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parse } from '@markup-carve/carve'
-import { commentEdit, embedEdit, fencedBlockEdit, footnoteEdit, headingEdit, horizontalRuleEdit, imageEdit, includeEdit, inlineFormatEdit, linePrefixEdit, linePrefixEdits, linkFormatEdit, listContinuationEdit, listIndentEdit, simpleTableEdit, taskToggleEdit } from '../dist-test/editor-commands.js'
+import { calloutEdit, commentEdit, embedEdit, fencedBlockEdit, footnoteEdit, headingEdit, horizontalRuleEdit, imageEdit, includeEdit, inlineFormatEdit, linePrefixEdit, linePrefixEdits, linkFormatEdit, listContinuationEdit, listIndentEdit, simpleTableEdit, tableInsertEdit, taskToggleEdit } from '../dist-test/editor-commands.js'
 
 function apply(source, changes) {
   for (const change of [...changes].reverse()) source = source.slice(0, change.from) + change.insert + source.slice(change.to)
@@ -438,4 +438,19 @@ test('a code fence holds exactly the selection', () => {
     assert.deepEqual(blocks.map((node) => node.content ?? node.value), [source.slice(from, to).replace(/\n?$/, '\n')])
     assert.equal(apply(source, edit.changes).slice(edit.anchor, edit.head), source.slice(from, to))
   }
+})
+
+test('a callout and a table inserted inside a line stand on lines of their own', () => {
+  const callout = calloutEdit('hello world x', 6, 11)
+  const wrapped = apply('hello world x', callout.changes)
+  assert.equal(wrapped, 'hello \n::: note "Note"\nworld\n:::\n x')
+  assert.equal(wrapped.slice(callout.anchor, callout.head), 'world')
+  assert.deepEqual(parse(wrapped).children.map((node) => node.type), ['paragraph', 'admonition', 'paragraph'])
+  assert.equal(apply('a\nb', calloutEdit('a\nb', 0, 3).changes), '::: note "Note"\na\nb\n:::')
+  const table = tableInsertEdit('hello world', 5, 5)
+  const inserted = apply('hello world', table.changes)
+  assert.equal(inserted, 'hello\n|= Header |= Header |\n|  |  |\n world')
+  assert.equal(inserted.slice(table.anchor, table.head), 'Header')
+  assert.deepEqual(parse(inserted).children.map((node) => node.type), ['paragraph', 'table', 'paragraph'])
+  assert.equal(apply('', tableInsertEdit('', 0, 0).changes), '|= Header |= Header |\n|  |  |')
 })

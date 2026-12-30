@@ -3,7 +3,7 @@ import test from 'node:test'
 import { parse, render } from '@markup-carve/carve'
 import { wikilinks } from '@markup-carve/carve/extensions'
 import { renderCarve, wikilinkMatches } from '../dist-test/render.js'
-import { extractMetadata, headingIdFromSource } from '../dist-test/metadata.js'
+import { extractMetadata, extractVaultMetadata, headingIdFromSource } from '../dist-test/metadata.js'
 import { wikiInsertion } from '../dist-test/wiki-completion.js'
 import { linkFormatEdit } from '../dist-test/editor-commands.js'
 import { INTERNAL_SOURCE_DRAG, convertLegacyWiki, includePathForWikiTarget, preferChangedWikiBuffer, wikiDropFromTransfer, wikiDropSource } from '../dist-test/wiki-convert.js'
@@ -11,7 +11,7 @@ import { rewriteRenamedLinks } from '../dist-test/rename-links.js'
 import { livePresentations } from '../dist-test/live-preview.js'
 import { flattenDocument } from '../dist-test/flatten.js'
 import { renderCarveWithIncludes } from '../dist-test/includes.js'
-import { sourceToVisualDocument } from '../dist-test/wysiwyg.js'
+import { editOpaqueWithPrompts, sourceToVisualDocument } from '../dist-test/wysiwyg.js'
 
 test('a canonical nested target leaves its alias outside the rename span', () => {
   const source = ':wiki[[foo|bar]]'
@@ -175,4 +175,123 @@ test('an unfinished legacy link does not reach a later one', () => {
   assert.deepEqual(wikilinkMatches(source).map(({ target, alias }) => [target, alias]), [['Real', 'link']])
   assert.match(renderCarve(source), /<p>\[\[draft<\/p>\s*<p>See <a href="Real"/)
   for (const line of ['[[draft [[Real]]', '[[a#b [[Real]]', '[[a|b [[Real]]']) assert.deepEqual(wikilinkMatches(line).map(({ target }) => target), ['Real'], line)
+})
+
+test('a backslash escape in a legacy link is not part of its target', () => {
+  for (const [source, target] of [['[[\\/Rooted]]', '/Rooted'], ['[[a\\_b]]', 'a_b'], ['[[\\/Rooted#h\\*x|label]]', '/Rooted']]) {
+    const [match] = wikilinkMatches(source)
+    assert.equal(match.target, target)
+    assert.equal(extractMetadata(source).links[0].target, target)
+    assert.doesNotMatch(renderCarve(source), /%5C/)
+    assert.equal(livePresentations(source, []).find((item) => item.kind === 'widget').target.split('#')[0], target)
+  }
+  assert.equal(convertLegacyWiki('[[\\/Rooted]] and [[A|b\\*c]]').text, ':wiki[/Rooted] and :wiki[A|b\\*c]')
+  assert.match(renderCarve(':wiki[A|b\\*c]'), />b\*c<\/a>/)
+})
+
+test('a labeled legacy link in a table stays one cell when it is converted or renamed', () => {
+  const cells = (text) => parse(text).children[0].children.flatMap((group) => group.children).map((row) => row.children.length)
+  for (const source of ['| [[Old|label]] | b |\n', '| [[Old\\|label]] | b |\n', '|= [[Old|label]] |= b |\n']) {
+    const converted = convertLegacyWiki(source).text
+    assert.match(converted, /:wiki\[Old\\\|label\]/)
+    assert.deepEqual(cells(converted), [2])
+    assert.match(renderCarve(converted), /href="Old"[^>]*>label<\/a>/)
+    const renamed = rewriteRenamedLinks(source, wikilinkMatches(source), 'note.crv', 'Old.crv', 'New.crv', (target) => target === 'Old' ? 'Old.crv' : null, (target) => target === 'New' ? 'New.crv' : null)
+    assert.match(renamed, /:wiki\[New\\\|label\]/)
+    assert.deepEqual(cells(renamed), [2])
+  }
+  assert.equal(convertLegacyWiki('x [[Old\\|label]] y').text, 'x :wiki[Old|label] y')
+})
+
+const PUNCTUATED = ["Don't", 'a -- b', 'wait...', '5 != 6', 'x => y', 'at :smile: time', '100%% sure', 'a *b* c', 'say `x`', '{=x=}', "it's [draft]", 'x /a b/ c', '1 +- 2', 'a_b']
+const wikiTarget = (source) => wikilinkMatches(source)[0].target
+
+test('a file name with quotes, dashes, dots or markup stays the link target', () => {
+  for (const name of PUNCTUATED) {
+    assert.equal(wikiTarget(wikiDropSource(`${name}.crv`)), name, name)
+    assert.equal(wikiTarget(wikiInsertion('[[x', 2, 3, name).insert), name, name)
+    assert.equal(wikiTarget(`:wiki[${wikiInsertion(':wiki[x', 6, 7, name).insert}`), name, name)
+    const renamed = rewriteRenamedLinks('[[Old]] and :wiki[Old|l]', wikilinkMatches('[[Old]] and :wiki[Old|l]'), 'note.crv', 'Old.crv', `${name}.crv`, (target) => target === 'Old' ? 'Old.crv' : null, (target) => target === name ? `${name}.crv` : null)
+    assert.deepEqual(wikilinkMatches(renamed).map(({ target }) => target), [name, name], renamed)
+  }
+  for (const name of ["Don't", 'a -- b', 'wait...', '5 != 6']) assert.equal(wikiTarget(convertLegacyWiki(`[[${name}]]`).text), name)
+  assert.equal(wikiDropSource("Don't.crv"), ":wiki[Don\\'t]")
+  assert.equal(wikiDropSource('notes/2026/Guide v1.2 (draft).crv'), ':wiki[notes/2026/Guide v1.2 (draft)]')
+})
+
+test('a converted table link can still be renamed inside its cell', () => {
+  const source = '| :wiki[Old\\|label] | b |\n'
+  assert.equal(wikiTarget(source), 'Old')
+  const renamed = rewriteRenamedLinks(source, wikilinkMatches(source), 'note.crv', 'Old.crv', 'New.crv', (target) => target === 'Old' ? 'Old.crv' : null, (target) => target === 'New' ? 'New.crv' : null)
+  assert.equal(renamed, '| :wiki[New\\|label] | b |\n')
+  assert.equal(wikiInsertion(source, 8, 11, 'New').insert, 'New')
+  assert.equal(wikiInsertion('| [[Old\\|label]] | b |', 4, 7, 'New').insert, ':wiki[New\\|label]')
+})
+
+test('the visual prompts keep an unchanged label as written', async () => {
+  const keep = (source, answers = []) => editOpaqueWithPrompts({ kind: 'wikilink', source, standalone: false }, (_label, value) => answers.length ? answers.shift() : value)
+  assert.equal(await keep('[[A|\\*b\\*]]'), ':wiki[A|\\*b\\*]')
+  assert.equal(await keep(':wiki[A|\\*b\\*]'), ':wiki[A|\\*b\\*]')
+  assert.equal(await keep(':wiki[Don\\\'t|x]'), ':wiki[Don\\\'t|x]')
+  assert.equal(await keep('[[A\\|b]]'), ':wiki[A\\|b]')
+  assert.equal(await keep(':wiki[A\\|b]', ['New', 'b']), ':wiki[New\\|b]')
+  assert.equal(await keep('[[A|b]]', ['A', '*new*']), ':wiki[A|\\*new\\*]')
+})
+
+test('a task label keeps code that spells the same link', () => {
+  const source = '- [ ] `[[Page|x]]` or [[Page|x]]\n'
+  assert.equal(extractVaultMetadata(source).tasks[0].text, '[[Page|x]] or x')
+})
+
+test('flatten rebases a child link however its target and label are escaped', async () => {
+  const names = ['A', "Don't", 'a -- b', 'x => y', 'wait...', '(draft)']
+  const flat = async (child) => {
+    const files = new Map([['book/sub/child.crv', child], ...names.map((name) => [`book/sub/${name}.crv`, 'Text.\n'])])
+    return flattenDocument('{{ sub/child.crv }}\n', { sourcePath: 'book/root.crv', gateway: { mtime: (path) => files.has(path) ? 1 : null, read: async (path) => files.get(path) } })
+  }
+  for (const name of names) {
+    for (const source of [convertLegacyWiki(`[[${name}]]`).text, convertLegacyWiki(`[[${name}|l]]`).text]) {
+      const result = await flat(`see ${source}\n`)
+      const [match] = wikilinkMatches(result.text)
+      assert.equal(match.target, `/book/sub/${name}`, source)
+      assert.equal(match.alias, source.includes('|') ? 'l' : name, source)
+      assert.equal(result.ambiguous.length, 0)
+    }
+  }
+  assert.equal(wikilinkMatches((await flat('see :wiki[A|a\\*b\\*]\n')).text)[0].alias, 'a*b*')
+  assert.equal(wikilinkMatches((await flat('see :wiki[A|a\\.\\.\\.b]\n')).text)[0].alias, 'a...b')
+  assert.equal(wikilinkMatches((await flat('see :wiki[A#`p|q`] and `x` z\n')).text)[0].alias, 'q')
+  assert.match((await flat('see :wiki[A|:smile: x]\n')).text, /\|:smile: x\]/)
+  assert.equal(wikilinkMatches((await flat("see :wiki[A|it's]\n")).text)[0].alias, 'it\u2019s')
+})
+
+test('escaping a long run of comparison signs stays linear', () => {
+  const started = performance.now()
+  for (const part of ['<', '!<>', '-', '.', '/', ':', '%', '+']) convertLegacyWiki(`[[${part.repeat(60000)}]]`)
+  assert.ok(performance.now() - started < 5000)
+})
+
+test('an escaped fragment, an unchanged target and a heading completion keep the link', async () => {
+  const rename = (source) => rewriteRenamedLinks(source, wikilinkMatches(source), 'note.crv', 'Old.crv', 'New.crv', (target) => target === 'Old' ? 'Old.crv' : null, (target) => target === 'New' ? 'New.crv' : null)
+  assert.deepEqual(wikilinkMatches(rename(':wiki[Old\\#sec|lab]')).map(({ target, fragment, alias }) => [target, fragment, alias]), [['New', '#sec', 'lab']])
+  const keep = (source, answers = []) => editOpaqueWithPrompts({ kind: 'wikilink', source, standalone: false }, (_label, value) => answers.length ? answers.shift() : value)
+  for (const source of [":wiki[Don't|x]", ':wiki[a -- b]', ':wiki[*A*|x]', ':wiki[A\\|b]']) assert.equal(await keep(source), source)
+  assert.equal(await keep(':wiki[A\\|b]', ['A', 'x|y']), ':wiki[A\\|x\\|y]')
+  assert.equal(wikiInsertion("[[Don't#H]]", 8, 9, 'Head', true).insert, ":wiki[Don\\'t#Head]")
+  assert.equal(wikiInsertion('[[a \\-- b#H]]', 10, 11, 'Head', true).insert, ':wiki[a \\-\\- b#Head]')
+  assert.equal(wikiDropSource("![[Don\\'t]]", true), "{{ Don't.crv }}")
+})
+
+test('a task label keeps bracketed code and math next to a link', () => {
+  assert.equal(extractVaultMetadata('- [ ] `[[[Page|x]]` or [[Page|x]]\n').tasks[0].text, '[[[Page|x]] or x')
+  assert.equal(extractVaultMetadata('- [ ] $`[[Page|x]]` or [[Page|x]]\n').tasks[0].text, '[[Page|x]] or x')
+})
+
+test('a backslash in a name, fragment or label survives', async () => {
+  const keep = (source, answers = []) => editOpaqueWithPrompts({ kind: 'wikilink', source, standalone: false }, (_label, value) => answers.length ? answers.shift() : value)
+  for (const source of [':wiki[A#dir\\\\]', ':wiki[C:\\\\]', ':wiki[A#dir\\\\|x]']) assert.equal(await keep(source), source)
+  assert.equal(await keep(':wiki[A#dir\\\\]', ['A#dir\\', 'lab']), ':wiki[A#dir\\\\|lab]')
+  assert.equal(await keep(':wiki[A|b]', ['A', 'x\\/y']), ':wiki[A|x\\\\/y]')
+  assert.equal(wikiInsertion('[[A#x]]', 4, 5, 'Regex \\/ use', true).insert, ':wiki[A#Regex \\\\/ use]')
+  assert.equal(convertLegacyWiki('[[A#a\\\\/b]]').text, ':wiki[A#a\\\\/b]')
 })

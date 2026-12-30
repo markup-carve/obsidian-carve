@@ -34,10 +34,10 @@ On iOS, use Safari's Web Inspector on a Mac.
 
 ## Verification
 
-`npm run test:all` runs renderer, metadata, wikilink, and security tests, checks
-the plugin against the current Obsidian TypeScript API, and produces the
-bundled `main.js` artifact. The example is also exercised interactively in a
-disposable Obsidian vault before release.
+`npm run test:all` checks the syntax palette, runs the renderer, metadata,
+wikilink, and security tests, checks the plugin against the current Obsidian
+TypeScript API, builds the bundled `main.js` artifact, and runs the linters. The
+plugin is also tried by hand in a disposable Obsidian vault before release.
 
 ## Upstream drift
 

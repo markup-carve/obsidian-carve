@@ -10,12 +10,11 @@
  * Carve returns the author's document), so this is a separate, named action
  * rather than a target.
  */
-import { write, type DocumentNode, type InlineExtensionNode } from '@markup-carve/carve'
+import { parse, write, type DocumentNode, type InlineExtensionNode } from '@markup-carve/carve'
 import { WIKI_EXTENSIONS, isFolderRelativeDestination } from './render.js'
 import { convertLegacyWiki } from './wiki-convert.js'
 import { directoryOf, expandForPreview, resolveVaultPath, type IncludeDiagnostic, type PreviewExpansionOptions } from './includes.js'
 import { withCrvExtension } from './metadata.js'
-import { escapeWikiTarget } from './wiki-source.js'
 
 /** Warnings reporting a collision the expansion broke by renaming (spec I5). */
 const RENAME_RULES = ['include-id-rename', 'include-footnote-rename']
@@ -117,14 +116,25 @@ export function rebaseChildWikilinks(
         const rebased = resolveVaultPath(path, file)
         if (rebased !== null && exists(withCrvExtension(rebased))) {
           const tail = target.slice(path.length)
-          // The extension's fallback is the displayed label. A fragment-only
-          // target displays its fragment too, and the writer checks that the
-          // new source body still agrees with this fallback.
+          // The writer takes only its own spelling of the body, which is the one a parse returns.
+          const relabel = (label: string): InlineExtensionNode | null => {
+            const block = parse(`:wiki[${literal(`/${rebased}${tail}`)}|${label}]`, { extensions: WIKI_EXTENSIONS }).children[0]
+            const first = block?.type === 'paragraph' ? block.children[0] : undefined
+            return first?.type === 'inline_extension' ? first : null
+          }
+          // A written label keeps its source; without one the target was the label.
           const fallback = wiki.fallback?.[0]
-          const label = fallback?.type === 'text' ? fallback.value : target
-          wiki.props.target = `/${rebased}${tail}`
-          wiki.source.body = `${escapeWikiTarget(`/${rebased}${tail}`)}|${escapeWikiTarget(label)}`
-          tally.rebased++
+          const shown = fallback?.type === 'text' ? fallback.value : target
+          const pipe = wiki.source.body.indexOf('|')
+          const written = pipe < 0 ? null : relabel(wiki.source.body.slice(pipe + 1))
+          // A code span across the separator leaves half of itself in the slice.
+          const link = written && JSON.stringify(written.fallback) === JSON.stringify(wiki.fallback) ? written : relabel(literal(pipe < 0 ? target : shown))
+          if (link) {
+            wiki.props = link.props
+            wiki.source = link.source
+            wiki.fallback = link.fallback
+            tally.rebased++
+          } else tally.ambiguous.push(path)
         } else tally.ambiguous.push(path)
       }
     }
@@ -134,6 +144,9 @@ export function rebaseChildWikilinks(
   }
   return tally
 }
+
+/** Text that reads back character for character, typography included. */
+const literal = (text: string): string => text.replace(/[!-/:-@[-`{-~]/g, '\\$&')
 
 export function rebaseChildDestinations(node: unknown, sourcePath: string, losses: string[] = [], parentFile?: string): string[] {
   if (node === null || typeof node !== 'object') return losses

@@ -1,5 +1,6 @@
 import { NODE_TYPES, parse, type Block, type Node } from '@markup-carve/carve'
 import { byteToUtf16 } from './engine.js'
+import { encodePathHref } from './export-html.js'
 
 export interface BlockLinkEdit { id: string; label: string; change?: { from: number; insert: string } }
 
@@ -44,6 +45,6 @@ export function blockLinkEdit(source: string, cursor: number): BlockLinkEdit | n
 
 export function blockLink(path: string, target: BlockLinkEdit): string {
   const label = target.label.replace(/[\\[\]]/g, '\\$&')
-  const destination = path.split('/').map(encodeURIComponent).join('/')
+  const destination = encodePathHref(path)
   return `[${label}](/${destination}#${encodeURIComponent(target.id)})`
 }

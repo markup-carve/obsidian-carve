@@ -1,5 +1,5 @@
 import { safeDecodeURIComponent, type WikiMatch } from './render.js'
-import { escapeWikiTarget, includePathToken } from './wiki-source.js'
+import { escapeWikiLabel, escapeWikiTarget, escapeWikiText, includePathToken, unescapePunctuation } from './wiki-source.js'
 import { mappedNodes } from './engine.js'
 import { encodePathHref } from './export-html.js'
 
@@ -39,7 +39,7 @@ export function renamedLinkEdits(source: string, matches: readonly WikiMatch[], 
     const replacement = forms.find((form) => resolveAfter(form, sourcePath) === newPath)
     if (replacement === undefined) continue
     if (match.legacy) {
-      const suffix = `${match.fragment ? `#${escapeWikiTarget(match.fragment.slice(1))}` : ''}${match.alias ? `|${escapeWikiTarget(match.alias)}` : ''}`
+      const suffix = `${match.fragment ? `#${escapeWikiText(match.fragment.slice(1))}` : ''}${match.alias ? `${match.inRow ? '\\' : ''}|${escapeWikiLabel(match.alias)}` : ''}`
       let insert = `:wiki[${escapeWikiTarget(replacement)}${suffix}]${match.embed ? '{embed}' : ''}`
       if (match.embed && !match.alias) {
         const lineStart = source.lastIndexOf('\n', match.start - 1) + 1
@@ -95,7 +95,7 @@ export function renamedLinkEdits(source: string, matches: readonly WikiMatch[], 
         if (form === undefined) continue
         replacement = bare(form)
       }
-      if (rawPath.includes('%') || /[\s()<>#?%]/.test(replacement)) replacement = encodePathHref(replacement).replace(/\(/g, '%28').replace(/\)/g, '%29')
+      if (rawPath.includes('%') || /[\s()<>#?%]/.test(replacement)) replacement = encodePathHref(replacement)
       const original = source.slice(entry.start, entry.end)
       let start = -1
       if (entry.type === 'link_reference_definition') {
@@ -160,4 +160,3 @@ function destinationToken(text: string, start: number): { start: number; text: s
   return at > start ? { start, text: text.slice(start, at) } : null
 }
 
-const unescapePunctuation = (text: string): string => text.replace(/\\([!-/:-@[-`{-~])/g, '$1')

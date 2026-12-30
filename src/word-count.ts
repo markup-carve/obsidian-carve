@@ -7,6 +7,7 @@
  */
 import { NODE_TYPES, type DocumentNode } from '@markup-carve/carve'
 import { byteToUtf16 } from './engine.js'
+import { unescapePunctuation } from './wiki-source.js'
 
 export interface TextCount { words: number; characters: number }
 
@@ -71,8 +72,9 @@ export function textSegments(document: DocumentNode, source: string): Segment[] 
       else if (embed) segments.push({ text: BOUNDARY, from: from + start, to: from + end, block })
       else {
         const labelAt = alias === undefined ? start + 2 : end - 2 - alias.length
-        const label = alias ?? noteName(target)
-        segments.push({ text: label, from: from + labelAt, to: from + labelAt + label.length, block, partial: true })
+        const raw = alias ?? noteName(target)
+        const label = unescapePunctuation(raw)
+        segments.push({ text: label, from: from + labelAt, to: from + labelAt + raw.length, block, partial: label === raw })
       }
       last = end
     }

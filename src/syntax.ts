@@ -179,9 +179,12 @@ class SourceTokenizer {
       const languageIndex = content.findIndex((part) => typeof part !== 'string' && part.type === 'language')
       const language = languageIndex < 0 ? undefined : content[languageIndex] as PrismToken
       if (language && typeof language.content === 'string') this.fenceGrammar = languageGrammar(this.prism, language.content.toLowerCase())
-      let inInfo = languageIndex >= 0
+      // An indented fence keeps its opener as text, cut where a title, a label or attributes begin.
+      const opener = languageIndex < 0 && typeof content[0] === 'string' ? /^([ \t]*)`{3,}[ \t]*([\w-]+)[^\r\n]*$/.exec(content[0]) : null
+      if (opener) this.fenceGrammar = languageGrammar(this.prism, opener[2].toLowerCase())
+      let inInfo = languageIndex >= 0 || opener !== null
       const lineStart = this.text.lastIndexOf('\n', this.at - this.offset - 1) + 1
-      const markerIndent = stream.type === 'code-block-on-marker-line' ? ' '.repeat(this.at - this.offset - lineStart) : ''
+      const markerIndent = stream.type === 'code-block-on-marker-line' ? ' '.repeat(this.at - this.offset - lineStart) : opener?.[1] ?? ''
       for (const [index, part] of content.entries()) {
         if (typeof part === 'string') {
           this.walkCodeText(part, codeClass, this.fenceGrammar, inInfo && index > languageIndex, markerIndent)

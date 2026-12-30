@@ -119,3 +119,16 @@ test('an authored element that looks like a result is never refreshed', () => {
   refreshQueries(root, () => notes)
   assert.equal(root.textContent, 'Authored text')
 })
+
+test('format counts wherever it stands, and fields alone mean a table', () => {
+  assert.equal(evaluateQuery('format: list\nfields: status', notes).format, 'list')
+  assert.equal(evaluateQuery('fields: status\nformat: list', notes).format, 'list')
+  assert.equal(evaluateQuery('fields: status', notes).format, 'table')
+  assert.equal(evaluateQuery('tag: work', notes).format, 'list')
+})
+
+test('a plain string of frontmatter tags is split, in tags and in tag', () => {
+  const tagged = Object.entries({ 'a.crv': 'tags: work, home', 'b.crv': 'tag: "#work/client"', 'c.crv': 'tags: [work, home]', 'd.crv': 'tags: homework' })
+    .map(([path, line]) => [path, extractMetadata(`---\n${line}\n---\n\nText.\n`)])
+  assert.deepEqual(evaluateQuery('tag: work', tagged).rows.map((row) => row.path), ['a.crv', 'b.crv', 'c.crv'])
+})
