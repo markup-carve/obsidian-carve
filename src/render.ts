@@ -2,7 +2,7 @@ import { parse, render, type DocumentNode, type InlineExtensionNode } from '@mar
 import { wikilinks, withExtensions } from '@markup-carve/carve/extensions'
 import { byteToUtf16, mappedNodes, type MappedNode } from './engine.js'
 import { DEFAULT_EXTENSIONS, standardExtensions, type RenderSettings } from './standard-extensions.js'
-import { escapeWikiTarget } from './wiki-source.js'
+import { escapeWikiTarget, legacyWikiText } from './wiki-source.js'
 import { stampTaskOffsets } from './task-preview.js'
 
 /** Raw HTML is deliberately disabled for vault content by default. */
@@ -83,12 +83,13 @@ const LEGACY_WIKI = /(!?)\[\[((?:(?!\[\[)[^\]|#\n])+)(#(?:(?!\[\[)[^\]|\n])+)?(?
 const VERBATIM = new Set(['code', 'code_block', 'math', 'raw_inline', 'raw_block', 'comment', 'escaped_text', 'autolink', 'literal_inline', 'critic_comment', 'link_reference_definition'])
 
 /** A `[[target#fragment|alias]]` the engine reads as text, with UTF-16 offsets. */
-export interface WikiMatch { start: number; end: number; targetStart: number; targetEnd: number; legacy: boolean; embed: boolean; target: string; fragment: string; alias: string }
-interface LegacyMatch { start: number; end: number; embed: boolean; target: string; fragment: string; alias: string }
+export interface WikiMatch { start: number; end: number; targetStart: number; targetEnd: number; legacy: boolean; embed: boolean; target: string; fragment: string; alias: string; inRow: boolean }
+/** `target` and `fragment` are decoded, `rawTarget` and `alias` are source; `inRow` says a bare `|` would split a table cell. */
+interface LegacyMatch { start: number; end: number; embed: boolean; rawTarget: string; target: string; fragment: string; alias: string; inRow: boolean }
 
 interface Span { from: number; to: number }
 
-function collectSpans(node: unknown, toUtf16: (offset: number) => number, text: Span[], verbatim: Span[]): void {
+function collectSpans(node: unknown, toUtf16: (offset: number) => number, text: Span[], verbatim: Span[], rows: Span[]): void {
   if (node === null || typeof node !== 'object') return
   const record = node as { type?: unknown; pos?: { startOffset?: number; endOffset?: number } }
   const pos = record.pos
@@ -98,11 +99,12 @@ function collectSpans(node: unknown, toUtf16: (offset: number) => number, text: 
     // `[[A]]{#id}` parses as a span whose opening bracket is the wikilink's.
     else if (record.type === 'span') text.push({ from: span.from, to: span.from + 1 })
     else if (VERBATIM.has(record.type)) { verbatim.push(span); return }
+    else if (record.type === 'table_row') rows.push(span)
   }
   for (const [key, value] of Object.entries(record)) {
     if (key === 'pos') continue
-    if (Array.isArray(value)) for (const child of value) collectSpans(child, toUtf16, text, verbatim)
-    else if (value !== null && typeof value === 'object') collectSpans(value, toUtf16, text, verbatim)
+    if (Array.isArray(value)) for (const child of value) collectSpans(child, toUtf16, text, verbatim, rows)
+    else if (value !== null && typeof value === 'object') collectSpans(value, toUtf16, text, verbatim, rows)
   }
 }
 
@@ -118,7 +120,9 @@ function legacyMatches(source: string, tree: DocumentNode = parse(source, { posi
   const toUtf16 = byteToUtf16(source)
   const text: Span[] = []
   const verbatim: Span[] = []
-  collectSpans(tree.children, toUtf16, text, verbatim)
+  const rows: Span[] = []
+  collectSpans(tree.children, toUtf16, text, verbatim, rows)
+  const inRow = insideRanges(rows)
   text.sort((a, b) => a.from - b.from)
   verbatim.sort((a, b) => a.from - b.from)
   const matches: LegacyMatch[] = []
@@ -133,14 +137,18 @@ function legacyMatches(source: string, tree: DocumentNode = parse(source, { posi
     let touchesVerbatim = false
     for (let index = v; index < verbatim.length && verbatim[index].from < end; index++) if (verbatim[index].to > start) { touchesVerbatim = true; break }
     if (!inText || touchesVerbatim || escaped(source, start)) continue
-    matches.push({ start, end, embed: match[1] === '!', target: match[2], fragment: match[3] ?? '', alias: match[4] ?? '' })
+    const fragment = match[3] ?? '', alias = match[4] ?? ''
+    matches.push({
+      start, end, embed: match[1] === '!', rawTarget: match[2], alias, inRow: inRow(start),
+      target: legacyWikiText(match[2], alias !== '' && !fragment), fragment: legacyWikiText(fragment, alias !== ''),
+    })
   }
   return matches
 }
 
-function asWikiMatch(match: LegacyMatch): WikiMatch {
+function asWikiMatch({ rawTarget, ...match }: LegacyMatch): WikiMatch {
   const targetStart = match.start + (match.embed ? 3 : 2)
-  return { ...match, targetStart, targetEnd: targetStart + match.target.length, legacy: true }
+  return { ...match, targetStart, targetEnd: targetStart + rawTarget.length, legacy: true }
 }
 
 /** Use the positioned extension node for decoded targets, including escaped `]`. */
@@ -169,6 +177,7 @@ function canonicalWikiMatch(source: string, node: MappedNode): WikiMatch | null 
     target: fragmentAt < 0 ? fullTarget : fullTarget.slice(0, fragmentAt),
     fragment: fragmentAt < 0 ? '' : fullTarget.slice(fragmentAt),
     alias: record.source?.body.includes('|') && fallback?.type === 'text' ? fallback.value : '',
+    inRow: false,
   }
 }
 
@@ -244,11 +253,11 @@ export function rewriteWikiSyntax(source: string, base = ''): string {
   if (!matches.length) return source
   let out = ''
   let at = 0
-  for (const { start, end, embed, target, fragment, alias } of matches) {
+  for (const { start, end, targetStart, targetEnd, embed, target, fragment, alias, inRow } of matches) {
     const clean = target.trim()
     const rebased = base && !clean.startsWith('/') ? `/${base}/${clean}` : clean
-    const label = alias ? `|${alias}` : base ? `|${target}` : ''
-    out += source.slice(at, start) + `:wiki[${escapeWikiTarget(rebased)}${fragment}${label}]${embed ? '{embed}' : ''}`
+    const label = alias || (base ? source.slice(targetStart, targetEnd) : '')
+    out += source.slice(at, start) + `:wiki[${escapeWikiTarget(rebased)}${escapeWikiTarget(fragment)}${label ? `${inRow ? '\\' : ''}|${label}` : ''}]${embed ? '{embed}' : ''}`
     at = end
   }
   return out + source.slice(at)
@@ -257,14 +266,15 @@ export function rewriteWikiSyntax(source: string, base = ''): string {
 /** Compatibility reader for old notes; canonical links still use the standard extension. */
 export function rewriteLegacyForRendering(source: string, base = ''): string {
   if (!source.includes('[[')) return source
-  const matches = source.includes(':wiki[') ? wikilinkMatches(source).filter((match) => match.legacy) : legacyMatches(source)
+  const matches = source.includes(':wiki[') ? wikilinkMatches(source).filter((match) => match.legacy) : legacyMatches(source).map(asWikiMatch)
   let out = ''
   let at = 0
-  for (const { start, end, embed, target, fragment, alias } of matches) {
+  for (const { start, end, targetStart, targetEnd, embed, target, fragment, alias } of matches) {
     const clean = target.trim()
     const rebased = base && !clean.startsWith('/') ? `/${base}/${clean}` : clean
     const href = `${encodePath(rebased)}${fragment ? `#${encodeSegment(fragment.slice(1))}` : ''}`
-    const label = alias || target
+    // The label goes back into Carve source, so it keeps the escapes the target drops.
+    const label = alias || source.slice(targetStart, targetEnd)
     out += source.slice(at, start) + (embed ? `[Embedded: ${label}](${href}){.carve-embed data-carve-embed="${encodePath(rebased)}"}` : `[${label}](${href}){.carve-wikilink}`)
     at = end
   }

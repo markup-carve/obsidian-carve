@@ -266,3 +266,12 @@ test('a + is never a continuation marker in Carve 0.2 (U-122)', () => {
   lacks('> - a\n>+\n> b\n', '+', 'continuation-marker')
   lacks('- a\n  +\nb\n', '+', 'continuation-marker')
 })
+
+test('an indented fence with a title, a label or attributes keeps its language colors', () => {
+  for (const info of ['"Title"', '[Label]', '{#x .foo}']) {
+    const source = `- item\n\n  ${'`'.repeat(3)}ts ${info}\n  const x = 1\n  ${'`'.repeat(3)}\n`
+    assert.match(classesAt(source, 'const'), /carve-lang-keyword/, info)
+    assert.doesNotMatch(classesAt(source, info), /carve-lang-/, info)
+    assert.doesNotMatch(classesAt(source, '`'.repeat(3), 1), /carve-lang-/, info)
+  }
+})

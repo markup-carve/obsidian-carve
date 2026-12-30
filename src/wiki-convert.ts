@@ -1,6 +1,6 @@
 import { wikilinkMatches } from './render.js'
 import { applyLinkEdits, type LinkEdit } from './rename-links.js'
-import { escapeWikiTarget, includePathToken } from './wiki-source.js'
+import { escapeWikiLabel, escapeWikiTarget, includePathToken } from './wiki-source.js'
 import { withCrvExtension } from './metadata.js'
 import { resolveVaultPath } from './includes.js'
 
@@ -55,7 +55,7 @@ export function convertLegacyWiki(source: string, resolveHeadingId?: HeadingIdRe
   for (const match of wikilinkMatches(source)) {
     if (!match.legacy) continue
     if (!match.embed) { if (match.alias) labeled++; else simple++ }
-    const body = `${escapeWikiTarget(match.target)}${escapeWikiTarget(match.fragment)}${match.alias ? `|${escapeWikiTarget(match.alias)}` : ''}`
+    const body = `${escapeWikiTarget(match.target)}${escapeWikiTarget(match.fragment)}${match.alias ? `${match.inRow ? '\\' : ''}|${escapeWikiLabel(match.alias)}` : ''}`
     let insert = `:wiki[${body}]${match.embed ? '{embed}' : ''}`
     if (match.embed) {
       const lineStart = source.lastIndexOf('\n', match.start - 1) + 1

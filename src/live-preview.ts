@@ -4,6 +4,7 @@ import { EditorSelection, EditorState, type Extension, Prec, type SelectionRange
 import { type Command, Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType, keymap } from '@codemirror/view'
 import { openFenceBefore } from './fences.js'
 import type { InlineExtensionNode } from '@markup-carve/carve'
+import { legacyWikiText, unescapePunctuation } from './wiki-source.js'
 
 export type LivePresentation =
   | { kind: 'heading'; from: number; to: number; level: number }
@@ -255,8 +256,10 @@ function presentNodes(
         const end = start + match[0].length
         if (active({ start, end }, selections)) continue
         const embed = match[1] === '!'
-        if (embed) presentations.push({ kind: 'image', at: start, destination: match[2], alt: match[3] ?? match[2] })
-        else presentations.push({ kind: 'widget', at: start, label: `↗ ${match[3] ?? match[2]}`, className: 'carve-live-wikilink', target: match[2] })
+        const target = legacyWikiText(match[2], match[3] !== undefined)
+        const label = match[3] === undefined ? target : unescapePunctuation(match[3])
+        if (embed) presentations.push({ kind: 'image', at: start, destination: target, alt: label })
+        else presentations.push({ kind: 'widget', at: start, label: `↗ ${label}`, className: 'carve-live-wikilink', target })
         presentations.push({ kind: 'hide', from: start, to: end })
       }
       continue

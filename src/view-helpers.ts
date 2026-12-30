@@ -9,12 +9,13 @@ import { outgoingLinks } from './link-audit.js'
 import { resolveVaultPath } from './includes.js'
 import { safeDecodeURIComponent } from './render.js'
 import { drawProperties } from './properties-panel.js'
+import { vaultTags } from './vault-lists.js'
 
 interface CarveSearchEntry { path: string; searchable: string }
 export function showIssueNotice(issues: readonly Diagnostic[]): void { if (issues.length) new Notice(issues.map((entry) => entry.message).join('\n'), 10000) }
 export class CarveSearchModal extends FuzzySuggestModal<CarveSearchEntry> {
   constructor(private plugin: CarvePlugin) { super(plugin.app); this.setPlaceholder('Search Carve files, headings, and tags…') }
-  getItems(): CarveSearchEntry[] { return [...this.plugin.index.all()].map(([path, data]) => ({ path, searchable: `${path} ${data.headings.map((heading) => heading.text).join(' ')} ${data.tags.map((tag) => `#${tag}`).join(' ')}` })) }
+  getItems(): CarveSearchEntry[] { return [...this.plugin.index.all()].map(([path, data]) => ({ path, searchable: `${path} ${data.headings.map((heading) => heading.text).join(' ')} ${vaultTags(new Map([[path, data]])).map((tag) => `#${tag}`).join(' ')}` })) }
   getItemText(item: CarveSearchEntry): string { return item.searchable }
   renderSuggestion(match: FuzzyMatch<CarveSearchEntry>, el: HTMLElement): void { el.createDiv({ text: match.item.path }); el.createDiv({ cls: 'suggestion-note', text: match.item.searchable.slice(match.item.path.length).trim() }) }
   onChooseItem(item: CarveSearchEntry): void { void this.plugin.openCarve(item.path) }

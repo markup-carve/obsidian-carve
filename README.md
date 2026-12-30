@@ -41,11 +41,11 @@ or a sync tool that copies `.obsidian`).
 
 ## Permissions
 
-Carve lists vault files to resolve links, complete wikilinks, find backlinks, update links after a rename, and build its Carve index. It uses the clipboard to copy and paste Carve with its own MIME type, copy a document as one file, copy table cells, and use copy buttons. Nothing leaves your device.
+Carve lists vault files to resolve links, complete wikilinks, find backlinks, update links after a rename, and build its Carve index. It uses the clipboard to copy and paste Carve with its own MIME type, copy a document as one file, copy table cells, and use copy buttons. It also reads the property types Obsidian keeps in `.obsidian/types.json`. Nothing leaves your device.
 
 ## Editing modes
 
-The plugin registers `.crv` as its own view and provides four modes: A note opens in Source mode, ready to type in like a Markdown note; Settings, Carve, **Default view** picks another mode, and a tab that was open before keeps its own. Carve tabs remember the source cursor and scroll position, and the Reading or Live split preview scroll position, across reopenings and navigation history.
+The plugin registers `.crv` as its own view and provides four modes. A note opens in Source mode, ready to type in like a Markdown note; Settings, Carve, **Default view** picks another mode, and a tab that was open before keeps its own. Carve tabs remember the source cursor and scroll position, and the Reading or Live split preview scroll position, across reopenings and navigation history.
 
 - **Reading** renders the document with `@markup-carve/carve` and highlights
   code blocks, `carve` fences included, with Obsidian's Prism.
@@ -83,8 +83,9 @@ formats its own edits.
 Carve tabs reopen in their last view mode. In Source mode, Enter continues ordered
 lists and renumbers following items.
 
-Switch modes with the book, pencil, and columns icons or the matching
-`Carve: Open ... view` commands. On a phone one icon switches between Reading
+Switch modes with the book, pencil, columns, and paintbrush icons, or with the
+commands **Open reading view**, **Open source view**, **Open live split view**,
+and **Open experimental visual editor**. On a phone one icon switches between Reading
 and the last editing mode, and the ⋮ menu lists every mode.
 
 See the [visual editing reference](docs/reference.md#features) for the complete
@@ -175,7 +176,7 @@ The reading view expands contained `{{ path }}` includes by default, relative
 to the current note. Disable this under **Expand includes in the reading view**.
 Traversal outside the vault and include cycles are refused.
 
-Eight commands prepare documents for use elsewhere:
+Nine commands prepare documents for use elsewhere:
 
 - **Copy as a single document** copies flattened Carve.
 - **Export as a self-contained Carve file** writes one flattened document.

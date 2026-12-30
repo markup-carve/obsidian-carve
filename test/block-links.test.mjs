@@ -88,3 +88,8 @@ test('copy link keeps one list item for every marker and task state', () => {
     assert.equal(result.split('\n')[1].includes('>'), source.startsWith('>'), result)
   }
 })
+
+test('a parenthesis in the file name stays inside the link', () => {
+  const link = blockLink('Note 1).crv', { id: 'para', label: 'para' })
+  assert.equal(link, '[para](/Note%201%29.crv#para)')
+})

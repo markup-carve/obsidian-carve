@@ -1,6 +1,7 @@
 import type { DocumentNode } from '@markup-carve/carve'
 import { byteToUtf16 } from './engine.js'
 import { insideRanges } from './render.js'
+import { unescapePunctuation } from './wiki-source.js'
 
 /** The nine task boxes of C2-B-046; `X` reads as `x`. */
 export type TaskState = 'todo' | 'done' | 'in-progress' | 'blocked' | 'canceled' | 'partial' | 'other'
@@ -69,7 +70,7 @@ function label(own: TreeNode | undefined, links: readonly string[]): string {
   if (!own) return ''
   let text = own.type === 'paragraph' || own.type === 'heading' ? inlineText(own.children ?? []).trim() : inlineText([own]).replace(/\s+/g, ' ').trim()
   // A legacy `[[Page#Section|label]]` reads as the reading view shows it: the label, else the page; code keeps its text.
-  for (const link of links) text = text.split(link).join(LEGACY.exec(link)?.[2] || LEGACY.exec(link)?.[1]?.trim() || link)
+  for (const link of links.map(unescapePunctuation)) text = text.split(link).join(LEGACY.exec(link)?.[2] || LEGACY.exec(link)?.[1]?.trim() || link)
   return text
 }
 

@@ -12,7 +12,7 @@ Install Carve from Settings, Community plugins, Browse. The
 
 Use **Carve: Convert Markdown note** on an open Markdown file to create a `.crv` copy beside it and open the copy. **Carve: Convert and replace Markdown note** asks for confirmation, renames the file through Obsidian, and updates its content. Copies take the next free numbered name when needed. The folder menu offers **Convert Markdown notes to Carve** with a preview of losses; it converts Markdown files directly in that folder, without visiting subfolders, and skips files whose `.crv` target exists. Conversion notices report content that the importer could not preserve.
 
-The plugin registers `.crv` as its own Obsidian view and provides four modes: A note opens in Source mode by default; **Default view** in the plugin settings picks Reading, Live split or Visual instead. A tab restored from the last session keeps the mode it had.
+The plugin registers `.crv` as its own Obsidian view and provides four modes. A note opens in Source mode by default; **Default view** in the plugin settings picks Reading, Live split or Visual instead. A tab restored from the last session keeps the mode it had.
 
 - **Reading** renders the document with `@markup-carve/carve` and highlights
   code blocks with Obsidian's bundled Prism, including `carve`/`crv` fences
@@ -25,7 +25,7 @@ The plugin registers `.crv` as its own Obsidian view and provides four modes: A 
   `::: toc` block asks for one, glossary terms, citations, and list tables. Math fences use Obsidian's
   MathJax and Mermaid fences use its bundled Mermaid renderer. The same
   registration applies inside included notes and Visual mode's protected
-  previews. Details and spoilers, tabs and code groups, navigation, glossary
+  previews. Details and spoilers, tabs and code groups, the table of contents, glossary
   and citations, and list tables each have a toggle in plugin settings.
   Heading numbers are available there but off by default. **Quote locale**
   selects the locale glyphs for smart quotation marks; `en` is the default.
@@ -38,7 +38,9 @@ The plugin registers `.crv` as its own Obsidian view and provides four modes: A 
   CSL-JSON file, such as a Better BibTeX export, and keys the note does not
   define resolve against it; they are listed after the directive's own entries.
   The file is read again when it changes. **Citation style** picks `numbered`
-  (`[1]`, the default) or `author-date` (`(Doe 2020)`). In Source, typing after
+  (`[1]`, the default) or `author-date` (`(Doe 2020)`); a key the note defines
+  itself has no author data and keeps its number, as in `(1)`. A key that
+  neither the note nor the library defines stays as written. In Source, typing after
   `:cite[` or after a `;` inside it completes keys, the note's own first.
 
   ```crv
@@ -52,8 +54,9 @@ The plugin registers `.crv` as its own Obsidian view and provides four modes: A 
 - **Source** uses a full CodeMirror 6 editor with Carve highlighting, line
   numbers, search, history, selections, standard editing keys, and semantic
   Live Preview. Highlighting uses the same carve-grammars Prism grammar as the
-  reading view, with wikilinks added and colors taken from the theme's code,
-  link and tag variables. It covers the visible part of a note plus a margin
+  reading view, with wikilinks added. Lists, tasks, tables, definitions,
+  captions and code fence markers use the Carve palette; other tokens use the
+  theme's code, link and tag variables. It covers the visible part of a note plus a margin
   and refreshes shortly after typing stops, so a large note stays responsive. Authored markers hide away from the cursor and reappear exactly
   where they can be edited.
   Wikilink completion starts after legacy `[[` or canonical `:wiki[` and offers
@@ -88,8 +91,9 @@ The plugin registers `.crv` as its own Obsidian view and provides four modes: A 
 Carve tabs reopen in their last view mode. In Source mode, Enter continues Arabic
 numbered lists and renumbers following items at the same indent.
 
-Use the book, pencil, and columns icons in the view header, or the matching
-`Carve: Open … view` commands. On a phone the header has one icon that switches
+Use the book, pencil, columns, and paintbrush icons in the view header, or the
+commands **Open reading view**, **Open source view**, **Open live split view**,
+and **Open experimental visual editor**. On a phone the header has one icon that switches
 between Reading and the last editing mode, so the note title has room; the
 view's ⋮ menu lists all four modes.
 
@@ -126,8 +130,12 @@ around formatted text stays an ordinary Carve link so its formatting survives.
 The Source toolbar has strong, emphasis, strikethrough, superscript, subscript,
 highlight, code, comment, link, embed, image, footnote, paragraph, six heading
 levels, table editing, lists, quote, code fence, callout, include, and rule buttons.
-Its file buttons open a fuzzy picker. The same actions are available as Carve
-commands for hotkeys.
+Its file buttons open a fuzzy picker. **Toggle superscript**, **Toggle
+subscript**, **Toggle comment**, **Insert footnote**, **Insert image**,
+**Include Carve note** and **Embed note** are also commands, so they can have
+hotkeys. The editor has fixed shortcuts for strong (Ctrl/Cmd+B), emphasis
+(Ctrl/Cmd+I), a wiki link (Ctrl/Cmd+K), a task (Ctrl/Cmd+Enter), strikethrough
+(Ctrl/Cmd+Shift+X), highlight (Ctrl/Cmd+Shift+H) and code (Ctrl/Cmd+Shift+C).
 
 The visual toolbar goes beyond default Markdown prose controls with underline,
 strikethrough, highlight, superscript, subscript, all six heading levels,
@@ -190,7 +198,7 @@ rules. Enter also continues a list inside a quote (`> - `), after an attributed
 marker (`-{.c} a`), in a footnote body and in a description list (`:: term` and
 `: def` continue with `: `), repeats the `> ` of a quote line and the `| ` of a
 table row, and writes the closer of a code or colon fence opened on the line
-below the caret. Enter on an empty item or an empty quote line clears it, and
+below the caret. Enter on an empty item of a list or an empty quote line clears it, and
 Enter in the middle of an item's text moves the rest behind the new marker.
 Enter with the caret inside a marker or quote prefix is a plain line break.
 Tab moves an item to the
@@ -310,8 +318,9 @@ keeping link text, titles, attributes, queries, and fragments intact.
 - Source and Live split remember the main cursor and editor scroll position. Reading and Live split remember preview scroll position. Both kinds of position return when the tab reopens or navigation history restores the note; heading links still go to their heading.
 - A standalone `![[Note]]` is written as `{{ Note.crv }}` when the target resolves there; a target elsewhere uses its vault-root path. A heading embed is
   written as `{{ Note.crv#id }}` when the target heading or authored block id
-  resolves. An embed inside a sentence or with an unresolved target uses `:wiki[Note]{embed}`. Includes have
-  a depth limit for cyclic documents.
+  resolves. An embed inside a sentence or with an unresolved target uses `:wiki[Note]{embed}`. An include
+  cycle is refused, and includes nest at most 16 levels deep, embedded notes at
+  most 3.
 - `:wiki[Note#id]{embed}` inside a sentence shows one section, selected by the
   include rule (C2-N-027): the heading or block whose id matches exactly, case
   included, and the blocks under it. A fragment naming a heading's text, as
@@ -342,7 +351,8 @@ keeping link text, titles, attributes, queries, and fragments intact.
   so does text that includes pull in from other notes.
   Obsidian's own word count reads raw source, so it is hidden while a Carve
   note is active.
-- `Carve: Search files, headings, and tags` searches that index.
+- `Carve: Search files, headings, and tags` searches that index, frontmatter
+  tags included.
 - `Carve: Find broken links` lists every wiki link and embed in a Carve note
   whose target the plugin cannot find, with the note and line. Choosing one
   opens the note in Source view (or keeps Live split) with the cursor on the
@@ -367,7 +377,8 @@ keeping link text, titles, attributes, queries, and fragments intact.
   text and entries of the `tags` (or `tag`) frontmatter key change, also nested
   `old/child` entries there; code, comments and other keys do not. Tags in
   headings stay, because links and includes may name a heading by its generated
-  id, and the notice lists those notes. Renaming to
+  id, and so do tags in the label of a reference link that is also its key. The
+  notice lists those notes. Renaming to
   an existing tag merges the two. Open notes are rewritten in the editor, the
   rest on disk, and a notice reports how many notes changed.
 - `Carve: Open task list` opens a side panel with the tasks of every Carve
@@ -391,11 +402,11 @@ split. Each line is `key: value`, and filters combine with AND:
 
 | Key | Meaning |
 |---|---|
-| `tag: work` | the note has the tag, inline `#work` or in a `tags` frontmatter key; `work` also matches `work/client` (repeatable) |
+| `tag: work` | the note has the tag, inline `#work` or in the `tags` (or `tag`) frontmatter key; `work` also matches `work/client` (repeatable) |
 | `folder: Projects` | the note is in that folder or below it (repeatable) |
 | `where: status` | the frontmatter key is set |
-| `where: status = active` / `where: status != active` | a frontmatter value is, or is not, equal; a list matches when any entry does |
-| `sort: due desc` | order by `name`, `path`, `folder`, `tags` or a frontmatter key, `asc` by default; notes without the key come last |
+| `where: status = active` / `where: status != active` | a frontmatter value is, or is not, equal; a list matches when any entry does; `!=` also lists notes without the key |
+| `sort: due desc` | order by `name`, `path`, `folder`, `tags` or a frontmatter key, `asc` by default; notes without the key come last; without `sort`, notes are in path order |
 | `limit: 10` | show at most that many notes |
 | `fields: status, due` | show a table with these columns after the note link |
 | `format: list` or `table` | without `fields`, a list is the default |
@@ -411,21 +422,25 @@ fields: status, due
 
 The result updates when the index changes. Lines starting with `%` are
 comments. A line the query cannot read is shown as an error with its line
-number, and nothing is listed. The query reads only the plugin's own index:
-it never changes a note.
+number, and nothing is listed. A `where` key cannot contain spaces. The query
+reads only the plugin's own index: it never changes a note. HTML export, print
+and slides show the fence as code.
 
 ## Review changes
 
-Carve marks insertions with `{+text+}`, deletions with `{-text-}`, highlights with `{=text=}`, and editorial comments with `{#text#}`. A replacement is a deletion immediately followed by an insertion, such as `{-old-}{+new+}`. Each side can carry its own `{author=Ann datetime=2026-11-20T10:00Z}` block. The review author setting adds that metadata to new suggestions and replies.
+Carve marks insertions with `{+text+}`, deletions with `{-text-}`, highlights with `{=text=}`, and editorial comments with `{#text#}`. A replacement is a deletion immediately followed by an insertion, such as `{-old-}{+new+}`. Each side can carry its own `{author=Ann datetime=2026-11-20T10:00Z}` block. The **Review author name** setting adds that metadata to new suggestions and replies.
 
 Use **Open review panel** to show changes and comments for the active note in the right sidebar. The panel shows source text, metadata, and replies. A reply is an editorial comment glued directly after the change or comment it answers, so it stays readable in any Carve tool. Select a card to jump to its source range. Accept or reject a change, resolve a comment, or reply in the card. Resolving a comment also unwraps its highlighted anchor. These edits use the editor undo history in Source and Live split. Reading view saves edits through the note view. Visual mode shows cards without edit controls; switch to Source or Live split to review. If the note changed after the panel was drawn, a click updates the panel instead of editing the note, and a notice asks you to try again. The panel follows the most recent note in the main area and empties when that is not a Carve note.
 
-Source and Live split offer **Accept change at cursor**, **Reject change at cursor**, **Next change**, **Previous change**, **Accept all changes**, **Reject all changes**, **Suggest deletion**, **Suggest replacement**, **Suggest insertion**, and **Add comment**. The all commands ask for confirmation with the change count and also resolve changes nested inside other changes. Suggestion commands select editable text inside the new mark. They refuse a selection that spans a blank line, contains the mark's own closer, such as `-}` for a deletion, or ends in a backslash, because escaping it would change the text once the mark is accepted or rejected.
+Source and Live split offer **Accept change at cursor**, **Reject change at cursor**, **Next change**, **Previous change**, **Accept all changes**, **Reject all changes**, **Suggest deletion**, **Suggest replacement**, **Suggest insertion**, and **Add comment**. The all commands ask for confirmation with the change count and also resolve changes nested inside other changes. Suggestion commands select editable text inside the new mark; **Suggest deletion** puts the cursor after it. They refuse a selection that spans a blank line, contains the mark's own closer, such as `-}` for a deletion, or ends in a backslash, because escaping it would change the text once the mark is accepted or rejected.
 
 ## Includes
 
 The reading view expands `{{ path }}` include directives (PART 9 section 19),
-replacing each one with the file it names.
+replacing each one with the file it names. A directive is a block of its own,
+also inside a list item or a quote. Inside a sentence, or directly below a line
+of a paragraph, `{{ path }}` stays text without a warning; use
+`:wiki[Note]{embed}` there.
 
 - **On by default.** Turn it off under Settings, Community plugins, Carve,
   *Expand includes in the reading view*; the directive then renders as the text
@@ -458,20 +473,8 @@ replacing each one with the file it names.
   ctrl/cmd-click inside expanded content - or click it and run the same
   command - to open the file that wrote it.
 
-  What that reaches depends on what the child contributed, not on how the
-  directive was spelled:
-
-  - **A directive standing as its own block** marks the whole region it
-    produced, so a click anywhere inside it jumps - a run of plain text
-    included. This is the usual way to write one.
-  - **A directive expanded mid-sentence** marks only what the child rendered
-    as an element: emphasis, strong, a code span, a footnote reference, a link
-    whose destination is relative to its own folder.
-  - **A mid-sentence directive whose child is only plain text** marks nothing,
-    and cannot. Its text is attributed while the document is being assembled,
-    but the pass that prepares the document for rendering merges it back into
-    the surrounding sentence, and a run of text has no element to carry the
-    mark.
+  - The directive marks the whole region it produced, so a click anywhere
+    inside it jumps, a run of plain text included.
   - A link that names its target without a folder - an absolute URL,
     `/vault-root`, a bare `#fragment` - is never marked, on any path, because
     the file it was written in cannot change where it points. A child's
@@ -484,10 +487,6 @@ replacing each one with the file it names.
   that wrote it. `Carve: Open the included file` is the one that always means
   "go to the file this came from", so on a link or a footnote reference, click
   it first and then run the command.
-
-  A mid-sentence directive whose target holds BLOCK content - an image on its
-  own line, a list, a table - is not expanded at all. It stays literal and
-  says so above the document, rather than half-expanding.
 
 ### Flatten: export and copy one self-contained document
 
@@ -503,8 +502,8 @@ inlined, which is what `carve flatten` does at the command line.
 Both read their targets through the vault and derive the destination from the
 open file's own vault path, so the export is contained by construction.
 
-Three consequences are reported when the command finishes, because none of them
-is visible in the result:
+Four consequences are not visible in the result. The notice names the first and
+the last when the command finishes:
 
 - **The output is canonical Carve.** Parent and children both go through the
   writer, so formatting is normalized rather than preserved. Legacy wiki links
@@ -513,10 +512,11 @@ is visible in the result:
 - **Colliding ids are kept.** Carve 0.2 renames no ids, so an explicit heading
   id or footnote label a child shares with the parent stays in both places,
   as it does in the expanded original.
+- **Frontmatter of included files is left out.** The note keeps its own.
 - **A child's wikilinks are respelled from the vault root.** `:wiki[Sibling]`
   written in `book/sub/child.crv` names `book/sub/Sibling`; sitting in
   `book/root.flat.crv` the same text reads as `book/Sibling`. It becomes
-  `:wiki[book/sub/Sibling|Sibling]`, which is the file the child meant and the
+  `:wiki[/book/sub/Sibling|Sibling]`, which is the file the child meant and the
   label the child showed. It stays wiki syntax, so Obsidian's own renaming and
   backlinks keep working on it.
 

@@ -39,9 +39,9 @@ export function relativeHref(from: string, to: string): string {
   return [...base.slice(common).map(() => '..'), ...target.slice(common)].join('/')
 }
 
-/** Percent-encode each path segment, so `#`, `?` and `%` in a file name stay part of the path. */
+/** Percent-encode each path segment, so `#`, `?`, `%` and an unpaired parenthesis in a file name stay part of the path. */
 export function encodePathHref(path: string): string {
-  return path.split('/').map((segment) => segment === '..' ? segment : encodeURIComponent(segment)).join('/')
+  return path.split('/').map((segment) => segment === '..' ? segment : encodeURIComponent(segment).replaceAll('(', '%28').replaceAll(')', '%29')).join('/')
 }
 
 export function freeHtmlPath(sourcePath: string, exists: (path: string) => boolean): string | null {

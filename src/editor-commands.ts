@@ -175,15 +175,20 @@ export function linePrefixEdits(source: string, from: number, to: number, kind: 
   return { changes, anchor: first, head: first }
 }
 
+/** Line breaks that keep a block inserted over `from`-`to` apart from text on the same line. */
+function ownLines(source: string, from: number, to: number): { lead: string; tail: string } {
+  return { lead: from > 0 && source[from - 1] !== '\n' ? '\n' : '', tail: to < source.length && !/[\r\n]/.test(source[to]) ? '\n' : '' }
+}
+
 export function fencedBlockEdit(source: string, from: number, to: number, language = ''): FormatEdit {
   const selected = source.slice(from, to)
   let ticks = 3
   for (const [run] of selected.matchAll(/`+/g)) ticks = Math.max(ticks, run.length + 1)
   const fence = '`'.repeat(ticks)
   // Text beside a fence would keep it from being one, and indentation before the opener is cut from the code.
-  const lead = from > 0 && source[from - 1] !== '\n' ? '\n' : ''
+  const { lead, tail } = ownLines(source, from, to)
   const open = `${lead}${fence}${language}\n`
-  const close = `${selected.endsWith('\n') ? '' : '\n'}${fence}${to < source.length && !/[\r\n]/.test(source[to]) ? '\n' : ''}`
+  const close = `${selected.endsWith('\n') ? '' : '\n'}${fence}${tail}`
   return { changes: [{ from, to: from, insert: open }, { from: to, to, insert: close }], anchor: from + open.length, head: to + open.length }
 }
 
@@ -233,7 +238,7 @@ export function imageEdit(source: string, from: number, to: number, notePath: st
   const folder = notePath.slice(0, notePath.lastIndexOf('/') + 1)
   const path = imagePath.startsWith(folder) ? imagePath.slice(folder.length) : `/${imagePath}`
   const alt = (source.slice(from, to) || imagePath.split('/').at(-1)!.replace(/\.[^.]+$/, '')).replace(/[\\[\]]/g, '\\$&')
-  const insert = `![${alt}](${encodePathHref(path).replace(/\(/g, '%28').replace(/\)/g, '%29')})`
+  const insert = `![${alt}](${encodePathHref(path)})`
   return { changes: [{ from, to, insert }], anchor: from + insert.length, head: from + insert.length }
 }
 
@@ -311,19 +316,31 @@ function keptCaret(view: EditorView, changes: FormatEdit["changes"]): EditorSele
   return EditorSelection.single(view.state.changes(changes).mapPos(view.state.selection.main.head, 1))
 }
 
+/** A header and one empty row on lines of their own, with the first header selected. */
+export function tableInsertEdit(source: string, from: number, to: number): FormatEdit {
+  const { lead, tail } = ownLines(source, from, to)
+  const anchor = from + lead.length + 3
+  return { changes: [{ from, to, insert: `${lead}|= Header |= Header |\n|  |  |${tail}` }], anchor, head: anchor + 6 }
+}
+
+export function calloutEdit(source: string, from: number, to: number): FormatEdit {
+  const { lead, tail } = ownLines(source, from, to)
+  const open = `${lead}::: note "Note"\n`
+  const close = `${source.slice(from, to).endsWith('\n') ? '' : '\n'}:::${tail}`
+  return { changes: [{ from, to: from, insert: open }, { from: to, to, insert: close }], anchor: from + open.length, head: to + open.length }
+}
+
 export const insertSimpleTable: Command = (view): boolean => {
   const selection = view.state.selection.main
-  const table = '|= Header |= Header |\n|  |  |'
-  view.dispatch({ changes: { from: selection.from, to: selection.to, insert: table }, selection: EditorSelection.single(selection.from + 3, selection.from + 9), scrollIntoView: true })
+  const edit = tableInsertEdit(view.state.doc.toString(), selection.from, selection.to)
+  view.dispatch({ changes: edit.changes, selection: EditorSelection.single(edit.anchor, edit.head), scrollIntoView: true })
   return true
 }
 
 export const wrapCallout: Command = (view): boolean => {
   const selection = view.state.selection.main
-  const selected = view.state.sliceDoc(selection.from, selection.to)
-  const open = '::: note "Note"\n'
-  const close = `${selected.endsWith('\n') ? '' : '\n'}:::`
-  view.dispatch({ changes: [{ from: selection.from, insert: open }, { from: selection.to, insert: close }], selection: EditorSelection.single(selection.from + open.length, selection.to + open.length), scrollIntoView: true })
+  const edit = calloutEdit(view.state.doc.toString(), selection.from, selection.to)
+  view.dispatch({ changes: edit.changes, selection: EditorSelection.single(edit.anchor, edit.head), scrollIntoView: true })
   return true
 }
 

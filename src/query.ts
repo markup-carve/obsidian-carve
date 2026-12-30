@@ -17,7 +17,8 @@ export interface CarveQuery {
   sort: { field: string; descending: boolean } | null
   limit: number | null
   fields: string[]
-  format: 'list' | 'table'
+  /** Null until a `format` line sets it. */
+  format: 'list' | 'table' | null
 }
 export interface QueryRow { path: string; name: string; values: string[] }
 export interface QueryResult { columns: string[]; rows: QueryRow[]; format: 'list' | 'table'; errors: string[] }
@@ -44,7 +45,7 @@ function addLine(query: CarveQuery, key: string, value: string): string | null {
       if (!/^\d+$/.test(value)) return `limit: expected a whole number, got "${value}"`
       query.limit = Number(value)
       return null
-    case 'fields': query.fields = value.split(',').map((field) => field.trim()).filter(Boolean); query.format = 'table'; return null
+    case 'fields': query.fields = value.split(',').map((field) => field.trim()).filter(Boolean); return null
     case 'format':
       if (value !== 'list' && value !== 'table') return `format: expected "list" or "table", got "${value}"`
       query.format = value
@@ -54,7 +55,7 @@ function addLine(query: CarveQuery, key: string, value: string): string | null {
 }
 
 export function parseQuery(text: string): { query: CarveQuery; errors: string[] } {
-  const query: CarveQuery = { tags: [], folders: [], where: [], sort: null, limit: null, fields: [], format: 'list' }
+  const query: CarveQuery = { tags: [], folders: [], where: [], sort: null, limit: null, fields: [], format: null }
   const errors: string[] = []
   for (const [index, raw] of text.split('\n').entries()) {
     const line = raw.trim()
@@ -84,9 +85,10 @@ function scalars(value: unknown, path = new Set<unknown>()): string[] {
   try { return [JSON.stringify(value)] } catch { return [] }
 }
 
-/** Inline `#tags` and a `tags` frontmatter key, lower-cased. */
+/** Inline `#tags` and the `tags` or `tag` frontmatter key, lower-cased; a plain string can hold several tags. */
 function noteTags(data: CarveMetadata): string[] {
-  return [...data.tags, ...scalars(data.properties.tags)].map((tag) => tag.replace(/^#/, '').toLocaleLowerCase())
+  const listed = [data.properties.tags, data.properties.tag].flatMap((value) => typeof value === 'string' ? value.split(/[,\s]+/).filter(Boolean) : scalars(value))
+  return [...data.tags, ...listed].map((tag) => tag.replace(/^#/, '').toLocaleLowerCase())
 }
 
 /** The text of `field` for a note: a built-in field first, then a frontmatter key. */
@@ -129,7 +131,7 @@ export function runQuery(query: CarveQuery, notes: Iterable<readonly [string, Ca
 
 export function evaluateQuery(text: string, notes: Iterable<readonly [string, CarveMetadata]>): QueryResult {
   const { query, errors } = parseQuery(text)
-  return { columns: query.fields, rows: errors.length ? [] : runQuery(query, notes), format: query.format, errors }
+  return { columns: query.fields, rows: errors.length ? [] : runQuery(query, notes), format: query.format ?? (query.fields.length ? 'table' : 'list'), errors }
 }
 
 const encodePath = (path: string): string => path.split('/').map((segment) => encodeURIComponent(segment)).join('/')

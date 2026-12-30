@@ -217,7 +217,7 @@ export class CarveView extends TextFileView implements HoverParent {
   }
   pickSourceFile(kind: 'image' | 'include' | 'embed'): boolean {
     if (!this.editor || !this.file || (this.mode !== 'source' && this.mode !== 'split')) return false
-    const files = this.app.vault.getFiles().filter((file) => kind === 'image' ? IMAGE_EXTENSIONS.has(file.extension.toLowerCase()) : kind === 'include' ? file.extension === 'crv' && file.path !== this.file?.path : file.extension === 'crv' || file.extension === 'md')
+    const files = this.app.vault.getFiles().filter((file) => kind === 'image' ? IMAGE_EXTENSIONS.has(file.extension.toLowerCase()) : file.extension === 'crv' && (kind === 'embed' || file.path !== this.file?.path))
     new FilePicker(this.app, files, (file) => {
       const view = this.editor
       if (!view) return

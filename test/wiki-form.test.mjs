@@ -176,3 +176,29 @@ test('an unfinished legacy link does not reach a later one', () => {
   assert.match(renderCarve(source), /<p>\[\[draft<\/p>\s*<p>See <a href="Real"/)
   for (const line of ['[[draft [[Real]]', '[[a#b [[Real]]', '[[a|b [[Real]]']) assert.deepEqual(wikilinkMatches(line).map(({ target }) => target), ['Real'], line)
 })
+
+test('a backslash escape in a legacy link is not part of its target', () => {
+  for (const [source, target] of [['[[\\/Rooted]]', '/Rooted'], ['[[a\\_b]]', 'a_b'], ['[[\\/Rooted#h\\*x|label]]', '/Rooted']]) {
+    const [match] = wikilinkMatches(source)
+    assert.equal(match.target, target)
+    assert.equal(extractMetadata(source).links[0].target, target)
+    assert.doesNotMatch(renderCarve(source), /%5C/)
+    assert.equal(livePresentations(source, []).find((item) => item.kind === 'widget').target.split('#')[0], target)
+  }
+  assert.equal(convertLegacyWiki('[[\\/Rooted]] and [[A|b\\*c]]').text, ':wiki[/Rooted] and :wiki[A|b\\*c]')
+  assert.match(renderCarve(':wiki[A|b\\*c]'), />b\*c<\/a>/)
+})
+
+test('a labeled legacy link in a table stays one cell when it is converted or renamed', () => {
+  const cells = (text) => parse(text).children[0].children.flatMap((group) => group.children).map((row) => row.children.length)
+  for (const source of ['| [[Old|label]] | b |\n', '| [[Old\\|label]] | b |\n', '|= [[Old|label]] |= b |\n']) {
+    const converted = convertLegacyWiki(source).text
+    assert.match(converted, /:wiki\[Old\\\|label\]/)
+    assert.deepEqual(cells(converted), [2])
+    assert.match(renderCarve(converted), /href="Old"[^>]*>label<\/a>/)
+    const renamed = rewriteRenamedLinks(source, wikilinkMatches(source), 'note.crv', 'Old.crv', 'New.crv', (target) => target === 'Old' ? 'Old.crv' : null, (target) => target === 'New' ? 'New.crv' : null)
+    assert.match(renamed, /:wiki\[New\\\|label\]/)
+    assert.deepEqual(cells(renamed), [2])
+  }
+  assert.equal(convertLegacyWiki('x [[Old\\|label]] y').text, 'x :wiki[Old|label] y')
+})

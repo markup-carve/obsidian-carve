@@ -6,7 +6,7 @@ import { splitFrontmatter } from './frontmatter.js'
 import { renderCarve } from './render.js'
 import type { RenderSettings } from './standard-extensions.js'
 import { parseTrustedHtml } from './dom-html.js'
-import { escapeWikiTarget, includePathToken } from './wiki-source.js'
+import { escapeWikiTarget, includePathToken, legacyWikiText, unescapePunctuation } from './wiki-source.js'
 
 export interface VisualDocument {
   frontmatter: string
@@ -69,8 +69,8 @@ export async function editOpaqueWithPrompts(item: OpaqueConstruct, requestText: 
     }
     const old = /^(!?)\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/.exec(item.source)
     if (old) {
-      const target = await requestText('Note target', old[2]); if (target === null) return null
-      const label = await requestText('Display label (empty uses target)', old[3] ?? ''); if (label === null) return null
+      const target = await requestText('Note target', legacyWikiText(old[2], old[3] !== undefined)); if (target === null) return null
+      const label = await requestText('Display label (empty uses target)', unescapePunctuation(old[3] ?? '')); if (label === null) return null
       if (old[1] && item.standalone && !label && !target.includes('#')) return `{{ ${includePathToken(withCrvExtension(target))} }}`
       return `:wiki[${escapeWikiTarget(target)}${label ? `|${escapeWikiTarget(label)}` : ''}]${old[1] ? '{embed}' : ''}`
     }
