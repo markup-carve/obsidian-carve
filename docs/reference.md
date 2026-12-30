@@ -423,8 +423,9 @@ fields: status, due
 The result updates when the index changes. Lines starting with `%` are
 comments. A line the query cannot read is shown as an error with its line
 number, and nothing is listed. A `where` key cannot contain spaces. The query
-reads only the plugin's own index: it never changes a note. HTML export, print
-and slides show the fence as code.
+reads only the plugin's own index: it never changes a note. Slides show the
+result too, as it was when they were drawn. HTML export and print show the
+fence as code.
 
 ## Review changes
 

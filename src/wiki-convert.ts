@@ -83,7 +83,7 @@ export function wikiDropSource(text: string, standalone = false, resolveHeadingI
     if (legacy[1] && standalone && !legacy[2].includes('|')) {
       const hash = legacy[2].indexOf('#')
       const target = hash < 0 ? legacy[2] : legacy[2].slice(0, hash)
-      const include = includeForTarget(target, hash < 0 ? '' : legacy[2].slice(hash), resolveHeadingId, resolveIncludePath)
+      const include = includeForTarget(legacyWikiText(target, false), hash < 0 ? '' : legacyWikiText(legacy[2].slice(hash), false), resolveHeadingId, resolveIncludePath)
       if (include !== null) return include
     }
     const pipe = legacy[2].indexOf('|')

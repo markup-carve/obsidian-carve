@@ -10,12 +10,11 @@
  * Carve returns the author's document), so this is a separate, named action
  * rather than a target.
  */
-import { write, type DocumentNode, type InlineExtensionNode } from '@markup-carve/carve'
+import { parse, write, type DocumentNode, type InlineExtensionNode } from '@markup-carve/carve'
 import { WIKI_EXTENSIONS, isFolderRelativeDestination } from './render.js'
 import { convertLegacyWiki } from './wiki-convert.js'
 import { directoryOf, expandForPreview, resolveVaultPath, type IncludeDiagnostic, type PreviewExpansionOptions } from './includes.js'
 import { withCrvExtension } from './metadata.js'
-import { escapeWikiTarget, escapeWikiText } from './wiki-source.js'
 
 /** Warnings reporting a collision the expansion broke by renaming (spec I5). */
 const RENAME_RULES = ['include-id-rename', 'include-footnote-rename']
@@ -122,9 +121,15 @@ export function rebaseChildWikilinks(
           // new source body still agrees with this fallback.
           const fallback = wiki.fallback?.[0]
           const label = fallback?.type === 'text' ? fallback.value : target
-          wiki.props.target = `/${rebased}${tail}`
-          wiki.source.body = `${escapeWikiTarget(`/${rebased}${tail}`)}|${escapeWikiText(label)}`
-          tally.rebased++
+          // The writer takes only its own spelling of the body, which is the one a parse returns.
+          const spelled = parse(`:wiki[${literal(`/${rebased}${tail}`)}|${literal(label)}]`, { extensions: WIKI_EXTENSIONS }).children[0]
+          const link = spelled?.type === 'paragraph' ? spelled.children[0] : undefined
+          if (link?.type === 'inline_extension') {
+            wiki.props = link.props
+            wiki.source = link.source
+            wiki.fallback = link.fallback
+            tally.rebased++
+          } else tally.ambiguous.push(path)
         } else tally.ambiguous.push(path)
       }
     }
@@ -134,6 +139,9 @@ export function rebaseChildWikilinks(
   }
   return tally
 }
+
+/** Text that reads back character for character, typography included. */
+const literal = (text: string): string => text.replace(/[!-/:-@[-`{-~]/g, '\\$&')
 
 export function rebaseChildDestinations(node: unknown, sourcePath: string, losses: string[] = [], parentFile?: string): string[] {
   if (node === null || typeof node !== 'object') return losses

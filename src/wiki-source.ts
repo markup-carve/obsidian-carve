@@ -34,7 +34,7 @@ export function escapeWikiText(text: string): string {
 export function escapeWikiTarget(target: string): string {
   const hash = target.indexOf('#')
   const path = hash < 0 ? target : target.slice(0, hash)
-  const escaped = escapeClosingSlashes(path).replace(/\\\/|[\\[\]`*{}'"]|--+|\.{3,}|[<>!=]*=[=>]*|\+-|%%+|\/\/+|:(?=[^\s:]+:)/g, (part) => part === '\\/' ? part : escapeAll(part))
+  const escaped = escapeClosingSlashes(path).replace(/\\\/|[\\[\]`*{}'"]|--+|\.{3,}|[<>!=]{2,}|\+-|%%+|\/\/+|:(?=[^\s:]+:)/g, (part) => part === '\\/' ? part : escapeAll(part))
   return hash < 0 ? escaped : `${escaped}#${escapeWikiText(target.slice(hash + 1))}`
 }
 

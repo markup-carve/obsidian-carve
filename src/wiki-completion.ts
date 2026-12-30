@@ -1,6 +1,6 @@
 import { mappedNodes } from './engine.js'
 import { openFenceBefore } from './fences.js'
-import { escapeWikiLabel, escapeWikiTarget, escapeWikiText, includePathToken, unescapePunctuation } from './wiki-source.js'
+import { escapeWikiLabel, escapeWikiTarget, escapeWikiText, includePathToken, legacyWikiText, unescapePunctuation } from './wiki-source.js'
 import { withCrvExtension } from './metadata.js'
 
 export interface WikiFile { path: string; extension: string }
@@ -106,7 +106,8 @@ export function wikiInsertion(source: string, from: number, to: number, value: s
   if (!legacy) return { from, to: end, insert: replacement, cursor: from + escaped.length + (hasClose ? close.length : hasContinuation ? 0 : close.length) }
   const start = legacyOpen > 0 && source[legacyOpen - 1] === '!' ? legacyOpen - 1 : legacyOpen
   const embed = start < legacyOpen
-  const prefix = source.slice(start, from).replace(/^!?\[\[/, ':wiki[')
+  const written = source.slice(legacyOpen + 2, from)
+  const prefix = `:wiki[${heading ? `${escapeWikiTarget(legacyWikiText(written.replace(/#.*$/, ''), false))}#` : written}`
   const lineEnd = source.indexOf('\n', end)
   const limit = lineEnd < 0 ? source.length : lineEnd
   const foundClose = source.indexOf(']]', end)
@@ -120,7 +121,7 @@ export function wikiInsertion(source: string, from: number, to: number, value: s
   const insert = `${prefix}${escaped}${suffix}${embed ? '{embed}' : ''}`
   const replacedEnd = hasClose ? end + 2 : continuation ? legacyClose >= 0 ? legacyClose + 2 : limit : end
   if (embed && !source.slice(source.lastIndexOf('\n', start - 1) + 1, start).trim() && !source.slice(replacedEnd, limit).trim() && !alias) {
-    const target = heading ? source.slice(legacyOpen + 2, from).split('#', 1)[0] : value
+    const target = heading ? legacyWikiText(written.split('#', 1)[0], false) : value
     const fragmentId = heading ? headingId : fragment.startsWith('#') ? undefined : ''
     if (fragmentId !== undefined) {
       const include = `{{ ${includePathToken(includePath ?? withCrvExtension(target))}${fragmentId ? `#${fragmentId}` : ''} }}`

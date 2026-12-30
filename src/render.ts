@@ -162,8 +162,8 @@ function canonicalWikiMatch(source: string, node: MappedNode): WikiMatch | null 
   let depth = 1
   while (targetEnd < node.end) {
     const char = source[targetEnd]
-    // In a table cell the separator is spelled `\|`; the backslash belongs to it.
-    if (char === '\\' && source[targetEnd + 1] === '|') break
+    // The target also ends at an escaped separator: `\|` in a table cell, and `\#`, which reads as `#`.
+    if (char === '\\' && /[|#]/.test(source[targetEnd + 1] ?? '')) break
     if (char === '\\' && /[!-/:-@[-`{-~]/.test(source[targetEnd + 1] ?? '')) { targetEnd += 2; continue }
     if (char === '[') depth++
     else if (char === ']') { depth--; if (depth === 0) break }

@@ -61,13 +61,14 @@ export async function editOpaqueWithPrompts(item: OpaqueConstruct, requestText: 
     if (match) return one('Math expression', match[2], (value) => `${match[1]}${value}${match[3]}`)
   }
   if (item.kind === 'wikilink' || item.kind === 'embed') {
-    // The prompts show plain text. An unchanged label keeps its source, and a table cell its `\|`.
-    const labelSource = (raw: string | undefined, label: string): string => label ? `${item.source.includes('\\|') ? '\\' : ''}|${raw !== undefined && label === unescapePunctuation(raw) ? escapeWikiLabel(raw) : escapeWikiText(label)}` : ''
+    // The prompts show plain text. An unchanged target or label keeps its source, and a table cell its `\|`.
+    const labelSource = (raw: string | undefined, label: string): string => label ? `${item.source.includes('\\|') ? '\\' : ''}|${raw !== undefined && label === unescapePunctuation(raw) ? escapeWikiLabel(raw) : escapeWikiText(label).replaceAll('|', item.source.includes('\\|') ? '\\|' : '|')}` : ''
     const match = /^:wiki\[((?:\\[^|]|[^\]|\\]|\\(?=\|))+)(?:\|((?:\\.|[^\]\\])+))?\](\{embed\})?$/.exec(item.source)
     if (match) {
-      const target = await requestText('Note target', legacyWikiText(match[1], match[2] !== undefined)); if (target === null) return null
+      const shown = legacyWikiText(match[1], match[2] !== undefined)
+      const target = await requestText('Note target', shown); if (target === null) return null
       const label = await requestText('Display label (empty uses target)', unescapePunctuation(match[2] ?? '')); if (label === null) return null
-      return `:wiki[${escapeWikiTarget(target)}${labelSource(match[2], label)}]${match[3] ?? ''}`
+      return `:wiki[${target === shown ? match[1].replace(/\\$/, '') : escapeWikiTarget(target)}${labelSource(match[2], label)}]${match[3] ?? ''}`
     }
     const old = /^(!?)\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/.exec(item.source)
     if (old) {

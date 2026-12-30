@@ -242,3 +242,45 @@ test('a task label keeps code that spells the same link', () => {
   const source = '- [ ] `[[Page|x]]` or [[Page|x]]\n'
   assert.equal(extractVaultMetadata(source).tasks[0].text, '[[Page|x]] or x')
 })
+
+test('flatten rebases a child link however its target and label are escaped', async () => {
+  const names = ['A', "Don't", 'a -- b', 'x => y', 'wait...', '(draft)']
+  const flat = async (child) => {
+    const files = new Map([['book/sub/child.crv', child], ...names.map((name) => [`book/sub/${name}.crv`, 'Text.\n'])])
+    return flattenDocument('{{ sub/child.crv }}\n', { sourcePath: 'book/root.crv', gateway: { mtime: (path) => files.has(path) ? 1 : null, read: async (path) => files.get(path) } })
+  }
+  for (const name of names) {
+    for (const source of [convertLegacyWiki(`[[${name}]]`).text, convertLegacyWiki(`[[${name}|l]]`).text]) {
+      const result = await flat(`see ${source}\n`)
+      const [match] = wikilinkMatches(result.text)
+      assert.equal(match.target, `/book/sub/${name}`, source)
+      assert.equal(match.alias, source.includes('|') ? 'l' : name, source)
+      assert.equal(result.ambiguous.length, 0)
+    }
+  }
+  assert.equal(wikilinkMatches((await flat('see :wiki[A|a\\*b\\*]\n')).text)[0].alias, 'a*b*')
+  assert.equal(wikilinkMatches((await flat('see :wiki[A|a\\.\\.\\.b]\n')).text)[0].alias, 'a...b')
+  assert.equal(wikilinkMatches((await flat("see :wiki[A|it's]\n")).text)[0].alias, 'it\u2019s')
+})
+
+test('escaping a long run of comparison signs stays linear', () => {
+  const started = performance.now()
+  for (const part of ['<', '!<>', '-', '.', '/', ':', '%', '+']) convertLegacyWiki(`[[${part.repeat(60000)}]]`)
+  assert.ok(performance.now() - started < 5000)
+})
+
+test('an escaped fragment, an unchanged target and a heading completion keep the link', async () => {
+  const rename = (source) => rewriteRenamedLinks(source, wikilinkMatches(source), 'note.crv', 'Old.crv', 'New.crv', (target) => target === 'Old' ? 'Old.crv' : null, (target) => target === 'New' ? 'New.crv' : null)
+  assert.deepEqual(wikilinkMatches(rename(':wiki[Old\\#sec|lab]')).map(({ target, fragment, alias }) => [target, fragment, alias]), [['New', '#sec', 'lab']])
+  const keep = (source, answers = []) => editOpaqueWithPrompts({ kind: 'wikilink', source, standalone: false }, (_label, value) => answers.length ? answers.shift() : value)
+  for (const source of [":wiki[Don't|x]", ':wiki[a -- b]', ':wiki[*A*|x]', ':wiki[A\\|b]']) assert.equal(await keep(source), source)
+  assert.equal(await keep(':wiki[A\\|b]', ['A', 'x|y']), ':wiki[A\\|x\\|y]')
+  assert.equal(wikiInsertion("[[Don't#H]]", 8, 9, 'Head', true).insert, ":wiki[Don\\'t#Head]")
+  assert.equal(wikiInsertion('[[a \\-- b#H]]', 10, 11, 'Head', true).insert, ':wiki[a \\-\\- b#Head]')
+  assert.equal(wikiDropSource("![[Don\\'t]]", true), "{{ Don't.crv }}")
+})
+
+test('a task label keeps bracketed code and math next to a link', () => {
+  assert.equal(extractVaultMetadata('- [ ] `[[[Page|x]]` or [[Page|x]]\n').tasks[0].text, '[[[Page|x]] or x')
+  assert.equal(extractVaultMetadata('- [ ] $`[[Page|x]]` or [[Page|x]]\n').tasks[0].text, '[[Page|x]] or x')
+})
