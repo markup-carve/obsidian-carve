@@ -260,6 +260,7 @@ test('flatten rebases a child link however its target and label are escaped', as
   }
   assert.equal(wikilinkMatches((await flat('see :wiki[A|a\\*b\\*]\n')).text)[0].alias, 'a*b*')
   assert.equal(wikilinkMatches((await flat('see :wiki[A|a\\.\\.\\.b]\n')).text)[0].alias, 'a...b')
+  assert.match((await flat('see :wiki[A|:smile: x]\n')).text, /\|:smile: x\]/)
   assert.equal(wikilinkMatches((await flat("see :wiki[A|it's]\n")).text)[0].alias, 'it\u2019s')
 })
 
@@ -283,4 +284,13 @@ test('an escaped fragment, an unchanged target and a heading completion keep the
 test('a task label keeps bracketed code and math next to a link', () => {
   assert.equal(extractVaultMetadata('- [ ] `[[[Page|x]]` or [[Page|x]]\n').tasks[0].text, '[[[Page|x]] or x')
   assert.equal(extractVaultMetadata('- [ ] $`[[Page|x]]` or [[Page|x]]\n').tasks[0].text, '[[Page|x]] or x')
+})
+
+test('a backslash in a name, fragment or label survives', async () => {
+  const keep = (source, answers = []) => editOpaqueWithPrompts({ kind: 'wikilink', source, standalone: false }, (_label, value) => answers.length ? answers.shift() : value)
+  for (const source of [':wiki[A#dir\\\\]', ':wiki[C:\\\\]', ':wiki[A#dir\\\\|x]']) assert.equal(await keep(source), source)
+  assert.equal(await keep(':wiki[A#dir\\\\]', ['A#dir\\', 'lab']), ':wiki[A#dir\\\\|lab]')
+  assert.equal(await keep(':wiki[A|b]', ['A', 'x\\/y']), ':wiki[A|x\\\\/y]')
+  assert.equal(wikiInsertion('[[A#x]]', 4, 5, 'Regex \\/ use', true).insert, ':wiki[A#Regex \\\\/ use]')
+  assert.equal(convertLegacyWiki('[[A#a\\\\/b]]').text, ':wiki[A#a\\\\/b]')
 })

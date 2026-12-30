@@ -6,7 +6,7 @@ import { splitFrontmatter } from './frontmatter.js'
 import { renderCarve } from './render.js'
 import type { RenderSettings } from './standard-extensions.js'
 import { parseTrustedHtml } from './dom-html.js'
-import { escapeWikiLabel, escapeWikiTarget, escapeWikiText, includePathToken, legacyWikiText, unescapePunctuation } from './wiki-source.js'
+import { escapeWikiLabel, escapeWikiTarget, escapeWikiText, includePathToken, legacyWikiText, unescapePunctuation, withoutCellEscape } from './wiki-source.js'
 
 export interface VisualDocument {
   frontmatter: string
@@ -62,13 +62,14 @@ export async function editOpaqueWithPrompts(item: OpaqueConstruct, requestText: 
   }
   if (item.kind === 'wikilink' || item.kind === 'embed') {
     // The prompts show plain text. An unchanged target or label keeps its source, and a table cell its `\|`.
-    const labelSource = (raw: string | undefined, label: string): string => label ? `${item.source.includes('\\|') ? '\\' : ''}|${raw !== undefined && label === unescapePunctuation(raw) ? escapeWikiLabel(raw) : escapeWikiText(label).replaceAll('|', item.source.includes('\\|') ? '\\|' : '|')}` : ''
+    const pipe = /(?:^|[^\\])(?:\\\\)*\\\|/.test(item.source) ? '\\|' : '|'
+    const labelSource = (raw: string | undefined, label: string): string => label ? `${pipe}${raw !== undefined && label === unescapePunctuation(raw) ? escapeWikiLabel(raw) : escapeWikiText(label).replaceAll('|', pipe)}` : ''
     const match = /^:wiki\[((?:\\[^|]|[^\]|\\]|\\(?=\|))+)(?:\|((?:\\.|[^\]\\])+))?\](\{embed\})?$/.exec(item.source)
     if (match) {
       const shown = legacyWikiText(match[1], match[2] !== undefined)
       const target = await requestText('Note target', shown); if (target === null) return null
       const label = await requestText('Display label (empty uses target)', unescapePunctuation(match[2] ?? '')); if (label === null) return null
-      return `:wiki[${target === shown ? match[1].replace(/\\$/, '') : escapeWikiTarget(target)}${labelSource(match[2], label)}]${match[3] ?? ''}`
+      return `:wiki[${target === shown ? withoutCellEscape(match[1]) : escapeWikiTarget(target)}${labelSource(match[2], label)}]${match[3] ?? ''}`
     }
     const old = /^(!?)\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/.exec(item.source)
     if (old) {

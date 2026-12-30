@@ -116,13 +116,11 @@ export function rebaseChildWikilinks(
         const rebased = resolveVaultPath(path, file)
         if (rebased !== null && exists(withCrvExtension(rebased))) {
           const tail = target.slice(path.length)
-          // The extension's fallback is the displayed label. A fragment-only
-          // target displays its fragment too, and the writer checks that the
-          // new source body still agrees with this fallback.
-          const fallback = wiki.fallback?.[0]
-          const label = fallback?.type === 'text' ? fallback.value : target
+          // A written label keeps its source; without one the target was the label.
+          const pipe = wiki.source.body.indexOf('|')
+          const label = pipe < 0 ? literal(target) : wiki.source.body.slice(pipe + 1)
           // The writer takes only its own spelling of the body, which is the one a parse returns.
-          const spelled = parse(`:wiki[${literal(`/${rebased}${tail}`)}|${literal(label)}]`, { extensions: WIKI_EXTENSIONS }).children[0]
+          const spelled = parse(`:wiki[${literal(`/${rebased}${tail}`)}|${label}]`, { extensions: WIKI_EXTENSIONS }).children[0]
           const link = spelled?.type === 'paragraph' ? spelled.children[0] : undefined
           if (link?.type === 'inline_extension') {
             wiki.props = link.props
