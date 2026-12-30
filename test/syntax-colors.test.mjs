@@ -12,7 +12,7 @@ import { carveTokenRanges } from '../dist-test/syntax.js'
 const prism = await withCarveGrammar(Prism)
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const styles = read('../styles.css')
-const constructs = read('./fixtures/highlight-constructs.txt').trimEnd().split('\n~~\n')
+const constructs = read('./fixtures/highlight-constructs.txt').replaceAll('\r\n', '\n').trimEnd().split('\n~~\n')
 
 /** Selectors of the rules for `prefix` classes that change how text looks. */
 const visibleSelectors = (css, prefix) => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
@@ -115,4 +115,10 @@ test('a lettered list marker takes the color of a numbered one', () => {
     return editor.ownerDocument.defaultView.getComputedStyle(Array.from(editor.children).find((element) => element.textContent.includes(marker))).color
   }
   assert.equal(color('a. x\nb. y', 'a.'), color('1. x\n2. y', '1.'))
+})
+
+test('bold italic text keeps its weight in a caption', () => {
+  const editor = sourceEditor('![a](b.png)\n^ Caption */both/*\n', styles)
+  const span = Array.from(editor.children).find((element) => element.textContent.includes('both'))
+  assert.match(editor.ownerDocument.defaultView.getComputedStyle(span).fontWeight, /^(700|bold)$/)
 })

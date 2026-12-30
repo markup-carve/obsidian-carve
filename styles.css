@@ -518,7 +518,7 @@ settings:
 .carve-source-editor .carve-tok-table-continuation-marker { color: var(--carve-table-continuation); font-weight: 650; }
 .carve-source-editor .carve-tok-table-boundary { color: var(--carve-table-boundary); }
 .carve-source-editor .carve-tok-caption { color: var(--carve-syntax-caption-text); font-style: italic; }
-.carve-source-editor .carve-tok-caption:not(.carve-tok-bold) { font-weight: normal; }
+.carve-source-editor .carve-tok-caption:not(.carve-tok-bold, .carve-tok-bold-italic) { font-weight: normal; }
 .carve-source-editor .carve-tok-caption:is([class="carve-tok-caption carve-tok-punctuation"], [class="carve-tok-caption carve-tok-title carve-tok-punctuation"]) { color: var(--carve-syntax-caption-marker); font-weight: 700; font-style: normal; }
 /* END generated Carve syntax palette */
 .carve-source-editor .carve-tok-code-block.carve-lang-comment { color: var(--code-comment); }
