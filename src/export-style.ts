@@ -35,9 +35,14 @@ ins { text-decoration: underline; } del { text-decoration: line-through; } mark 
 .token.function, .token.class-name { color: ${color.definition}; }
 .token.tag, .token.selector { color: ${color.task}; }
 .token.attr-name, .token.property, .token.variable { color: #953800; }
-.token.punctuation, .token.operator { color: ${color.muted}; }
+.token.url { color: ${color.language}; }
+.token.code { color: #0a3069; }
+.token.bold { font-weight: 700; } .token.italic { font-style: italic; } .token.underline { text-decoration: underline; }
+.token.bold-italic { color: inherit; font-weight: 700; font-style: italic; }
+.token.inserted { color: ${color.task}; } .token.deleted { color: #cf222e; text-decoration: line-through; } .token.error { color: #cf222e; }
+.token.punctuation, .token.operator, .token.escape { color: ${color.muted}; }
 :where(.language-carve, .language-crv) .token.definition-term, :where(.language-carve, .language-crv) .token.definition-list > .token.punctuation { color: ${color.definition}; }
-:where(.language-carve, .language-crv) .token.list.punctuation { color: ${color.list}; font-weight: 700; }
+:where(.language-carve, .language-crv) .token.list.punctuation, :where(.language-carve, .language-crv) .token.letter-list-marker { color: ${color.list}; font-weight: 700; }
 :where(.language-carve, .language-crv) .token.list .token.constant { color: ${color.task}; }
 :where(.language-carve, .language-crv) .token.code-block > .token.language { color: ${color.language}; }
 :where(.language-carve, .language-crv) .token.table-boundary { color: ${color.tableBoundary}; }
