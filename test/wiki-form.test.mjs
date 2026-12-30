@@ -3,7 +3,7 @@ import test from 'node:test'
 import { parse, render } from '@markup-carve/carve'
 import { wikilinks } from '@markup-carve/carve/extensions'
 import { renderCarve, wikilinkMatches } from '../dist-test/render.js'
-import { extractMetadata, headingIdFromSource } from '../dist-test/metadata.js'
+import { extractMetadata, extractVaultMetadata, headingIdFromSource } from '../dist-test/metadata.js'
 import { wikiInsertion } from '../dist-test/wiki-completion.js'
 import { linkFormatEdit } from '../dist-test/editor-commands.js'
 import { INTERNAL_SOURCE_DRAG, convertLegacyWiki, includePathForWikiTarget, preferChangedWikiBuffer, wikiDropFromTransfer, wikiDropSource } from '../dist-test/wiki-convert.js'
@@ -11,7 +11,7 @@ import { rewriteRenamedLinks } from '../dist-test/rename-links.js'
 import { livePresentations } from '../dist-test/live-preview.js'
 import { flattenDocument } from '../dist-test/flatten.js'
 import { renderCarveWithIncludes } from '../dist-test/includes.js'
-import { sourceToVisualDocument } from '../dist-test/wysiwyg.js'
+import { editOpaqueWithPrompts, sourceToVisualDocument } from '../dist-test/wysiwyg.js'
 
 test('a canonical nested target leaves its alias outside the rename span', () => {
   const source = ':wiki[[foo|bar]]'
@@ -201,4 +201,44 @@ test('a labeled legacy link in a table stays one cell when it is converted or re
     assert.deepEqual(cells(renamed), [2])
   }
   assert.equal(convertLegacyWiki('x [[Old\\|label]] y').text, 'x :wiki[Old|label] y')
+})
+
+const PUNCTUATED = ["Don't", 'a -- b', 'wait...', '5 != 6', 'x => y', 'at :smile: time', '100%% sure', 'a *b* c', 'say `x`', '{=x=}', "it's [draft]", 'x /a b/ c', '1 +- 2', 'a_b']
+const wikiTarget = (source) => wikilinkMatches(source)[0].target
+
+test('a file name with quotes, dashes, dots or markup stays the link target', () => {
+  for (const name of PUNCTUATED) {
+    assert.equal(wikiTarget(wikiDropSource(`${name}.crv`)), name, name)
+    assert.equal(wikiTarget(wikiInsertion('[[x', 2, 3, name).insert), name, name)
+    assert.equal(wikiTarget(`:wiki[${wikiInsertion(':wiki[x', 6, 7, name).insert}`), name, name)
+    const renamed = rewriteRenamedLinks('[[Old]] and :wiki[Old|l]', wikilinkMatches('[[Old]] and :wiki[Old|l]'), 'note.crv', 'Old.crv', `${name}.crv`, (target) => target === 'Old' ? 'Old.crv' : null, (target) => target === name ? `${name}.crv` : null)
+    assert.deepEqual(wikilinkMatches(renamed).map(({ target }) => target), [name, name], renamed)
+  }
+  for (const name of ["Don't", 'a -- b', 'wait...', '5 != 6']) assert.equal(wikiTarget(convertLegacyWiki(`[[${name}]]`).text), name)
+  assert.equal(wikiDropSource("Don't.crv"), ":wiki[Don\\'t]")
+  assert.equal(wikiDropSource('notes/2026/Guide v1.2 (draft).crv'), ':wiki[notes/2026/Guide v1.2 (draft)]')
+})
+
+test('a converted table link can still be renamed inside its cell', () => {
+  const source = '| :wiki[Old\\|label] | b |\n'
+  assert.equal(wikiTarget(source), 'Old')
+  const renamed = rewriteRenamedLinks(source, wikilinkMatches(source), 'note.crv', 'Old.crv', 'New.crv', (target) => target === 'Old' ? 'Old.crv' : null, (target) => target === 'New' ? 'New.crv' : null)
+  assert.equal(renamed, '| :wiki[New\\|label] | b |\n')
+  assert.equal(wikiInsertion(source, 8, 11, 'New').insert, 'New')
+  assert.equal(wikiInsertion('| [[Old\\|label]] | b |', 4, 7, 'New').insert, ':wiki[New\\|label]')
+})
+
+test('the visual prompts keep an unchanged label as written', async () => {
+  const keep = (source, answers = []) => editOpaqueWithPrompts({ kind: 'wikilink', source, standalone: false }, (_label, value) => answers.length ? answers.shift() : value)
+  assert.equal(await keep('[[A|\\*b\\*]]'), ':wiki[A|\\*b\\*]')
+  assert.equal(await keep(':wiki[A|\\*b\\*]'), ':wiki[A|\\*b\\*]')
+  assert.equal(await keep(':wiki[Don\\\'t|x]'), ':wiki[Don\\\'t|x]')
+  assert.equal(await keep('[[A\\|b]]'), ':wiki[A\\|b]')
+  assert.equal(await keep(':wiki[A\\|b]', ['New', 'b']), ':wiki[New\\|b]')
+  assert.equal(await keep('[[A|b]]', ['A', '*new*']), ':wiki[A|\\*new\\*]')
+})
+
+test('a task label keeps code that spells the same link', () => {
+  const source = '- [ ] `[[Page|x]]` or [[Page|x]]\n'
+  assert.equal(extractVaultMetadata(source).tasks[0].text, '[[Page|x]] or x')
 })

@@ -15,7 +15,7 @@ import { WIKI_EXTENSIONS, isFolderRelativeDestination } from './render.js'
 import { convertLegacyWiki } from './wiki-convert.js'
 import { directoryOf, expandForPreview, resolveVaultPath, type IncludeDiagnostic, type PreviewExpansionOptions } from './includes.js'
 import { withCrvExtension } from './metadata.js'
-import { escapeWikiTarget } from './wiki-source.js'
+import { escapeWikiTarget, escapeWikiText } from './wiki-source.js'
 
 /** Warnings reporting a collision the expansion broke by renaming (spec I5). */
 const RENAME_RULES = ['include-id-rename', 'include-footnote-rename']
@@ -123,7 +123,7 @@ export function rebaseChildWikilinks(
           const fallback = wiki.fallback?.[0]
           const label = fallback?.type === 'text' ? fallback.value : target
           wiki.props.target = `/${rebased}${tail}`
-          wiki.source.body = `${escapeWikiTarget(`/${rebased}${tail}`)}|${escapeWikiTarget(label)}`
+          wiki.source.body = `${escapeWikiTarget(`/${rebased}${tail}`)}|${escapeWikiText(label)}`
           tally.rebased++
         } else tally.ambiguous.push(path)
       }

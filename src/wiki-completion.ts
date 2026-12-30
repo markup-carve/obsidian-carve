@@ -1,6 +1,6 @@
 import { mappedNodes } from './engine.js'
 import { openFenceBefore } from './fences.js'
-import { escapeWikiTarget, includePathToken } from './wiki-source.js'
+import { escapeWikiLabel, escapeWikiTarget, escapeWikiText, includePathToken, unescapePunctuation } from './wiki-source.js'
 import { withCrvExtension } from './metadata.js'
 
 export interface WikiFile { path: string; extension: string }
@@ -57,6 +57,7 @@ function canonicalFieldEnd(source: string, open: number, from: number, heading: 
   let depth = 1
   for (let at = open + 6; at < source.length; at++) {
     const char = source[at]
+    if (char === '\\' && source[at + 1] === '|' && at >= from) return at
     if (char === '\\' && (source[at + 1] === '[' || source[at + 1] === ']')) { at++; continue }
     if (at >= from && (char === '|' || !heading && char === '#' || depth === 1 && char === ']')) return at
     if (char === '[') depth++
@@ -86,21 +87,21 @@ export function wikiContext(source: string, head: number): WikiContext | null {
   if (blocked) return null
   const hash = inner.indexOf('#')
   const embed = open > 0 && source[open - 1] === '!'
-  const decode = (value: string): string => isLegacy ? value : value.replace(/\\([\\[\]])/g, '$1')
+  const decode = (value: string): string => isLegacy ? value : unescapePunctuation(value)
   return hash < 0 ? { from: open + delimiter, query: decode(inner), embed } : { from: open + delimiter + hash + 1, query: decode(inner.slice(hash + 1)), target: decode(inner.slice(0, hash)), embed }
 }
 
 export function wikiInsertion(source: string, from: number, to: number, value: string, heading = false, headingId?: string, includePath?: string): { from: number; to: number; insert: string; cursor: number } {
-  const escaped = escapeWikiTarget(value)
+  const escaped = heading ? escapeWikiText(value) : escapeWikiTarget(value)
   const before = source.slice(0, from)
   const canonicalOpen = openCanonicalAt(before)
   const legacyOpen = before.lastIndexOf('[[')
   const legacy = canonicalOpen < 0
-  const end = legacy ? to + (heading ? /^[^\]|\n]*/ : /^[^\]|#\n]*/).exec(source.slice(to))![0].length : canonicalFieldEnd(source, canonicalOpen, to, heading)
+  const end = legacy ? to + (heading ? /^(?:(?!\\\|)[^\]|\n])*/ : /^(?:(?!\\\|)[^\]|#\n])*/).exec(source.slice(to))![0].length : canonicalFieldEnd(source, canonicalOpen, to, heading)
   const tail = source.slice(end)
   const close = legacy ? ']]' : ']'
   const hasClose = tail.startsWith(close)
-  const hasContinuation = tail.startsWith('|') || !heading && tail.startsWith('#')
+  const hasContinuation = /^\\?\|/.test(tail) || !heading && tail.startsWith('#')
   const replacement = `${escaped}${hasClose || hasContinuation ? '' : close}`
   if (!legacy) return { from, to: end, insert: replacement, cursor: from + escaped.length + (hasClose ? close.length : hasContinuation ? 0 : close.length) }
   const start = legacyOpen > 0 && source[legacyOpen - 1] === '!' ? legacyOpen - 1 : legacyOpen
@@ -111,10 +112,11 @@ export function wikiInsertion(source: string, from: number, to: number, value: s
   const foundClose = source.indexOf(']]', end)
   const legacyClose = foundClose >= 0 && foundClose < limit ? foundClose : -1
   const continuation = hasContinuation ? source.slice(end, legacyClose >= 0 ? legacyClose : limit) : ''
-  const aliasAt = continuation.indexOf('|')
-  const fragment = aliasAt < 0 ? continuation : continuation.slice(0, aliasAt)
-  const alias = aliasAt < 0 ? '' : `|${escapeWikiTarget(continuation.slice(aliasAt + 1))}`
-  const suffix = `${fragment.startsWith('#') ? `#${escapeWikiTarget(fragment.slice(1))}` : fragment}${alias}]`
+  // The text after the target is already Carve source; a table cell spells the separator `\|`.
+  const pipe = /\\?\|/.exec(continuation)
+  const fragment = pipe ? continuation.slice(0, pipe.index) : continuation
+  const alias = pipe ? `${pipe[0]}${escapeWikiLabel(continuation.slice(pipe.index + pipe[0].length))}` : ''
+  const suffix = `${fragment.startsWith('#') ? `#${escapeWikiLabel(fragment.slice(1))}` : fragment}${alias}]`
   const insert = `${prefix}${escaped}${suffix}${embed ? '{embed}' : ''}`
   const replacedEnd = hasClose ? end + 2 : continuation ? legacyClose >= 0 ? legacyClose + 2 : limit : end
   if (embed && !source.slice(source.lastIndexOf('\n', start - 1) + 1, start).trim() && !source.slice(replacedEnd, limit).trim() && !alias) {

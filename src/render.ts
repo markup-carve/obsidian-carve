@@ -162,7 +162,9 @@ function canonicalWikiMatch(source: string, node: MappedNode): WikiMatch | null 
   let depth = 1
   while (targetEnd < node.end) {
     const char = source[targetEnd]
-    if (char === '\\' && (source[targetEnd + 1] === '[' || source[targetEnd + 1] === ']')) { targetEnd += 2; continue }
+    // In a table cell the separator is spelled `\|`; the backslash belongs to it.
+    if (char === '\\' && source[targetEnd + 1] === '|') break
+    if (char === '\\' && /[!-/:-@[-`{-~]/.test(source[targetEnd + 1] ?? '')) { targetEnd += 2; continue }
     if (char === '[') depth++
     else if (char === ']') { depth--; if (depth === 0) break }
     else if (char === '#' || char === '|') break
@@ -257,7 +259,7 @@ export function rewriteWikiSyntax(source: string, base = ''): string {
     const clean = target.trim()
     const rebased = base && !clean.startsWith('/') ? `/${base}/${clean}` : clean
     const label = alias || (base ? source.slice(targetStart, targetEnd) : '')
-    out += source.slice(at, start) + `:wiki[${escapeWikiTarget(rebased)}${escapeWikiTarget(fragment)}${label ? `${inRow ? '\\' : ''}|${label}` : ''}]${embed ? '{embed}' : ''}`
+    out += source.slice(at, start) + `:wiki[${escapeWikiTarget(rebased + fragment)}${label ? `${inRow ? '\\' : ''}|${label}` : ''}]${embed ? '{embed}' : ''}`
     at = end
   }
   return out + source.slice(at)

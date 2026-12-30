@@ -6,7 +6,7 @@ import { splitFrontmatter } from './frontmatter.js'
 import { renderCarve } from './render.js'
 import type { RenderSettings } from './standard-extensions.js'
 import { parseTrustedHtml } from './dom-html.js'
-import { escapeWikiTarget, includePathToken, legacyWikiText, unescapePunctuation } from './wiki-source.js'
+import { escapeWikiLabel, escapeWikiTarget, escapeWikiText, includePathToken, legacyWikiText, unescapePunctuation } from './wiki-source.js'
 
 export interface VisualDocument {
   frontmatter: string
@@ -61,18 +61,20 @@ export async function editOpaqueWithPrompts(item: OpaqueConstruct, requestText: 
     if (match) return one('Math expression', match[2], (value) => `${match[1]}${value}${match[3]}`)
   }
   if (item.kind === 'wikilink' || item.kind === 'embed') {
-    const match = /^:wiki\[([^\]|]+)(?:\|([^\]]+))?\](\{embed\})?$/.exec(item.source)
+    // The prompts show plain text. An unchanged label keeps its source, and a table cell its `\|`.
+    const labelSource = (raw: string | undefined, label: string): string => label ? `${item.source.includes('\\|') ? '\\' : ''}|${raw !== undefined && label === unescapePunctuation(raw) ? escapeWikiLabel(raw) : escapeWikiText(label)}` : ''
+    const match = /^:wiki\[((?:\\[^|]|[^\]|\\]|\\(?=\|))+)(?:\|((?:\\.|[^\]\\])+))?\](\{embed\})?$/.exec(item.source)
     if (match) {
-      const target = await requestText('Note target', match[1]); if (target === null) return null
-      const label = await requestText('Display label (empty uses target)', match[2] ?? ''); if (label === null) return null
-      return `:wiki[${escapeWikiTarget(target)}${label ? `|${escapeWikiTarget(label)}` : ''}]${match[3] ?? ''}`
+      const target = await requestText('Note target', legacyWikiText(match[1], match[2] !== undefined)); if (target === null) return null
+      const label = await requestText('Display label (empty uses target)', unescapePunctuation(match[2] ?? '')); if (label === null) return null
+      return `:wiki[${escapeWikiTarget(target)}${labelSource(match[2], label)}]${match[3] ?? ''}`
     }
     const old = /^(!?)\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/.exec(item.source)
     if (old) {
       const target = await requestText('Note target', legacyWikiText(old[2], old[3] !== undefined)); if (target === null) return null
       const label = await requestText('Display label (empty uses target)', unescapePunctuation(old[3] ?? '')); if (label === null) return null
       if (old[1] && item.standalone && !label && !target.includes('#')) return `{{ ${includePathToken(withCrvExtension(target))} }}`
-      return `:wiki[${escapeWikiTarget(target)}${label ? `|${escapeWikiTarget(label)}` : ''}]${old[1] ? '{embed}' : ''}`
+      return `:wiki[${escapeWikiTarget(target)}${labelSource(old[3], label)}]${old[1] ? '{embed}' : ''}`
     }
   }
   if (item.kind === 'mermaid') {
@@ -286,7 +288,7 @@ export function visualHtmlToSource(html: string, frontmatter = '', opaque: reado
       // normal Carve link so the visual editor does not discard its markup.
       if (link.children.length) continue
       const label = link.textContent ?? target
-      const display = label === target ? '' : `|${escapeWikiTarget(label)}`
+      const display = label === target ? '' : `|${escapeWikiText(label)}`
       const source = `:wiki[${escapeWikiTarget(target)}${display}]`
       const item = appendOpaqueConstruct(replacements, 'wikilink', source, html)
       link.replaceWith(activeDocument.createTextNode(item.item.token))

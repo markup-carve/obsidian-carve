@@ -1,6 +1,6 @@
 import { wikilinkMatches } from './render.js'
 import { applyLinkEdits, type LinkEdit } from './rename-links.js'
-import { escapeWikiLabel, escapeWikiTarget, includePathToken } from './wiki-source.js'
+import { escapeWikiLabel, escapeWikiTarget, includePathToken, legacyWikiText } from './wiki-source.js'
 import { withCrvExtension } from './metadata.js'
 import { resolveVaultPath } from './includes.js'
 
@@ -55,7 +55,7 @@ export function convertLegacyWiki(source: string, resolveHeadingId?: HeadingIdRe
   for (const match of wikilinkMatches(source)) {
     if (!match.legacy) continue
     if (!match.embed) { if (match.alias) labeled++; else simple++ }
-    const body = `${escapeWikiTarget(match.target)}${escapeWikiTarget(match.fragment)}${match.alias ? `${match.inRow ? '\\' : ''}|${escapeWikiLabel(match.alias)}` : ''}`
+    const body = `${escapeWikiTarget(match.target + match.fragment)}${match.alias ? `${match.inRow ? '\\' : ''}|${escapeWikiLabel(match.alias)}` : ''}`
     let insert = `:wiki[${body}]${match.embed ? '{embed}' : ''}`
     if (match.embed) {
       const lineStart = source.lastIndexOf('\n', match.start - 1) + 1
@@ -86,7 +86,9 @@ export function wikiDropSource(text: string, standalone = false, resolveHeadingI
       const include = includeForTarget(target, hash < 0 ? '' : legacy[2].slice(hash), resolveHeadingId, resolveIncludePath)
       if (include !== null) return include
     }
-    return `:wiki[${escapeWikiTarget(legacy[2])}]${legacy[1] ? '{embed}' : ''}`
+    const pipe = legacy[2].indexOf('|')
+    const target = legacyWikiText(pipe < 0 ? legacy[2] : legacy[2].slice(0, pipe), pipe >= 0)
+    return `:wiki[${escapeWikiTarget(target)}${pipe < 0 ? '' : `|${escapeWikiLabel(legacy[2].slice(pipe + 1))}`}]${legacy[1] ? '{embed}' : ''}`
   }
   // `Guide.v1` would read as a file with extension `.v1`, so such a name keeps `.crv`.
   if (/^[^\n]+\.crv$/i.test(value)) { const bare = value.replace(/\.crv$/i, ''); return `:wiki[${escapeWikiTarget(/\.[a-z0-9]+$/i.test(bare) ? value : bare)}]` }

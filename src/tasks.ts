@@ -27,7 +27,9 @@ function wikiLabel(node: InlineNode): string {
   return typeof target === 'string' && shown === target ? target.replace(/#.*$/, '') || target : shown
 }
 
-export function inlineText(nodes: readonly InlineNode[]): string {
+const CODE_GUARD = '\u0000'
+
+export function inlineText(nodes: readonly InlineNode[], codeGuard = ''): string {
   return nodes.map((node): string => {
     if (node.type === 'tag' && typeof node.name === 'string') return `#${node.name}`
     if (node.type === 'mention' && typeof node.target === 'string') return `@${node.target}`
@@ -43,14 +45,15 @@ export function inlineText(nodes: readonly InlineNode[]): string {
     if (node.type === 'inline_extension' && node.name === 'carve.wiki') return wikiLabel(node)
     // Comments are hidden in the reading view, so they stay out of the label.
     if (node.type === 'critic_comment' || node.type === 'comment') return ''
+    if (node.type === 'code' && typeof node.value === 'string') return node.value.replaceAll('[[', `[${codeGuard}[`)
     if (typeof node.value === 'string') return node.value
     // A container (an admonition, also one inside a quote) keeps its title apart from its blocks.
-    const title = Array.isArray(node.title) ? inlineText(node.title as TreeNode[]) : ''
+    const title = Array.isArray(node.title) ? inlineText(node.title as TreeNode[], codeGuard) : ''
     // Inline nodes run together; blocks (a quote's paragraphs) are separated.
     const blocks = node.children?.some((child) => BLOCKS.has(child.type ?? '')) ?? false
-    if (node.children?.length) return [title, ...(blocks ? node.children.map((child) => inlineText([child])) : [inlineText(node.children)])].filter(Boolean).join(' ')
+    if (node.children?.length) return [title, ...(blocks ? node.children.map((child) => inlineText([child], codeGuard)) : [inlineText(node.children, codeGuard)])].filter(Boolean).join(' ')
     if (title) return title
-    return node.fallback ? inlineText(node.fallback) : ''
+    return node.fallback ? inlineText(node.fallback, codeGuard) : ''
   }).join('')
 }
 
@@ -68,10 +71,11 @@ function visitInline(nodes: readonly TreeNode[], task: CarveTask, linked: (node:
 /** A paragraph or heading reads as one line; a container's title and blocks are joined by spaces. */
 function label(own: TreeNode | undefined, links: readonly string[]): string {
   if (!own) return ''
-  let text = own.type === 'paragraph' || own.type === 'heading' ? inlineText(own.children ?? []).trim() : inlineText([own]).replace(/\s+/g, ' ').trim()
+  // Code keeps its text, so its brackets are kept from matching a link's.
+  let text = own.type === 'paragraph' || own.type === 'heading' ? inlineText(own.children ?? [], CODE_GUARD).trim() : inlineText([own], CODE_GUARD).replace(/\s+/g, ' ').trim()
   // A legacy `[[Page#Section|label]]` reads as the reading view shows it: the label, else the page; code keeps its text.
   for (const link of links.map(unescapePunctuation)) text = text.split(link).join(LEGACY.exec(link)?.[2] || LEGACY.exec(link)?.[1]?.trim() || link)
-  return text
+  return text.replaceAll(CODE_GUARD, '')
 }
 
 const LEGACY = /^!?\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]$/
