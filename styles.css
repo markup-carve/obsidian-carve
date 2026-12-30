@@ -228,6 +228,14 @@
 .carve-source-editor .cm-foldPlaceholder { color: var(--text-muted); background: var(--background-secondary); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); }
 
 /* Source highlighting: carve-grammars' Prism token types mapped onto the theme. */
+/* A run carries every type around it, so containers and general types come before the specific ones that override them. */
+.carve-source-editor .carve-tok-blockquote { color: var(--blockquote-color, var(--text-muted)); }
+.carve-source-editor .carve-tok-string { color: var(--code-string); }
+.carve-source-editor .carve-tok-symbol, .carve-source-editor .carve-tok-constant { color: var(--code-value); }
+.carve-source-editor .carve-tok-footnote, .carve-source-editor .carve-tok-inline-footnote { color: var(--link-color); }
+.carve-source-editor .carve-tok-function { color: var(--code-function); }
+.carve-source-editor .carve-tok-operator { color: var(--code-operator); }
+.carve-source-editor .carve-tok-bold-italic { font-weight: var(--bold-weight, 700); font-style: italic; }
 .carve-source-editor .carve-tok-title, .carve-source-editor .carve-tok-definition-term { color: var(--text-accent); font-weight: var(--bold-weight, 700); }
 .carve-source-editor .carve-tok-bold { font-weight: var(--bold-weight, 700); }
 .carve-source-editor .carve-tok-italic { font-style: italic; }
@@ -244,7 +252,6 @@
 .carve-source-editor .carve-tok-comment { color: var(--code-comment); }
 .carve-source-editor .carve-tok-front-matter, .carve-source-editor .carve-tok-metadata-block, .carve-source-editor .carve-tok-key { color: var(--code-property); }
 .carve-source-editor .carve-tok-attributes, .carve-source-editor .carve-tok-id, .carve-source-editor .carve-tok-class-name { color: var(--code-value); }
-.carve-source-editor .carve-tok-blockquote { color: var(--blockquote-color, var(--text-muted)); }
 .carve-source-editor .carve-tok-list { color: var(--list-marker-color, var(--text-muted)); }
 .carve-source-editor .carve-tok-punctuation, .carve-source-editor .carve-tok-thematic-break, .carve-source-editor .carve-tok-escape { color: var(--code-punctuation, var(--text-faint)); }
 .carve-visual-opaque {
@@ -486,7 +493,8 @@ settings:
 .carve-view :where(.language-carve, .language-crv) .token.definition-term,
 .carve-view :where(.language-carve, .language-crv) .token.definition-term .token.punctuation,
 .carve-view :where(.language-carve, .language-crv) .token.definition-list > .token.punctuation { color: var(--carve-syntax-definition); }
-.carve-view :where(.language-carve, .language-crv) .token.list.punctuation { color: var(--carve-syntax-list); font-weight: 700; }
+.carve-view :where(.language-carve, .language-crv) .token.list.punctuation,
+.carve-view :where(.language-carve, .language-crv) .token.letter-list-marker { color: var(--carve-syntax-list); font-weight: 700; }
 .carve-view :where(.language-carve, .language-crv) .token.list .token.constant { color: var(--carve-syntax-task); }
 .carve-view :where(.language-carve, .language-crv) .token.code-block > .token.punctuation { color: var(--carve-syntax-muted); }
 .carve-view :where(.language-carve, .language-crv) .token.code-block > .token.language { color: var(--carve-syntax-language); }
@@ -500,7 +508,7 @@ settings:
 .carve-view :where(.language-carve, .language-crv) .token.caption > .token.punctuation { color: var(--carve-syntax-caption-marker); font-weight: 700; font-style: normal; }
 
 .carve-source-editor .carve-tok-definition-term { color: var(--carve-syntax-definition); }
-.carve-source-editor .carve-tok-list { color: var(--carve-syntax-list); }
+.carve-source-editor .carve-tok-list, .carve-source-editor .carve-tok-letter-list-marker { color: var(--carve-syntax-list); }
 .carve-source-editor .carve-tok-list.carve-tok-constant { color: var(--carve-syntax-task); }
 .carve-source-editor .carve-tok-code-block.carve-tok-language { color: var(--carve-syntax-language); }
 .carve-source-editor .carve-tok-code-block.carve-tok-punctuation { color: var(--carve-syntax-muted); }
@@ -510,7 +518,7 @@ settings:
 .carve-source-editor .carve-tok-table-continuation-marker { color: var(--carve-table-continuation); font-weight: 650; }
 .carve-source-editor .carve-tok-table-boundary { color: var(--carve-table-boundary); }
 .carve-source-editor .carve-tok-caption { color: var(--carve-syntax-caption-text); font-style: italic; }
-.carve-source-editor .carve-tok-caption:not(.carve-tok-bold) { font-weight: normal; }
+.carve-source-editor .carve-tok-caption:not(.carve-tok-bold, .carve-tok-bold-italic) { font-weight: normal; }
 .carve-source-editor .carve-tok-caption:is([class="carve-tok-caption carve-tok-punctuation"], [class="carve-tok-caption carve-tok-title carve-tok-punctuation"]) { color: var(--carve-syntax-caption-marker); font-weight: 700; font-style: normal; }
 /* END generated Carve syntax palette */
 .carve-source-editor .carve-tok-code-block.carve-lang-comment { color: var(--code-comment); }
