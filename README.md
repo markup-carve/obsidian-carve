@@ -102,8 +102,8 @@ Run **Carve: Create new note** to create a `.crv` note in Obsidian's new-note fo
   a sentence it uses `:wiki[Note]{embed}`. Old `[[Note]]` and `![[Note]]` remain readable.
   `:wiki[Note#id]{embed}` shows only that section, chosen as an include chooses
   it: the heading or block with that exact id and the blocks under it. A heading
-  text such as `![[Note#My Heading]]` also works. An unknown section shows as a
-  missing embed.
+  text such as `![[Note#My Heading]]` also works, with straight or curly quotes.
+  An unknown section shows as a missing embed.
 - A `carve-query` fence lists Carve notes by tag, folder or frontmatter key, as
   a list or a table, sorted and limited; see [Query blocks](docs/reference.md#query-blocks).
 - `:cite[key]` resolves against the note's `::: references` directive and, when

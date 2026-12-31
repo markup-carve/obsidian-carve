@@ -62,7 +62,10 @@ export class Modal {
   constructor(app) { this.app = app; this.titleEl = document.createElement('div'); this.contentEl = document.createElement('div') }
   open() { this.onOpen?.() } close() { this.onClose?.() }
 }
-export class FuzzySuggestModal extends Modal { setPlaceholder() {} }
+export class FuzzySuggestModal extends Modal {
+  setPlaceholder() {}
+  getSuggestions(query) { const search = prepareFuzzySearch(query); return this.getItems().filter((item) => search(this.getItemText(item))).map((item) => ({ item })) }
+}
 export class PluginSettingTab {}
 export class HoverPopover {}
 export class Menu {}
@@ -82,7 +85,7 @@ export const prepareFuzzySearch = (query) => (text) => text.includes(query) ? { 
 export const sanitizeHTMLToDom = (html) => { const box = document.createElement('template'); box.innerHTML = html; return box.content }
 `
 const bundled = await build({
-  stdin: { contents: "export { default as CarvePlugin } from './src/main.ts'; export { CARVE_REVIEW_TYPE } from './src/main.ts'; export { CARVE_VIEW_TYPE } from './src/carve-view.ts'; export { TFile, Events } from 'obsidian'", resolveDir: process.cwd() },
+  stdin: { contents: "export { default as CarvePlugin } from './src/main.ts'; export { CARVE_REVIEW_TYPE } from './src/main.ts'; export { CARVE_VIEW_TYPE } from './src/carve-view.ts'; export { CarveSearchModal } from './src/view-helpers.ts'; export { TFile, Events } from 'obsidian'", resolveDir: process.cwd() },
   bundle: true, platform: 'node', format: 'cjs', write: false, loader: { '.css': 'text' },
   plugins: [{ name: 'obsidian-host', setup(host) {
     host.onResolve({ filter: /^(?:obsidian|reveal\.js)$/ }, ({ path }) => ({ path, namespace: 'mock' }))
@@ -94,6 +97,7 @@ export const notices = globalThis.__carveNotices
 const loaded = { exports: {} }
 compileFunction(bundled.outputFiles[0].text, ['module', 'exports', 'require'], { filename: 'plugin.js' })(loaded, loaded.exports, createRequire(import.meta.url))
 const { CarvePlugin, CARVE_REVIEW_TYPE, CARVE_VIEW_TYPE, TFile, Events } = loaded.exports
+export const { CarveSearchModal } = loaded.exports
 
 /** The real plugin on an in-memory vault; `files` maps a vault path to its text. */
 export async function loadPlugin(files) {

@@ -1,4 +1,4 @@
-import { NODE_TYPES, parse as parseCarve, type Block, type DocumentNode, type FrontmatterNode, type Inline, type Node } from '@markup-carve/carve'
+import { NODE_TYPES, SMART_PUNCTUATION, parse as parseCarve, type Block, type DocumentNode, type FrontmatterNode, type Inline, type Node } from '@markup-carve/carve'
 import { parse as parseYaml } from 'yaml'
 import { parse as parseToml } from 'smol-toml'
 import { WIKI_EXTENSIONS, insideRanges, legacyWikiDestinations, wikilinkMatches } from './render.js'
@@ -29,6 +29,7 @@ export interface VaultMetadata extends CarveMetadata {
 
 const inlineText = (nodes: readonly unknown[]): string => (nodes as Inline[]).map((node) => {
   if (node.type === 'tag' || node.type === 'mention' || (node.type === 'inline_extension' && node.name === 'carve.wiki')) return visibleText([node])
+  if (node.type === 'smart_punctuation') return node.glyph
   if ('value' in node && typeof node.value === 'string') return node.value
   if ('content' in node && typeof node.content === 'string') return node.content
   if ('children' in node && Array.isArray(node.children)) return inlineText(node.children)
@@ -80,6 +81,19 @@ export function blocksFromDocument(document: DocumentNode, source = ''): CarveBl
   return blocks
 }
 
+const GLYPHS = new RegExp(`[${SMART_PUNCTUATION.map((entry) => entry.glyph).join('')}]`, 'g')
+
+/** `text` with the quote marks of every locale written straight, for comparing. */
+export function straightQuotes(text: string): string { return text.replace(/‹\u00a0?|\u00a0?›|[‘’‚『』]/g, "'").replace(/«\u00a0?|\u00a0?»|[“”„「」]/g, '"') }
+
+/** The heading a link names by its text: spelled the same first, then with either quote style. */
+export function headingByText<T extends { text: string }>(headings: readonly T[], name: string): T | undefined {
+  const wanted = straightQuotes(name)
+  return headings.find((item) => item.text === name) ?? headings.find((item) => straightQuotes(item.text) === wanted)
+    // Link completion before 0.2.8 left the typographic characters out.
+    ?? headings.find((item) => item.text.replace(GLYPHS, '') === name)
+}
+
 export function headingIdFromSource(source: string, heading: string, extensions: NonNullable<Parameters<typeof parseCarve>[1]>['extensions'] = WIKI_EXTENSIONS): string | null {
   const document = parseCarve(source, { positions: true, extensions })
   const headings = headingsFromDocument(document)
@@ -95,7 +109,7 @@ export function headingIdFromSource(source: string, heading: string, extensions:
     }
     return null
   }
-  return authored(document.children) ?? headings.find((item) => item.text === heading)?.id ?? null
+  return authored(document.children) ?? headingByText(headings, heading)?.id ?? null
 }
 
 /** `linked` says a tag sits in a legacy wiki destination, where `#frag` is the link's fragment. */

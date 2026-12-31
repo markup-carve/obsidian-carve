@@ -1,5 +1,5 @@
 import { parse, parseWithDiagnostics, render } from '@markup-carve/carve'
-import { headingIdFromSource, headingsFromDocument } from './metadata.js'
+import { headingByText, headingIdFromSource, headingsFromDocument } from './metadata.js'
 import { RENDER_OPTIONS, WIKI_EXTENSIONS, previewExtensions, rewriteLegacyForRendering, safeDecodeURIComponent } from './render.js'
 import type { RenderSettings } from './standard-extensions.js'
 
@@ -29,7 +29,7 @@ function indexedHeadingId(source: string, text: string, fragment: string, extens
   // the rewrite keeps every line where it was.
   for (const spelling of text === source ? [source] : [source, text]) {
     const indexed = headingsFromDocument(parse(spelling, { positions: true, extensions: WIKI_EXTENSIONS }))
-    const match = indexed.find((heading) => heading.id === fragment) ?? indexed.find((heading) => heading.text === fragment)
+    const match = indexed.find((heading) => heading.id === fragment) ?? headingByText(indexed, fragment)
     if (match) return headingsFromDocument(parse(text, { positions: true, extensions })).find((heading) => heading.line === match.line)?.id ?? null
   }
   return null

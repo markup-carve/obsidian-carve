@@ -327,7 +327,8 @@ keeping link text, titles, attributes, queries, and fragments intact.
 - `:wiki[Note#id]{embed}` inside a sentence shows one section, selected by the
   include rule (C2-N-027): the heading or block whose id matches exactly, case
   included, and the blocks under it. A fragment naming a heading's text, as
-  Obsidian writes it, maps to that heading's id. An unknown section shows
+  Obsidian writes it, maps to that heading's id; straight and curly quotes match
+  alike, here and in links to a heading. An unknown section shows
   `Missing embed: Note#id`, as an include of an unknown section is not expanded.
 - Old `[[Note]]`, `[[Note|label]]`, and `![[Note]]` still render. The commands
   **Convert wiki links to :wiki (current note)** and **(whole vault)** apply
