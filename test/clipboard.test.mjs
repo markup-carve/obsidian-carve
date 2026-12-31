@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Window } from 'happy-dom'
 import { installObsidianDom } from './setup-dom.mjs'
 import { CARVE_CLIPBOARD_TYPE, carveClipboardPaste, carveClipboardPayload, decidePasteText, pickPasteText, rebaseDirectives, writeCarveClipboard } from '../dist-test/clipboard.js'
-import { pasteHtmlSource } from '../dist-test/html-import.js'
+import { importHtmlSource, pasteHtmlSource } from '../dist-test/html-import.js'
 import { flattenDocument } from '../dist-test/flatten.js'
 import { expandForPreview } from '../dist-test/includes.js'
 
@@ -216,6 +216,19 @@ test('rich HTML imports common Carve structures', () => {
     assert.equal(pasteHtmlSource('', 'plain'), 'plain')
     globalThis.DOMParser = class { parseFromString() { throw new Error('invalid') } }
     assert.equal(pasteHtmlSource('<p>broken</p>', 'plain'), 'plain')
+  } finally { globalThis.DOMParser = saved }
+})
+
+test('a table whose first column has no width imports without a widths line', () => {
+  const html = '<table><colgroup><col><col style="width:30%"></colgroup><tr><td>a</td><td>b</td></tr></table>'
+  const { source, diagnostics } = importHtmlSource(html)
+  assert.doesNotMatch(source, /\{widths=/)
+  assert.ok(source.startsWith('| a | b |'), source)
+  assert.deepEqual(diagnostics.map(({ code, path }) => [code, path]), [['field-unspellable', '/children/0/columns']])
+  const saved = globalThis.DOMParser
+  globalThis.DOMParser = obsidianDomParser()
+  try {
+    assert.equal(pasteHtmlSource(html, 'a\tb'), source)
   } finally { globalThis.DOMParser = saved }
 })
 
