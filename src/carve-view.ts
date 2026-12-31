@@ -5,7 +5,7 @@ import { autocompletion, type CompletionContext, type CompletionResult } from '@
 import { forEachDiagnostic, linter, openLintPanel } from '@codemirror/lint'
 import { parse, type Diagnostic } from '@markup-carve/carve'
 import { FuzzySuggestModal, HoverPopover, Menu, Modal, Notice, Platform, TFile, TextFileView, WorkspaceLeaf, setIcon, sanitizeHTMLToDom, finishRenderMath, loadMathJax, loadMermaid, normalizePath, prepareFuzzySearch, renderMath, type App, type HoverParent } from 'obsidian'
-import { blocksFromDocument, extractMetadata, frontmatterOf, headingByText, headingsFromDocument, straightQuotes, withCrvExtension, type CarveMetadata } from './metadata'
+import { blocksFromDocument, extractMetadata, frontmatterOf, headingByText, headingsFromDocument, straightQuotes, withCrvExtension, type CarveHeading, type CarveMetadata } from './metadata'
 import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, previewExtensions, renderCarve, safeDecodeURIComponent } from './render'
 import { embedFragment, renderCarveSection } from './embed-section'
 import { refreshQueries, renderQueries } from './query'
@@ -1178,7 +1178,7 @@ export class CarveView extends TextFileView implements HoverParent {
   }
 
   /** `reference` is the footnote reference whose note `root` shows; its `#fragment` links lead into the page. */
-  private wireLinks(root: HTMLElement, reference?: HTMLElement): void {
+  private wireLinks(root: HTMLElement, reference?: HTMLElement, headings?: readonly CarveHeading[]): void {
     root.addEventListener('pointerover', (event) => this.hoverLink(event))
     root.addEventListener('click', (event) => {
       const element = isDomInstance(event.target, Element) ? event.target : null
@@ -1195,7 +1195,8 @@ export class CarveView extends TextFileView implements HoverParent {
       if (href && href.length > 1 && href.startsWith('#')) {
         // The browser would take the first element with that id, which an embed or another pane can hold.
         event.preventDefault()
-        const target = reference ? fragmentTarget(reference.closest('.markdown-rendered') ?? this.contentEl, anchor, reference.closest(EMBED_BODY)) : fragmentTarget(root, anchor)
+        const known = headings ?? this.inspectorMetadata?.headings
+        const target = reference ? fragmentTarget(reference.closest('.markdown-rendered') ?? this.contentEl, anchor, reference.closest(EMBED_BODY), known) : fragmentTarget(root, anchor, undefined, known)
         for (let details = target?.closest('details'); details; details = details.parentElement?.closest('details')) details.open = true
         target?.scrollIntoView({ block: 'start' })
         return
@@ -1287,11 +1288,12 @@ export class CarveView extends TextFileView implements HoverParent {
     await this.resolveEmbeds(body, file.path, 0)
     try { await decorateRich(body, { loadMathJax, renderMath, finishRenderMath, loadMermaid }, '', () => this.hoverPending === popover) } catch (error) { console.error('Carve: rich content', error) }
     this.markUnresolved(body)
-    this.wireLinks(body)
+    const known = expansion ? headingsFromDocument(expansion.doc) : extractMetadata(source).headings
+    this.wireLinks(body, undefined, known)
     const heading = linktext.split('#')[1]
     if (heading) {
       const wanted = safeDecodeURIComponent(heading).toLocaleLowerCase()
-      const headings = pageHeadings(body).map((item) => ({ ...item, id: item.id.toLocaleLowerCase(), text: item.text.toLocaleLowerCase() }))
+      const headings = pageHeadings(body, null, known).map((item) => ({ ...item, id: item.id.toLocaleLowerCase(), text: item.text.toLocaleLowerCase(), oldText: item.oldText?.toLocaleLowerCase() }))
       const target = (headings.find((item) => item.id === wanted) ?? headingByText(headings, wanted))?.item
       if (target) window.setTimeout(() => { if (this.hoverPending === popover) target.scrollIntoView({ block: 'start' }) }, 320)
     }

@@ -1,4 +1,4 @@
-import { NODE_TYPES, SMART_PUNCTUATION, parse as parseCarve, type Block, type DocumentNode, type FrontmatterNode, type Inline, type Node } from '@markup-carve/carve'
+import { NODE_TYPES, parse as parseCarve, type Block, type DocumentNode, type FrontmatterNode, type Inline, type Node } from '@markup-carve/carve'
 import { parse as parseYaml } from 'yaml'
 import { parse as parseToml } from 'smol-toml'
 import { WIKI_EXTENSIONS, insideRanges, legacyWikiDestinations, wikilinkMatches } from './render.js'
@@ -7,7 +7,8 @@ import { byteToUtf16 } from './engine.js'
 import { countReviewMarks } from './review.js'
 import { inlineText as visibleText, tasksFromDocument, type CarveTask } from './tasks.js'
 
-export interface CarveHeading { level: number; text: string; line: number; id?: string }
+/** `oldText` is how link completion spelled the heading before 0.2.8, without the smart punctuation; set only where that differs. */
+export interface CarveHeading { level: number; text: string; line: number; id?: string; oldText?: string }
 export interface CarveBlock { id: string; line: number; start: number; end: number; label: string; type: string }
 /** `offset` is the UTF-16 offset of the link, a CRLF counting as one character as in the editor; `line` is its 1-based line. */
 export interface CarveLink { target: string; label: string; embed: boolean; line: number; offset: number }
@@ -27,12 +28,12 @@ export interface VaultMetadata extends CarveMetadata {
   reviewMarks: number
 }
 
-const inlineText = (nodes: readonly unknown[]): string => (nodes as Inline[]).map((node) => {
+const inlineText = (nodes: readonly unknown[], smart = true): string => (nodes as Inline[]).map((node) => {
   if (node.type === 'tag' || node.type === 'mention' || (node.type === 'inline_extension' && node.name === 'carve.wiki')) return visibleText([node])
-  if (node.type === 'smart_punctuation') return node.glyph
+  if (node.type === 'smart_punctuation') return smart ? node.glyph : ''
   if ('value' in node && typeof node.value === 'string') return node.value
   if ('content' in node && typeof node.content === 'string') return node.content
-  if ('children' in node && Array.isArray(node.children)) return inlineText(node.children)
+  if ('children' in node && Array.isArray(node.children)) return inlineText(node.children, smart)
   return ''
 }).join('')
 
@@ -41,7 +42,8 @@ function walkBlocks(nodes: readonly unknown[], headings: CarveHeading[]): void {
     if (node === null || typeof node !== 'object') continue
     if (node.type === 'heading') {
       const id = node.attrs?.id ?? node.generatedId
-      headings.push({ level: node.level, text: inlineText(node.children), line: node.pos?.startLine ?? 1, ...(id !== undefined ? { id } : {}) })
+      const text = inlineText(node.children), oldText = inlineText(node.children, false)
+      headings.push({ level: node.level, text, line: node.pos?.startLine ?? 1, ...(id !== undefined ? { id } : {}), ...(oldText !== text ? { oldText } : {}) })
     }
     if ('children' in node && Array.isArray(node.children)) {
       const children = node.children as unknown[]
@@ -81,17 +83,14 @@ export function blocksFromDocument(document: DocumentNode, source = ''): CarveBl
   return blocks
 }
 
-const GLYPHS = new RegExp(`[${SMART_PUNCTUATION.map((entry) => entry.glyph).join('')}]`, 'g')
-
 /** `text` with the quote marks of every locale written straight, for comparing. */
 export function straightQuotes(text: string): string { return text.replace(/‹\u00a0?|\u00a0?›|[‘’‚『』]/g, "'").replace(/«\u00a0?|\u00a0?»|[“”„「」]/g, '"') }
 
-/** The heading a link names by its text: spelled the same first, then with either quote style. */
-export function headingByText<T extends { text: string }>(headings: readonly T[], name: string): T | undefined {
+/** The heading a link names by its text: spelled the same first, then with either quote style, then as before 0.2.8. */
+export function headingByText<T extends { text: string; oldText?: string }>(headings: readonly T[], name: string): T | undefined {
   const wanted = straightQuotes(name)
   return headings.find((item) => item.text === name) ?? headings.find((item) => straightQuotes(item.text) === wanted)
-    // Link completion before 0.2.8 left the typographic characters out.
-    ?? headings.find((item) => item.text.replace(GLYPHS, '') === name)
+    ?? headings.find((item) => item.oldText === name)
 }
 
 export function headingIdFromSource(source: string, heading: string, extensions: NonNullable<Parameters<typeof parseCarve>[1]>['extensions'] = WIKI_EXTENSIONS): string | null {

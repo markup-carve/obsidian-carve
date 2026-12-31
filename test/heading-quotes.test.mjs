@@ -27,6 +27,32 @@ test('straight and curly quotes name the same heading', () => {
 test('a link that completion wrote before 0.2.8, without the glyphs, still finds its heading', () => {
   assert.equal(headingIdFromSource(note, 'Dont stop  now'), 'Don-t-stop-now')
   assert.equal(headingIdFromSource(`{#a}\n= Can't\n\n{#b}\n= Cant\n`, 'Cant'), 'b')
+  // A character typed as such was in the link.
+  assert.equal(headingIdFromSource(`{#a}\n= Don't … go\n`, 'Dont … go'), 'a')
+  assert.equal(headingIdFromSource(`{#a}\n= Don't … go\n`, 'Dont  go'), null)
+  assert.equal(headingIdFromSource('{#a}\n= a→b\n', 'ab'), null)
+  assert.equal(headingIdFromSource('{#a}\n= *Don\'t* `x...`\n', 'Dont x...'), 'a')
+})
+
+test('Reading view, a click and the hover preview follow a link written before 0.2.8', async () => {
+  const text = `= First\n\n[x](#Dont%20…%20go) [y](#ab)\n\n{#a}\n= a→b\n\n= Don't … go\n`
+  const host = await loadPlugin({ 'note.crv': text })
+  const view = await host.open('note.crv')
+  const scrolled = []
+  window.Element.prototype.scrollIntoView = function () { scrolled.push(this.textContent) }
+  await view.setState({ mode: 'preview' }, {})
+  await settled()
+  view.setEphemeralState({ subpath: '#Dont … go' })
+  assert.deepEqual(scrolled, ['Don’t … go'])
+  scrolled.length = 0
+  for (const link of view.contentEl.querySelectorAll('.carve-preview p a')) link.click()
+  assert.deepEqual(scrolled, ['Don’t … go'])
+  scrolled.length = 0
+  const popover = { hoverEl: document.createElement('div') }
+  view.hoverPending = popover
+  await view.renderHover(popover, host.vault.getAbstractFileByPath('note.crv'), 'note#Dont … go')
+  await new Promise((resolve) => { setTimeout(resolve, 340) })
+  assert.deepEqual(scrolled, ['Don’t … go'])
 })
 
 test('Source, Reading view, embeds and hover find a heading by either quote style', async () => {

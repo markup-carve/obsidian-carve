@@ -2,15 +2,17 @@ import { EMBED_BODY } from './footnote-hover.js'
 import { headingByText, type CarveHeading } from './metadata.js'
 import { safeDecodeURIComponent } from './render.js'
 
-export interface PageHeading { item: HTMLElement; id: string; text: string }
+export interface PageHeading { item: HTMLElement; id: string; text: string; oldText?: string }
 
-/** The headings a rendered note wrote itself, or those of one embed in it; a note embedded there keeps its own. */
-export function pageHeadings(root: ParentNode, embed: Element | null = null): PageHeading[] {
+/** The headings a rendered note wrote itself, or those of one embed in it; a note embedded there keeps its own. `known` adds the old spellings, which the page does not show. */
+export function pageHeadings(root: ParentNode, embed: Element | null = null, known: readonly CarveHeading[] = []): PageHeading[] {
+  const oldTexts = new Map(known.map((heading) => [heading.id, heading.oldText]))
   return Array.from(root.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')).filter((item) => item.closest(EMBED_BODY) === embed).map((item) => {
     // A heading that opens a section leaves its id to the section.
     const section = item.parentElement?.matches('section[id]') && item === item.parentElement.firstElementChild ? item.parentElement.id : ''
     const number = item.querySelector(':scope > .section-number')?.textContent ?? ''
-    return { item, id: item.id || section, text: (item.textContent ?? '').slice(number.length).trim() }
+    const id = item.id || section
+    return { item, id, oldText: oldTexts.get(id), text: (item.textContent ?? '').slice(number.length).trim() }
   })
 }
 
@@ -27,7 +29,7 @@ export function pageElement(root: ParentNode, id: string, embed: Element | null 
 }
 
 /** Where a `#fragment` link leads: an id or a heading text in the note, or the embed, that wrote the link. */
-export function fragmentTarget(root: ParentNode, link: Element, embed = link.closest(EMBED_BODY)): HTMLElement | null {
+export function fragmentTarget(root: ParentNode, link: Element, embed = link.closest(EMBED_BODY), known: readonly CarveHeading[] = []): HTMLElement | null {
   const name = safeDecodeURIComponent((link.getAttribute('href') ?? '').slice(1))
-  return name ? pageElement(root, name, embed) ?? headingByText(pageHeadings(root, embed), name)?.item ?? null : null
+  return name ? pageElement(root, name, embed) ?? headingByText(pageHeadings(root, embed, embed ? [] : known), name)?.item ?? null : null
 }
