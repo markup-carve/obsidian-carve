@@ -2,9 +2,10 @@ import { FuzzySuggestModal, Menu, Notice, TFile, normalizePath, type FuzzyMatch 
 import type CarvePlugin from './main.js'
 import type { CarveView } from './main.js'
 import type { Diagnostic } from '@markup-carve/carve'
-import type { CarveMetadata } from './metadata.js'
+import { straightQuotes, type CarveMetadata } from './metadata.js'
 import type { IncludeDiagnostic } from './includes.js'
 import { renderPropertyValue } from './reading-decorate.js'
+import { scrollToElement } from './page-headings.js'
 import { outgoingLinks } from './link-audit.js'
 import { resolveVaultPath } from './includes.js'
 import { safeDecodeURIComponent } from './render.js'
@@ -16,7 +17,9 @@ export function showIssueNotice(issues: readonly Diagnostic[]): void { if (issue
 export class CarveSearchModal extends FuzzySuggestModal<CarveSearchEntry> {
   constructor(private plugin: CarvePlugin) { super(plugin.app); this.setPlaceholder('Search Carve files, headings, and tags…') }
   getItems(): CarveSearchEntry[] { return [...this.plugin.index.all()].map(([path, data]) => ({ path, searchable: `${path} ${data.headings.map((heading) => heading.text).join(' ')} ${vaultTags(new Map([[path, data]])).map((tag) => `#${tag}`).join(' ')}` })) }
-  getItemText(item: CarveSearchEntry): string { return item.searchable }
+  // Straight and curly quotes find each other; the list still shows the heading as written.
+  getSuggestions(query: string): FuzzyMatch<CarveSearchEntry>[] { return super.getSuggestions(straightQuotes(query)) }
+  getItemText(item: CarveSearchEntry): string { return straightQuotes(item.searchable) }
   renderSuggestion(match: FuzzyMatch<CarveSearchEntry>, el: HTMLElement): void { el.createDiv({ text: match.item.path }); el.createDiv({ cls: 'suggestion-note', text: match.item.searchable.slice(match.item.path.length).trim() }) }
   onChooseItem(item: CarveSearchEntry): void { void this.plugin.openCarve(item.path) }
 }
@@ -59,7 +62,7 @@ export function drawInspector(view: CarveView, parent: HTMLElement, metadata: Ca
   }
   if (metadata.headings.length) {
     parent.createEl('h3', { text: 'Outline' }); const outline = parent.createEl('ul', { cls: 'carve-outline' })
-    for (const [index, heading] of metadata.headings.entries()) outline.createEl('li', { cls: `carve-outline-level-${heading.level}` }).createEl('button', { text: heading.text }).addEventListener('click', () => view.contentEl.querySelectorAll('h1,h2,h3,h4,h5,h6')[index]?.scrollIntoView({ behavior: 'smooth' }))
+    for (const [index, heading] of metadata.headings.entries()) outline.createEl('li', { cls: `carve-outline-level-${heading.level}` }).createEl('button', { text: heading.text }).addEventListener('click', () => { const target = view.headingElement(index); if (target) scrollToElement(target, { behavior: 'smooth' }) })
   }
   if (view.file) {
     const outgoing = outgoingLinks(metadata, view.file.path,

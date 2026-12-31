@@ -54,6 +54,7 @@ export class ItemView extends Component {
 }
 export class TextFileView extends ItemView {
   file = null
+  async onOpen() {}
   requestSave() {}
   async save() {}
 }
@@ -62,9 +63,12 @@ export class Modal {
   constructor(app) { this.app = app; this.titleEl = document.createElement('div'); this.contentEl = document.createElement('div') }
   open() { this.onOpen?.() } close() { this.onClose?.() }
 }
-export class FuzzySuggestModal extends Modal { setPlaceholder() {} }
+export class FuzzySuggestModal extends Modal {
+  setPlaceholder() {}
+  getSuggestions(query) { const search = prepareFuzzySearch(query); return this.getItems().filter((item) => search(this.getItemText(item))).map((item) => ({ item })) }
+}
 export class PluginSettingTab {}
-export class HoverPopover {}
+export class HoverPopover { hoverEl = document.createElement('div') }
 export class Menu {}
 export class Setting {}
 export class Notice { constructor(message) { globalThis.__carveNotices.push(String(message)) } }
@@ -81,12 +85,23 @@ export const renderMath = () => document.createElement('span')
 export const prepareFuzzySearch = (query) => (text) => text.includes(query) ? { score: 0 } : null
 export const sanitizeHTMLToDom = (html) => { const box = document.createElement('template'); box.innerHTML = html; return box.content }
 `
+/** Lays nothing out; `shown` lists the slides a link went to. */
+const reveal = `
+export default class {
+  shown = []
+  constructor(element) { this.element = element }
+  async initialize() {} destroy() {} layout() {}
+  getHorizontalSlides() { return Array.from(this.element.querySelector('.slides').children) }
+  getIndices(slide) { return { h: slide ? this.getHorizontalSlides().indexOf(slide) : 0, v: 0 } }
+  slide(h) { this.shown.push(h) }
+}
+`
 const bundled = await build({
-  stdin: { contents: "export { default as CarvePlugin } from './src/main.ts'; export { CARVE_REVIEW_TYPE } from './src/main.ts'; export { CARVE_VIEW_TYPE } from './src/carve-view.ts'; export { TFile, Events } from 'obsidian'", resolveDir: process.cwd() },
+  stdin: { contents: "export { default as CarvePlugin } from './src/main.ts'; export { CARVE_REVIEW_TYPE } from './src/main.ts'; export { CARVE_VIEW_TYPE } from './src/carve-view.ts'; export { CarveSearchModal } from './src/view-helpers.ts'; export { TFile, Events } from 'obsidian'", resolveDir: process.cwd() },
   bundle: true, platform: 'node', format: 'cjs', write: false, loader: { '.css': 'text' },
   plugins: [{ name: 'obsidian-host', setup(host) {
     host.onResolve({ filter: /^(?:obsidian|reveal\.js)$/ }, ({ path }) => ({ path, namespace: 'mock' }))
-    host.onLoad({ filter: /.*/, namespace: 'mock' }, ({ path }) => ({ contents: path === 'obsidian' ? obsidian : 'export default class {}' }))
+    host.onLoad({ filter: /.*/, namespace: 'mock' }, ({ path }) => ({ contents: path === 'obsidian' ? obsidian : reveal }))
   } }],
 })
 globalThis.__carveNotices = []
@@ -94,6 +109,7 @@ export const notices = globalThis.__carveNotices
 const loaded = { exports: {} }
 compileFunction(bundled.outputFiles[0].text, ['module', 'exports', 'require'], { filename: 'plugin.js' })(loaded, loaded.exports, createRequire(import.meta.url))
 const { CarvePlugin, CARVE_REVIEW_TYPE, CARVE_VIEW_TYPE, TFile, Events } = loaded.exports
+export const { CarveSearchModal } = loaded.exports
 
 /** The real plugin on an in-memory vault; `files` maps a vault path to its text. */
 export async function loadPlugin(files) {
@@ -125,10 +141,11 @@ export async function loadPlugin(files) {
     onLayoutReady: (run) => run(),
     requestSaveLayout: () => {},
   })
-  const app = { vault, workspace, metadataCache: { resolvedLinks: {}, getFirstLinkpathDest: () => null, getFileCache: () => null }, fileManager: {} }
+  const app = { vault, workspace, metadataCache: Object.assign(new Events(), { resolvedLinks: {}, getFirstLinkpathDest: () => null, getFileCache: () => null }), fileManager: {} }
   const plugin = new CarvePlugin(app)
   const addLeaf = (type) => {
     const leaf = { app, type, openFile: async (file) => { leaf.view.file = file; workspace.active = leaf; leaf.view.setViewData(texts.get(file.path), true) } }
+    leaf.setViewState = async (state) => { leaf.type = state.type; leaf.view = plugin.views.get(state.type)(leaf) }
     leaf.view = plugin.views.get(type)(leaf)
     document.body.append(leaf.view.containerEl)
     leaves.push(leaf)

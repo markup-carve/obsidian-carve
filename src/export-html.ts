@@ -1,4 +1,6 @@
 import { EXPORT_STYLE } from './export-style.js'
+import { EMBED_BODY } from './footnote-hover.js'
+import { safeDecodeURIComponent } from './render.js'
 
 export const IMAGE_LIMIT = 10 * 1024 * 1024
 
@@ -6,6 +8,44 @@ export function stripExportArtifacts(root: HTMLElement): void {
   for (const element of Array.from(root.querySelectorAll('script,.copy-code-button,.carve-inline-title,[data-tooltip-position],.tooltip,[role="tooltip"]'))) element.remove()
   for (const element of [root, ...Array.from(root.querySelectorAll<HTMLElement>('*'))]) {
     for (const attribute of Array.from(element.attributes)) if (attribute.name === 'contenteditable' || attribute.name.startsWith('data-carve-') || attribute.name.startsWith('on')) element.removeAttribute(attribute.name)
+  }
+}
+
+/** Attributes that hold ids, separated by whitespace, as the engine prefixes them. */
+const ID_REFERENCES = ['aria-describedby', 'aria-labelledby', 'aria-controls', 'aria-owns', 'aria-activedescendant', 'aria-details', 'aria-errormessage', 'aria-flowto', 'for', 'headers', 'list', 'form', 'itemref']
+
+/** Gives an id in an embed a name of its own where the note or an earlier embed has the same one, and points the embed's references at it. */
+export function separateEmbedIds(root: HTMLElement): void {
+  const scopes = new Map<Element | null, Element[]>([[null, []]])
+  for (const element of Array.from(root.querySelectorAll('*'))) {
+    const embed = element.closest(EMBED_BODY)
+    const own = scopes.get(embed)
+    if (own) own.push(element)
+    else scopes.set(embed, [element])
+  }
+  const authored = new Set(Array.from(root.querySelectorAll('[id]'), (element) => element.id))
+  const used = new Set<string>()
+  for (const [embed, elements] of scopes) {
+    const renamed = new Map<string, string>()
+    for (const element of elements) {
+      if (!element.id || !used.has(element.id) || embed === null) continue
+      let name = renamed.get(element.id)
+      for (let count = 2; name === undefined; count++) if (!authored.has(`${element.id}-${count}`)) name = `${element.id}-${count}`
+      renamed.set(element.id, name)
+      authored.add(name)
+      element.id = name
+    }
+    for (const element of elements) {
+      if (element.id) used.add(element.id)
+      if (!renamed.size) continue
+      const href = element.getAttribute('href')
+      const target = href?.startsWith('#') ? renamed.get(safeDecodeURIComponent(href.slice(1))) : undefined
+      if (target !== undefined) element.setAttribute('href', `#${encodeURIComponent(target)}`)
+      for (const name of ID_REFERENCES) {
+        const value = element.getAttribute(name)
+        if (value) element.setAttribute(name, value.split(/\s+/).map((id) => renamed.get(id) ?? id).join(' '))
+      }
+    }
   }
 }
 

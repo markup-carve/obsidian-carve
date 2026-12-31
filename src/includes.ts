@@ -13,9 +13,9 @@
  * working directory is not merely rejected - it is unreachable.
  */
 import { includeDependencies, parseWithDiagnostics, render, renderWithDocumentTransforms, type Diagnostic, type DocumentNode, type NamedDocumentTransform, type IncludeDependency, type IncludeRequest, type RenderOptions } from '@markup-carve/carve'
-import { byteToUtf16 } from './engine.js'
+import { byteToUtf16, dropAttributes, shownNodes } from './engine.js'
 import { stampTaskOffsets } from './task-preview.js'
-import { ORIGIN_ATTRIBUTE, RENDER_OPTIONS, WIKI_EXTENSIONS, isFolderRelativeDestination, rewriteLegacyForRendering, stampImageLines } from './render.js'
+import { ORIGIN_ATTRIBUTE, RENDER_OPTIONS, WIKI_EXTENSIONS, isFolderRelativeDestination, rewriteLegacyForRendering, stampHeadings, stampImageLines } from './render.js'
 
 /** The vault, narrowed to what expansion needs, so tests need no Obsidian. */
 export interface VaultGateway {
@@ -32,6 +32,9 @@ export interface IncludeDiagnostic {
   file?: string
 }
 
+/** `unclear`: the size may be exceeded, but the engine dropped the warnings that would say so. */
+export type IncludeLimit = 'count' | 'size' | 'unclear'
+
 export interface PreviewExpansion {
   doc: DocumentNode
   /** Whether default wiki parsing was needed by the root or an included file. */
@@ -39,6 +42,8 @@ export interface PreviewExpansion {
   diagnostics: IncludeDiagnostic[]
   /** Warnings the engine raised but did not retain; see IncludeOptions.maxWarnings. */
   suppressed: number
+  /** The engine limit the document exceeds, which leaves directives as written: the number of includes, or the size of their texts. */
+  overLimit: IncludeLimit | null
   /**
    * Vault-relative paths to watch. Targets that merely failed to resolve are
    * in here too, so creating a previously-missing file invalidates the preview.
@@ -97,6 +102,16 @@ export type PreviewRenderOptions = Omit<RenderOptions, 'rawHtml' | 'includes'>
 
 export const DEFAULT_MAX_ROUNDS = 20
 export const MAX_CACHE_ENTRIES = 128
+/** The engine's caps on includes per document and on the bytes they read, which it does not export. */
+const MAX_INCLUDES = 1000
+const MAX_INCLUDED_BYTES = 8 * 1024 * 1024
+
+/** Why an export that would leave directives behind stops; `done` is what did not happen. */
+export const includeLimitMessage = (done: 'copied' | 'exported', limit: IncludeLimit): string => `Carve: nothing was ${done}. ${{
+  count: `This note has more than the ${MAX_INCLUDES.toLocaleString('en-US')} includes allowed per document, nested ones counted. Split it into smaller notes.`,
+  size: `The files this note includes hold more than the ${MAX_INCLUDED_BYTES / 1024 / 1024} MiB of text allowed per document, a file counted each time it is included. Split it into smaller notes.`,
+  unclear: 'Some includes may not have been read, and there are too many include warnings to tell. Fix the includes the warnings name, then try again.',
+}[limit]}`
 
 /**
  * Child source keyed on target identity plus modification time.
@@ -242,6 +257,7 @@ export async function expandForPreview(source: string, options: PreviewExpansion
     let foundCanonicalWiki = needsWikiExtension
     const attempted = new Set<string>()
     const denied = new Set<string>()
+    const handed: string[] = []
     const pending = new Map<string, number>()
     const sources = new Map<string | undefined, string>([[undefined, rewritten]])
     const sourceSnapshots = new Map<string, string>()
@@ -260,6 +276,7 @@ export async function expandForPreview(source: string, options: PreviewExpansion
       if (text.includes(':wiki[')) foundCanonicalWiki = true
       sources.set(vaultPath, text)
       sourceSnapshots.set(vaultPath, cached)
+      handed.push(vaultPath)
       return { text, id: vaultPath }
     }
     const explicitExtensions = options.renderOptions?.extensions
@@ -271,6 +288,22 @@ export async function expandForPreview(source: string, options: PreviewExpansion
     // Reparse once with the extension; this pass does not consume an include round.
     if (foundCanonicalWiki && !needsWikiExtension) { needsWikiExtension = true; round--; continue }
     const dependencies = includeDependencies(result.tree)
+    const limit = (): IncludeLimit | null => {
+      if (dependencies.length > MAX_INCLUDES) return 'count'
+      if (result.diagnostics.some((entry) => entry.code === 'include-budget')) return 'size'
+      // The engine keeps a limited number of warnings; the one about the size can be among the rest only when it was handed that much.
+      if (!result.suppressedDiagnostics) return null
+      const encoder = new TextEncoder()
+      const sizes = new Map<string, number>()
+      let bytes = 0
+      for (const path of handed) {
+        const size = sizes.get(path) ?? encoder.encode(sources.get(path)).length
+        sizes.set(path, size)
+        bytes += size
+        if (bytes >= MAX_INCLUDED_BYTES) return 'unclear'
+      }
+      return null
+    }
 
     if (pending.size === 0 || round >= maxRounds) {
       return {
@@ -278,6 +311,7 @@ export async function expandForPreview(source: string, options: PreviewExpansion
         wikiExtensionActive: needsWikiExtension,
         diagnostics: classifyDiagnostics(result.diagnostics.filter((entry) => entry.code.startsWith('include-')), sources),
         suppressed: result.suppressedDiagnostics,
+        overLimit: limit(),
         watchPaths: watchPathsOf(dependencies, attempted),
         resolvedPaths: dependencies.filter((dependency) => dependency.read && dependency.file !== undefined).map((dependency) => dependency.file as string),
         sourceSnapshots,
@@ -313,15 +347,6 @@ export function stampIncludeOrigins(node: unknown, parentFile?: string): void {
   const record = node as { type?: string; name?: string; href?: string; props?: { target?: string }; pos?: { file?: string }; attrs?: { classes?: string[]; keyValues?: [string, string][] } }
   const file = record.pos?.file
   if (typeof record.type === 'string') {
-    // An authored attribute of this name never survives. The origin states
-    // where the engine says the node came from; a document does not get to
-    // assert it and redirect where a click lands.
-    if (record.attrs?.keyValues) {
-      record.attrs.keyValues = record.attrs.keyValues.filter(([key]) => key !== ORIGIN_ATTRIBUTE)
-      // A 0.2 tree refuses an empty pair list and empty attrs (C2-A-032).
-      if (record.attrs.keyValues.length === 0) delete record.attrs.keyValues
-      if (Object.keys(record.attrs).length === 0) delete record.attrs
-    }
     const rewritten = record.attrs?.classes?.some((name) => REBASED_BY_REWRITE.includes(name)) ?? false
     // A link carries the file its DESTINATION is relative to. Any other node
     // carries it only where an included region begins - the block whose file
@@ -338,7 +363,7 @@ export function stampIncludeOrigins(node: unknown, parentFile?: string): void {
       record.attrs.keyValues = [...(record.attrs.keyValues ?? []), [ORIGIN_ATTRIBUTE, file as string]]
     }
   }
-  for (const value of Object.values(record as Record<string, unknown>)) if (Array.isArray(value)) for (const child of value) stampIncludeOrigins(child, file ?? parentFile)
+  for (const child of shownNodes(node)) stampIncludeOrigins(child, file ?? parentFile)
 }
 
 /**
@@ -349,12 +374,17 @@ export function stampIncludeOrigins(node: unknown, parentFile?: string): void {
 export async function renderCarveWithIncludes(source: string, options: PreviewExpansionOptions): Promise<PreviewExpansion & { html: string }> {
   const expansion = await expandForPreview(source, options)
   const renderOptions: PreviewRenderOptions = options.renderOptions ?? {}
+  // An authored attribute of this name never survives. The origin states
+  // where the engine says the node came from; a document does not get to
+  // assert it and redirect where a click lands.
+  dropAttributes(expansion.doc, [ORIGIN_ATTRIBUTE])
   stampIncludeOrigins(expansion.doc)
   if (renderOptions.sourceLines) stampImageLines(expansion.doc)
   if (options.interactiveTasks) {
     const sources = new Map<string | undefined, { original: string; rendered: string }>([[undefined, { original: source, rendered: rewriteLegacyForRendering(source) }]])
     for (const [path, original] of expansion.sourceSnapshots) sources.set(path, { original, rendered: rewriteLegacyForRendering(original, path.slice(0, path.lastIndexOf('/'))) })
     stampTaskOffsets(expansion.doc, sources)
+    stampHeadings(expansion.doc)
   }
   const finalOptions = {
     ...(expansion.wikiExtensionActive ? RENDER_OPTIONS : { rawHtml: false }),

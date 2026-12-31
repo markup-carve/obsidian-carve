@@ -215,6 +215,9 @@ inline and fenced code; links; bullet, numbered, and task lists; quotes;
 callouts; horizontal rules; table creation; and row/column insertion or deletion
 on either side of the cursor. Invalid table operations give visible feedback;
 an insertion or deletion after which a remaining cell would leave its merge or join another is one of them.
+**Wrap selection in code fence** keeps the code inside the list item or quote that
+holds the selection. A selection over several items wraps whole items, markers
+included, in the list or quote around them.
 Resolved local and remote images render lazily in place while their exact source
 syntax remains available at the cursor.
 
@@ -324,7 +327,8 @@ keeping link text, titles, attributes, queries, and fragments intact.
 - `:wiki[Note#id]{embed}` inside a sentence shows one section, selected by the
   include rule (C2-N-027): the heading or block whose id matches exactly, case
   included, and the blocks under it. A fragment naming a heading's text, as
-  Obsidian writes it, maps to that heading's id. An unknown section shows
+  Obsidian writes it, maps to that heading's id; straight and curly quotes match
+  alike, here and in links to a heading. An unknown section shows
   `Missing embed: Note#id`, as an include of an unknown section is not expanded.
 - Old `[[Note]]`, `[[Note|label]]`, and `![[Note]]` still render. The commands
   **Convert wiki links to :wiki (current note)** and **(whole vault)** apply
@@ -457,6 +461,9 @@ of a paragraph, `{{ path }}` stays text without a warning; use
 - **Warnings are shown, not swallowed.** An unresolved target, a cycle, a
   containment refusal, an exceeded depth or size budget appears above the
   document instead of leaving a real error looking like ordinary prose.
+- **At most 1,000 includes per document.** Includes inside included files count,
+  and so do includes that fail to resolve. Every further directive is left
+  unexpanded and reported.
 - Included content is rendered under the same rules as the document itself:
   raw HTML stays disabled.
 - **A link resolves against the file that wrote it.** A child saying
@@ -502,6 +509,12 @@ inlined, which is what `carve flatten` does at the command line.
 
 Both read their targets through the vault and derive the destination from the
 open file's own vault path, so the export is contained by construction.
+
+A note that reaches more than 1,000 includes, or whose included files hold more
+than 8 MiB of text, is refused with a message and nothing is copied or written:
+a directive left behind would sit in another folder and could name another file.
+With more than 100 include warnings it can be unclear whether the size was the
+reason; the message then says so.
 
 Four consequences are not visible in the result. The notice names the first and
 the last when the command finishes:
@@ -564,6 +577,9 @@ than one long file.
   the next free name if a copied file already occupies that path, and the
   refused targets are collected as they are refused rather than read back out
   of the warnings, which the engine caps.
+- **A note above the include limits is refused.** With more than 1,000 includes
+  or more than 8 MiB of included text, the files behind the later directives
+  would be missing, so nothing is written.
 - The open document's own bytes come from the editor, so a bundle of a
   document with unsaved edits carries what you are looking at.
 

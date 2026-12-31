@@ -1,3 +1,10 @@
+import { fragmentTarget } from './page-headings.js'
+
+/** The slide a `#fragment` link leads to: one the note, or the embed that wrote the link, holds. */
+export function linkedSlide(slides: HTMLElement, link: Element): HTMLElement | null {
+  return fragmentTarget(slides, link)?.closest<HTMLElement>('.slides > section') ?? null
+}
+
 /**
  * Splits a rendered note into reveal.js slides, as reveal-carve cuts a deck:
  * a thematic break ends a slide and is dropped, and a level-one heading starts

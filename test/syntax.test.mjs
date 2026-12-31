@@ -106,7 +106,8 @@ test('Source highlights registered fence languages and leaves unknown bodies pla
   assert.match(classesAt('- item\n\n  ``` ts\n  const x = 1\n  ```\n', 'const'), /carve-lang-keyword/)
   assert.match(classesAt('> ```js\n> #!/usr/bin/env node\n> ```\n', '#!/usr/bin/env node'), /carve-lang-comment/)
   assert.match(classesAt('- item\n\n  ```js\n  #!/usr/bin/env node\n  ```\n', '#!/usr/bin/env node'), /carve-lang-comment/)
-  assert.match(classesAt('```ts\rconst x = 1\r```\r', 'const'), /carve-lang-keyword/)
+  // A lone carriage return ends no line in Carve, so this is inline code.
+  assert.doesNotMatch(classesAt('```ts\rconst x = 1\r```\r', 'const'), /carve-lang-/)
   const titled = '```ts "Title" =true\nconst x = 1\n```\n'
   assert.doesNotMatch(classesAt(titled, 'true'), /carve-lang-/)
   assert.match(classesAt(titled, 'const'), /carve-lang-keyword/)
@@ -274,4 +275,9 @@ test('an indented fence with a title, a label or attributes keeps its language c
     assert.doesNotMatch(classesAt(source, info), /carve-lang-/, info)
     assert.doesNotMatch(classesAt(source, '`'.repeat(3), 1), /carve-lang-/, info)
   }
+})
+
+test('a span mark that joins nothing is plain text in the source, as in Reading view', () => {
+  lacks('|= ^ | B |\n| X | Y |\n', '^', 'table-span')
+  has('| A | B |\n| ^ | Y |\n', '^', 'table-span')
 })

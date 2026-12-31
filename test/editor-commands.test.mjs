@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { history, undo } from '@codemirror/commands'
+import { EditorState } from '@codemirror/state'
 import { parse } from '@markup-carve/carve'
-import { calloutEdit, commentEdit, embedEdit, fencedBlockEdit, footnoteEdit, headingEdit, horizontalRuleEdit, imageEdit, includeEdit, inlineFormatEdit, linePrefixEdit, linePrefixEdits, linkFormatEdit, listContinuationEdit, listIndentEdit, simpleTableEdit, tableInsertEdit, taskToggleEdit } from '../dist-test/editor-commands.js'
+import { calloutEdit, commentEdit, embedEdit, fencedBlockEdit, footnoteEdit, headingEdit, horizontalRuleEdit, imageEdit, includeEdit, inlineFormatEdit, linePrefixEdit, linePrefixEdits, linkFormatEdit, listContinuationEdit, listIndentEdit, simpleTableEdit, tableInsertEdit, taskToggleEdit, wrapCodeBlock } from '../dist-test/editor-commands.js'
 
 function apply(source, changes) {
   for (const change of [...changes].reverse()) source = source.slice(0, change.from) + change.insert + source.slice(change.to)
@@ -237,7 +239,7 @@ test('source Enter continues bullets, numbering, and task state', () => {
   assert.equal(apply('- [>] later', listContinuationEdit('- [>] later', 0, 11, 11).changes), '- [>] later\n- [ ] ')
   assert.equal(apply('a.  x', listContinuationEdit('a.  x', 0, 5, 5).changes), 'a.  x\nb.  ')
   // One space after a letter marker opens a list item in 0.2 (C2-B-036), so Enter continues it.
-  assert.equal(apply('a. x', listContinuationEdit('a. x', 0, 4, 4).changes), 'a. x\nb.  ')
+  assert.equal(apply('a. x', listContinuationEdit('a. x', 0, 4, 4).changes), 'a. x\nb. ')
   assert.equal(apply('iv) x', listContinuationEdit('iv) x', 0, 5, 5).changes), 'iv) x\nv)  ')
   assert.equal(apply('. x', listContinuationEdit('. x', 0, 3, 3).changes), '. x\n. ')
   // carve-lsp ends a list from an empty item and leaves the caret on the next line.
@@ -438,6 +440,78 @@ test('a code fence holds exactly the selection', () => {
     assert.deepEqual(blocks.map((node) => node.content ?? node.value), [source.slice(from, to).replace(/\n?$/, '\n')])
     assert.equal(apply(source, edit.changes).slice(edit.anchor, edit.head), source.slice(from, to))
   }
+})
+
+// The engine is the oracle: each code block's text with the quotes and items around it.
+function codeIn(source) {
+  const found = []
+  const visit = (nodes, path) => { for (const node of nodes ?? []) {
+    if (node.type === 'code_block') found.push([...path, node.value])
+    visit(node.children, ['block_quote', 'list_item', 'footnote', 'definition_description'].includes(node.type) ? [...path, node.type] : path)
+  } }
+  visit(parse(source).children, [])
+  return found
+}
+
+test('a code fence stays inside the quote or list item it wraps', () => {
+  // « and » mark the selection, « alone the caret.
+  for (const [marked, expected, ...code] of [
+    ['- «one»\n- two', '- ```\n  «one»\n  ```\n- two', 'list_item', 'one\n'],
+    ['«- one\n»- two', '- ```\n  «one»\n  ```\n- two', 'list_item', 'one\n'],
+    ['- [ ] «task»', '- [ ] ```\n  «task»\n  ```', 'list_item', 'task\n'],
+    ['1. a\n   «b\n     c»\n2. d', '1. a\n   ```\n   «b\n     c»\n   ```\n2. d', 'list_item', 'b\n  c\n'],
+    ['10. a\n  «b»', '10. a\n  ```\n  «b»\n  ```', 'list_item', 'b\n'],
+    ['- a\n\t«b»', '- a\n\t```\n\t«b»\n\t```', 'list_item', 'b\n'],
+    ['-{.x} - «a\n        b»', '-{.x} - ```\n        «a\n        b»\n        ```', 'list_item', 'list_item', 'a\nb\n'],
+    ['- x «y» z', '- x \n  ```\n  «y»\n  ```\n   z', 'list_item', 'y\n'],
+    ['- a\n«lazy»', '- a\n  ```\n  «lazy»\n  ```', 'list_item', 'lazy\n'],
+    ['> «a\n>\n>   b»\n> c', '> ```\n> «a\n>\n>   b»\n> ```\n> c', 'block_quote', 'a\n\n  b\n'],
+    ['«> a\n> b\n»\nc', '> ```\n> «a\n> b»\n> ```\n\nc', 'block_quote', 'a\nb\n'],
+    ['> «a\nlazy»', '> ```\n> «a\n> lazy»\n> ```', 'block_quote', 'a\nlazy\n'],
+    ['> - a\n>   «b»', '> - a\n>   ```\n>   «b»\n>   ```', 'block_quote', 'list_item', 'b\n'],
+    ['- > «a\n  > b»', '- > ```\n  > «a\n  > b»\n  > ```', 'list_item', 'block_quote', 'a\nb\n'],
+    [':: t\n: «d»', ':: t\n: ```\n  «d»\n  ```', 'definition_description', 'd\n'],
+    // A fence in the text needs a longer one around it.
+    ['«- ```\n  x\n  ```»', '- ````\n  «```\n  x\n  ```»\n  ````', 'list_item', '```\nx\n```\n'],
+    // Several items are wrapped whole, in the container that holds them all.
+    ['- a\n- «b\n- c»\n- d', '- a\n```\n«- b\n- c»\n```\n- d', '- b\n- c\n'],
+    ['- a\n  - «b\n  - c» d\n- e', '- a\n  ```\n  «- b\n  - c d»\n  ```\n- e', 'list_item', '- b\n- c d\n'],
+    ['- «', '- ```\n  «\n  ```', 'list_item', '\n'],
+    ['- a«\n- b', '- a\n  ```\n  «\n  ```\n- b', 'list_item', '\n'],
+    ['- a\n\n  «', '- a\n\n  ```\n  «\n  ```', 'list_item', '\n'],
+    ['> a\n>«', '> a\n> ```\n> «\n> ```', 'block_quote', '\n'],
+    ['> é «ü»', '> é \n> ```\n> «ü»\n> ```', 'block_quote', 'ü\n'],
+    ['- [ ] «[x] Hello»', '- [ ] ```\n  «[x] Hello»\n  ```', 'list_item', '[x] Hello\n'],
+    ['> «a\n>>\n> b»', '> ```\n> «a\n> >>\n> b»\n> ```', 'block_quote', 'a\n>>\nb\n'],
+    ['> «a\n> >>\n> b»', '> ```\n> «a\n> >>\n> b»\n> ```', 'block_quote', 'a\n>>\nb\n'],
+    ['- one\n  «more\n- two»\n  continued', '```\n«- one\n  more\n- two\n  continued»\n```', '- one\n  more\n- two\n  continued\n'],
+    ['- a\n  - b\n    «c\n  - d»\n    e\n- f', '- a\n  ```\n  «- b\n    c\n  - d\n    e»\n  ```\n- f', 'list_item', '- b\n  c\n- d\n  e\n'],
+    ['> - a\n>   «b\n>\n> c»', '> ```\n> «- a\n>   b\n>\n> c»\n> ```', 'block_quote', '- a\n  b\n\nc\n'],
+  ]) {
+    const source = marked.replace(/[«»]/g, ''), from = marked.indexOf('«')
+    const edit = fencedBlockEdit(source, from, marked.includes('»') ? marked.indexOf('»') - 1 : from)
+    const result = apply(source, edit.changes)
+    const shown = `${result.slice(0, edit.anchor)}«${result.slice(edit.anchor, edit.head)}${marked.includes('»') ? '»' : ''}${result.slice(edit.head)}`
+    assert.equal(shown, expected)
+    assert.deepEqual(codeIn(result), [code], marked)
+  }
+})
+
+test('a fence around deeply indented lines is built in one pass', () => {
+  const source = `- a\n${' '.repeat(60_000)}b\n${' '.repeat(60_000)}c`
+  const started = performance.now()
+  fencedBlockEdit(source, 4, source.length)
+  assert.ok(performance.now() - started < 2000)
+})
+
+test('wrapping several lines in a code fence is one undo step, apart from typing before it', () => {
+  const start = EditorState.create({ doc: '> a\nb', extensions: history() })
+  const view = { state: start, dispatch(...specs) { this.state = this.state.update(...specs).state } }
+  view.dispatch({ changes: { from: 5, insert: 'c' }, selection: { anchor: 2, head: 6 }, userEvent: 'input.type' })
+  wrapCodeBlock(view)
+  assert.equal(view.state.doc.toString(), '> ```\n> a\n> bc\n> ```')
+  undo({ state: view.state, dispatch: (transaction) => view.dispatch(transaction) })
+  assert.equal(view.state.doc.toString(), '> a\nbc')
 })
 
 test('a callout and a table inserted inside a line stand on lines of their own', () => {
