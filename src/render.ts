@@ -55,12 +55,30 @@ function stampImages(node: unknown): void {
   eachChild(record, stampImages)
 }
 
+export const HEADING_ATTRIBUTE = 'data-carve-heading'
+
+/** Numbers the headings in reading order, as the outline lists them; footnotes render elsewhere, and a rewritten link can change an id. */
+export function stampHeadings(tree: DocumentNode): void {
+  let count = 0
+  const visit = (value: unknown): void => {
+    if (value === null || typeof value !== 'object') return
+    const node = value as LineNode
+    if (node.type === 'heading') {
+      node.attrs ??= {}
+      node.attrs.keyValues = [...(node.attrs.keyValues ?? []).filter(([key]) => key !== HEADING_ATTRIBUTE), [HEADING_ATTRIBUTE, String(count++)]]
+    }
+    for (const child of node.children ?? []) visit(child)
+  }
+  visit(tree)
+}
+
 /** `sourceLines` writes `data-source-line` on every block, for Live split's caret sync. */
 export function renderCarve(source: string, settings?: RenderSettings, interactiveTasks = false, sourceLines = false): string {
   const rewritten = rewriteLegacyForRendering(source)
   const stamped = (extensions: NonNullable<Parameters<typeof parse>[1]>['extensions']): DocumentNode => {
     const tree = parse(rewritten, { positions: true, ...(extensions ? { extensions } : {}) })
     stampTaskOffsets(tree, new Map([[undefined, { original: source, rendered: rewritten }]]))
+    stampHeadings(tree)
     if (sourceLines) stampImageLines(tree)
     return tree
   }

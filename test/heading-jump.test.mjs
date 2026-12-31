@@ -94,3 +94,22 @@ test('the hover preview shows the heading of the hovered note, by text or id', a
     assert.deepEqual(jumps.splice(0), expected, fragment)
   }
 })
+
+test('a rewritten wiki link that changes ids leaves every heading its own entry and id', async () => {
+  const { view, page, jumps } = await read({ 'root.crv': '= A [[link|b]]\n\n= A b\n\n> = C [[link|d]]\n' })
+  const targets = Array.from(page.querySelectorAll('.carve-document h1'))
+  const seen = []
+  window.Element.prototype.scrollIntoView = function () { seen.push(targets.indexOf(this.matches('section') ? this.firstElementChild : this)) }
+  for (const button of page.querySelectorAll('.carve-outline button')) button.click()
+  assert.deepEqual(seen.splice(0), [0, 1, 2])
+  for (const subpath of ['#A-b', '#A-b-2', '#C-d', '#C-link-d']) view.setEphemeralState({ subpath })
+  assert.deepEqual(seen, [0, 1, 2, 2])
+  assert.deepEqual(jumps, [])
+})
+
+test('a link in an embed inside a footnote preview stays in that embed', async () => {
+  const { view, page, jumps } = await read({ 'inner.crv': '= Same\n\n[up](#Same)\n', 'root.crv': 'a[^1]\n\n[^1]: note [own](#Same)\n\n  :wiki[inner]{embed}\n\n= Same\n' })
+  view.hoverFootnote({ relatedTarget: null }, page.querySelector('a[role="doc-noteref"]'))
+  for (const link of view.hoverPending.hoverEl.querySelectorAll('a[href="#Same"]')) link.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }))
+  assert.deepEqual(jumps, ['0 Same', '1 Same'])
+})

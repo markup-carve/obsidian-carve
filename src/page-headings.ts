@@ -1,6 +1,6 @@
 import { EMBED_BODY } from './footnote-hover.js'
 import { headingByText, type CarveHeading } from './metadata.js'
-import { safeDecodeURIComponent } from './render.js'
+import { HEADING_ATTRIBUTE, safeDecodeURIComponent } from './render.js'
 
 export interface PageHeading { item: HTMLElement; id: string; text: string; oldText?: string }
 
@@ -16,11 +16,9 @@ export function pageHeadings(root: ParentNode, embed: Element | null = null, kno
   })
 }
 
-/** The element of an outline entry. Footnotes render last, so ids pair the two lists; position is for a heading whose id the render changed. */
-export function headingElement(root: ParentNode, headings: readonly CarveHeading[], index: number): HTMLElement | null {
-  const own = pageHeadings(root), id = headings[index]?.id
-  const nth = headings.slice(0, index).filter((item) => item.id === id).length
-  return (own.filter((item) => item.id === id)[nth] ?? own[index])?.item ?? null
+/** The element of an outline entry, or null when the page leaves it out, as in a footnote nothing refers to. */
+export function headingElement(root: ParentNode, index: number): HTMLElement | null {
+  return Array.from(root.querySelectorAll<HTMLElement>(`[${HEADING_ATTRIBUTE}="${index}"]`)).find((item) => item.closest(EMBED_BODY) === null) ?? null
 }
 
 /** The element with `id` that the note itself wrote, or the embed did. */

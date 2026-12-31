@@ -284,7 +284,7 @@ export class CarveView extends TextFileView implements HoverParent {
   /** The rendered heading of an outline entry. */
   headingElement(index: number): HTMLElement | null {
     const article = this.contentEl.querySelector('.carve-document')
-    return article && this.inspectorMetadata ? headingElement(article, this.inspectorMetadata.headings, index) : null
+    return article && headingElement(article, index)
   }
   private restoreHeading(): void {
     if (!this.pendingSubpath) return
@@ -297,7 +297,8 @@ export class CarveView extends TextFileView implements HoverParent {
     const named = metadata && exact < 0 && !block ? headingByText(metadata.headings, heading) : undefined
     const index = named ? metadata!.headings.indexOf(named) : exact
     if (preview) {
-      const element = block ? pageElement(preview, heading) : index >= 0 ? this.headingElement(index) : null
+      // A rewritten link can give the page other ids than the index has, so the page comes first.
+      const element = pageElement(preview, heading) ?? (index >= 0 ? this.headingElement(index) : null)
       element?.scrollIntoView({ block: 'start' })
       if (element) this.pendingSubpath = null
     } else if (this.editor && (index >= 0 || block) && metadata) {
@@ -1197,7 +1198,7 @@ export class CarveView extends TextFileView implements HoverParent {
         // The browser would take the first element with that id, which an embed or another pane can hold.
         event.preventDefault()
         const known = headings ?? this.inspectorMetadata?.headings
-        const target = reference ? fragmentTarget(reference.closest('.markdown-rendered') ?? this.contentEl, anchor, reference.closest(EMBED_BODY), known) : fragmentTarget(root, anchor, undefined, known)
+        const target = reference && !anchor.closest(EMBED_BODY) ? fragmentTarget(reference.closest('.markdown-rendered') ?? this.contentEl, anchor, reference.closest(EMBED_BODY), known) : fragmentTarget(root, anchor, undefined, known)
         for (let details = target?.closest('details'); details; details = details.parentElement?.closest('details')) details.open = true
         target?.scrollIntoView({ block: 'start' })
         return
