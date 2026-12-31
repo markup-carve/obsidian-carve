@@ -73,6 +73,8 @@ function relinkFootnotes(body: HTMLElement): void {
   const notes = body.querySelectorAll('section[role="doc-endnotes"] > ol > li[id], section.footnotes > ol > li[id]')
   const ids = new Set(Array.from(notes, note => note.id))
   for (const link of Array.from(body.querySelectorAll('a[role="doc-noteref"], a[data-footnote-ref], a.footnote-ref'))) {
+    // It names the heading of the notes on the page.
+    link.removeAttribute('aria-describedby')
     const href = link.getAttribute('href') ?? ''
     const fragment = href.includes('#') ? href.slice(href.indexOf('#') + 1) : ''
     const id = [fragment, decodedFragment(fragment)].find(name => ids.has(name))
