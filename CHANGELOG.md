@@ -7,6 +7,7 @@ Edit note properties, rename tags, query your vault and find open tasks and revi
 ### Breaking
 
 - A saved link to a heading that contains a tag, mention or wiki link now needs the full heading text. Choose the heading again in link completion to update it. (#255)
+- A note reads at most 1,000 includes, nested and unresolved ones counted. Later ones stay as written and show a warning. Split a larger note. (#263)
 
 ### Fixes
 
@@ -28,6 +29,7 @@ Edit note properties, rename tags, query your vault and find open tasks and revi
 
 ### Improvements
 
+- Built on carve-js 0.2.5, carve-lsp 0.2.5 and carve-grammars 0.2.11. (#263)
 - Edit frontmatter properties in the inspector, with a control for each type. (#250)
 - Rename a tag across the vault, see the tasks of all notes in one list, and list the notes with open review marks. (#250)
 - Embed one section of a note, and list notes with a `carve-query` block. (#249)

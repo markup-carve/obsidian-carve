@@ -32,7 +32,7 @@ test('a list after a blank line gets a list token', async () => {
 })
 
 test('a description in a footnote keeps its definition scope', async () => {
-  const source = '[^a]:\n    :: term\n    : desc\n'
+  const source = '[^a]: note\n\n    :: term\n    : desc\n'
   const code = await highlighted(source)
   assert.equal(code.textContent, source)
   assert.match(code.querySelector('.token.definition-list')?.textContent ?? '', /term\n    : desc/)
