@@ -37,7 +37,7 @@ type Place = { list: readonly Node[]; at: number }
 
 const DEFINITIONS = ['footnote', 'link_reference_definition', 'abbreviation_def', 'snippet_definition', 'citation_definition']
 const NOT_SELECTABLE = [...DEFINITIONS, 'comment', 'frontmatter', 'include']
-const CONTAINERS = ['admonition', 'block_quote', 'div', 'figure_group', 'section']
+const CONTAINERS = ['admonition', 'block_quote', 'directive', 'div', 'figure_group', 'section']
 
 /** The block lists below a node that an include looks into (C2-N-029). */
 function innerLists(node: Node): (readonly Node[])[] {

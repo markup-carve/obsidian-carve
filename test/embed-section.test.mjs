@@ -135,7 +135,7 @@ test('a section is what an include of that id writes', () => {
   const tail = '\n\n== Last\n\nq[^a] </#A>\n\n[^a]: one\n\n[^b]: two\n\n[r]: /u\n\n*[HTML]: Hyper\n\n{% #s %}\n'
   const bodies = [
     '== A\n\nx[^b] y[^a] [t][r] HTML', '== A\n\nx\n\n=== B\n\ny\n\n#### C\n\nz', '> == A\n>\n> x\n>\n> == B\n>\n> y', '- a\n\n  == A\n\n  x\n- b',
-    ':: term\n: == A\n\n  x', '::: note\n== A\n\nx\n\n== B\n:::', '== A\n\nx\n\n== A\n\ny',
+    ':: term\n: == A\n\n  x', '::: note\n== A\n\nx\n\n== B\n:::', '::: glossary\n== A\n\nx\n:::', '::: glossary\n{#A}\n- one\n:::', '== A\n\nx\n\n== A\n\ny',
     '== A\n\nsee </#Last> and [t](#Last)', '|= a |\n^ Table #: one\n\n== A\n\n|= b |\n^ Table #: two', '{#A}\np[^b]\n\nafter', '{#A}\n- one\n- two\n\nafter',
     '{#A}\n::: note\n== In\n\nx\n:::', '%% c\n\n== A\n\n{{ Other.crv }}\n\n%% d', '-{#A} one\n- two', '{#A}\n|= a |\n| b |',
   ]
