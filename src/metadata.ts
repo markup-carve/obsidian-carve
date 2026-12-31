@@ -1,8 +1,8 @@
-import { NODE_TYPES, parse as parseCarve, type Block, type DocumentNode, type FrontmatterNode, type Inline, type Node } from '@markup-carve/carve'
+import { NODE_TYPES, parse as parseCarve, type DocumentNode, type FrontmatterNode, type Inline, type Node } from '@markup-carve/carve'
 import { parse as parseYaml } from 'yaml'
 import { parse as parseToml } from 'smol-toml'
 import { WIKI_EXTENSIONS, insideRanges, legacyWikiDestinations, wikilinkMatches } from './render.js'
-import { mappedNodes } from './engine.js'
+import { headingNodes, mappedNodes } from './engine.js'
 import { byteToUtf16 } from './engine.js'
 import { countReviewMarks } from './review.js'
 import { inlineText as visibleText, tasksFromDocument, type CarveTask } from './tasks.js'
@@ -37,33 +37,20 @@ const inlineText = (nodes: readonly unknown[], smart = true): string => (nodes a
   return ''
 }).join('')
 
-function walkBlocks(nodes: readonly unknown[], headings: CarveHeading[]): void {
-  for (const node of nodes as Block[]) {
-    if (node === null || typeof node !== 'object') continue
-    if (node.type === 'heading') {
-      const id = node.attrs?.id ?? node.generatedId
-      const text = inlineText(node.children), oldText = inlineText(node.children, false)
-      headings.push({ level: node.level, text, line: node.pos?.startLine ?? 1, ...(id !== undefined ? { id } : {}), ...(oldText !== text ? { oldText } : {}) })
-    }
-    if ('children' in node && Array.isArray(node.children)) {
-      const children = node.children as unknown[]
-      if (children.some((child) => typeof child === 'object' && child !== null && 'type' in child)) walkBlocks(children, headings)
-    }
-  }
-}
-
 /**
  * Headings in document order.
  *
  * Taken from the tree rather than the source so an expanded document reports
- * the headings its children contributed. The reading view pairs this list with
- * the rendered `h1`-`h6` elements by index, so a list built from the
- * unexpanded source would scroll the outline to the wrong place.
+ * the headings its children contributed. The reading view numbers the rendered
+ * headings by the same walk, so its outline takes this list from the tree it
+ * renders.
  */
 export function headingsFromDocument(document: DocumentNode): CarveHeading[] {
-  const headings: CarveHeading[] = []
-  walkBlocks(document.children, headings)
-  return headings
+  return headingNodes(document).map((node) => {
+    const id = node.attrs?.id ?? node.generatedId
+    const text = inlineText(node.children), oldText = inlineText(node.children, false)
+    return { level: node.level, text, line: node.pos?.startLine ?? 1, ...(id !== undefined ? { id } : {}), ...(oldText !== text ? { oldText } : {}) }
+  })
 }
 
 /** Authored ids on blocks, including blocks inside containers. */
@@ -95,7 +82,8 @@ export function headingByText<T extends { text: string; oldText?: string }>(head
 
 export function headingIdFromSource(source: string, heading: string, extensions: NonNullable<Parameters<typeof parseCarve>[1]>['extensions'] = WIKI_EXTENSIONS): string | null {
   const document = parseCarve(source, { positions: true, extensions })
-  const headings = headingsFromDocument(document)
+  // A heading in an extension's slot has no id in the tree.
+  const headings = headingsFromDocument(document).filter((item) => item.id !== undefined)
   const found = headings.find((item) => item.id === heading)
   if (found?.id) return found.id
   const authored = (nodes: readonly Node[]): string | null => {

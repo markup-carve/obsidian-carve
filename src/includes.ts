@@ -13,7 +13,7 @@
  * working directory is not merely rejected - it is unreachable.
  */
 import { includeDependencies, parseWithDiagnostics, render, renderWithDocumentTransforms, type Diagnostic, type DocumentNode, type NamedDocumentTransform, type IncludeDependency, type IncludeRequest, type RenderOptions } from '@markup-carve/carve'
-import { byteToUtf16 } from './engine.js'
+import { byteToUtf16, dropAttributes } from './engine.js'
 import { stampTaskOffsets } from './task-preview.js'
 import { ORIGIN_ATTRIBUTE, RENDER_OPTIONS, WIKI_EXTENSIONS, isFolderRelativeDestination, rewriteLegacyForRendering, stampHeadings, stampImageLines } from './render.js'
 
@@ -347,15 +347,6 @@ export function stampIncludeOrigins(node: unknown, parentFile?: string): void {
   const record = node as { type?: string; name?: string; href?: string; props?: { target?: string }; pos?: { file?: string }; attrs?: { classes?: string[]; keyValues?: [string, string][] } }
   const file = record.pos?.file
   if (typeof record.type === 'string') {
-    // An authored attribute of this name never survives. The origin states
-    // where the engine says the node came from; a document does not get to
-    // assert it and redirect where a click lands.
-    if (record.attrs?.keyValues) {
-      record.attrs.keyValues = record.attrs.keyValues.filter(([key]) => key !== ORIGIN_ATTRIBUTE)
-      // A 0.2 tree refuses an empty pair list and empty attrs (C2-A-032).
-      if (record.attrs.keyValues.length === 0) delete record.attrs.keyValues
-      if (Object.keys(record.attrs).length === 0) delete record.attrs
-    }
     const rewritten = record.attrs?.classes?.some((name) => REBASED_BY_REWRITE.includes(name)) ?? false
     // A link carries the file its DESTINATION is relative to. Any other node
     // carries it only where an included region begins - the block whose file
@@ -383,6 +374,10 @@ export function stampIncludeOrigins(node: unknown, parentFile?: string): void {
 export async function renderCarveWithIncludes(source: string, options: PreviewExpansionOptions): Promise<PreviewExpansion & { html: string }> {
   const expansion = await expandForPreview(source, options)
   const renderOptions: PreviewRenderOptions = options.renderOptions ?? {}
+  // An authored attribute of this name never survives. The origin states
+  // where the engine says the node came from; a document does not get to
+  // assert it and redirect where a click lands.
+  dropAttributes(expansion.doc, [ORIGIN_ATTRIBUTE])
   stampIncludeOrigins(expansion.doc)
   if (renderOptions.sourceLines) stampImageLines(expansion.doc)
   if (options.interactiveTasks) {

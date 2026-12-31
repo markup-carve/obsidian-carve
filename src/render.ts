@@ -1,6 +1,6 @@
 import { parse, render, type DocumentNode, type InlineExtensionNode } from '@markup-carve/carve'
 import { wikilinks, withExtensions } from '@markup-carve/carve/extensions'
-import { byteToUtf16, mappedNodes, type MappedNode } from './engine.js'
+import { byteToUtf16, dropAttributes, headingNodes, mappedNodes, type MappedNode } from './engine.js'
 import { DEFAULT_EXTENSIONS, standardExtensions, type RenderSettings } from './standard-extensions.js'
 import { escapeWikiTarget, legacyWikiText } from './wiki-source.js'
 import { stampTaskOffsets } from './task-preview.js'
@@ -22,7 +22,7 @@ export function previewExtensions(settings: RenderSettings = DEFAULT_EXTENSIONS)
  * authored value anywhere is dropped so only real lines map.
  */
 export function stampImageLines(node: unknown): void {
-  stripSourceLines(node)
+  dropAttributes(node, ['data-source-line'])
   stampImages(node)
 }
 
@@ -30,18 +30,6 @@ type LineNode = { type?: string; role?: string; children?: unknown[]; pos?: { st
 
 function eachChild(node: object, visit: (child: unknown) => void): void {
   for (const value of Object.values(node as Record<string, unknown>)) if (Array.isArray(value)) for (const child of value) visit(child)
-}
-
-function stripSourceLines(node: unknown): void {
-  if (node === null || typeof node !== 'object') return
-  const record = node as LineNode
-  if (record.attrs?.keyValues?.some(([key]) => key === 'data-source-line')) {
-    record.attrs.keyValues = record.attrs.keyValues.filter(([key]) => key !== 'data-source-line')
-    // A 0.2 tree refuses an empty pair list and empty attrs (C2-A-032).
-    if (record.attrs.keyValues.length === 0) delete record.attrs.keyValues
-    if (Object.keys(record.attrs).length === 0) delete record.attrs
-  }
-  eachChild(record, stripSourceLines)
 }
 
 function stampImages(node: unknown): void {
@@ -57,29 +45,24 @@ function stampImages(node: unknown): void {
 
 export const HEADING_ATTRIBUTE = 'data-carve-heading'
 
-/** Numbers the headings in reading order, as the outline lists them; footnotes render elsewhere, and a rewritten link can change an id. */
+/** Numbers the headings as the outline lists them; footnotes render elsewhere, and a rewritten link can change an id. */
 export function stampHeadings(tree: DocumentNode): void {
-  let count = 0
-  const visit = (value: unknown): void => {
-    if (value === null || typeof value !== 'object') return
-    const node = value as LineNode
-    if (node.type === 'heading') {
-      node.attrs ??= {}
-      node.attrs.keyValues = [...(node.attrs.keyValues ?? []).filter(([key]) => key !== HEADING_ATTRIBUTE), [HEADING_ATTRIBUTE, String(count++)]]
-    }
-    for (const child of node.children ?? []) visit(child)
+  dropAttributes(tree, [HEADING_ATTRIBUTE])
+  for (const [index, node] of headingNodes(tree).entries()) {
+    node.attrs ??= {}
+    node.attrs.keyValues = [...(node.attrs.keyValues ?? []), [HEADING_ATTRIBUTE, String(index)]]
   }
-  visit(tree)
 }
 
-/** `sourceLines` writes `data-source-line` on every block, for Live split's caret sync. */
-export function renderCarve(source: string, settings?: RenderSettings, interactiveTasks = false, sourceLines = false): string {
+/** `sourceLines` writes `data-source-line` on every block, for Live split's caret sync. `onTree` gets the numbered tree of an interactive render. */
+export function renderCarve(source: string, settings?: RenderSettings, interactiveTasks = false, sourceLines = false, onTree?: (tree: DocumentNode) => void): string {
   const rewritten = rewriteLegacyForRendering(source)
   const stamped = (extensions: NonNullable<Parameters<typeof parse>[1]>['extensions']): DocumentNode => {
     const tree = parse(rewritten, { positions: true, ...(extensions ? { extensions } : {}) })
     stampTaskOffsets(tree, new Map([[undefined, { original: source, rendered: rewritten }]]))
     stampHeadings(tree)
     if (sourceLines) stampImageLines(tree)
+    onTree?.(tree)
     return tree
   }
   if (settings === undefined) {

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { renderCarve } from '../dist-test/render.js'
+import { DEFAULT_EXTENSIONS } from '../dist-test/standard-extensions.js'
 import { loadPlugin } from './plugin-host.mjs'
 
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
@@ -112,4 +114,24 @@ test('a link in an embed inside a footnote preview stays in that embed', async (
   view.hoverFootnote({ relatedTarget: null }, page.querySelector('a[role="doc-noteref"]'))
   for (const link of view.hoverPending.hoverEl.querySelectorAll('a[href="#Same"]')) link.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }))
   assert.deepEqual(jumps, ['0 Same', '1 Same'])
+})
+
+for (const [name, source] of Object.entries({
+  'in extension containers': '::: details "x"\n= In\n:::\n\n= After\n',
+  'behind a written marker': '{data-carve-heading=0}\nText\n\n= In\n\n= After\n',
+  'with markers in another case': '{DATA-CARVE-HEADING=1}\n= In\n\n= After\n\n{DATA-CARVE-TASK-OFFSET=7}\n- [ ] task\n',
+})) {
+  test(`headings ${name} keep their outline entry`, async () => {
+    const { page, jumps } = await read({ 'root.crv': source })
+    for (const button of page.querySelectorAll('.carve-outline button')) button.click()
+    assert.deepEqual(jumps, ['0 In', '0 After'])
+  })
+}
+
+test('no written attribute that the plugin stamps itself makes a render throw', () => {
+  for (const name of ['data-carve-heading', 'data-source-line', 'data-carve-task-offset', 'data-carve-task-line']) for (const key of [name, name.toUpperCase()]) for (const block of ['= A', '![a](b)', '1. [ ] a', '- {X}\n  [ ] a', '::: details\n{X}\n= A\n:::']) {
+    const source = block.includes('{X}') ? block.replace('X', `${key}=1`) : `{${key}=1}\n${block}`
+    assert.doesNotThrow(() => renderCarve(source, DEFAULT_EXTENSIONS, true, true), source)
+    if (key !== name) assert.doesNotMatch(renderCarve(source, DEFAULT_EXTENSIONS, true, true), new RegExp(key), source)
+  }
 })

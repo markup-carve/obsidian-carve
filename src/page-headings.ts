@@ -18,7 +18,7 @@ export function pageHeadings(root: ParentNode, embed: Element | null = null, kno
 
 /** The element of an outline entry, or null when the page leaves it out, as in a footnote nothing refers to. */
 export function headingElement(root: ParentNode, index: number): HTMLElement | null {
-  return Array.from(root.querySelectorAll<HTMLElement>(`[${HEADING_ATTRIBUTE}="${index}"]`)).find((item) => item.closest(EMBED_BODY) === null) ?? null
+  return Array.from(root.querySelectorAll<HTMLElement>(`:is(h1,h2,h3,h4,h5,h6)[${HEADING_ATTRIBUTE}="${index}"]`)).find((item) => item.closest(EMBED_BODY) === null) ?? null
 }
 
 /** The element with `id` that the note itself wrote, or the embed did. */

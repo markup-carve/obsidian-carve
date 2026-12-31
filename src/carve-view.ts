@@ -758,16 +758,19 @@ export class CarveView extends TextFileView implements HoverParent {
     const layout = preview.createDiv({ cls: 'carve-reading-layout' })
     if (expansion) this.drawDiagnostics(layout, expansion.diagnostics, expansion.suppressed)
     const article = layout.createEl('article', { cls: 'carve-document' })
-    article.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.renderSettings(), true, split), sanitizeHTMLToDom))
+    let tree = expansion?.doc
+    article.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.renderSettings(), true, split, (rendered) => { tree = rendered }), sanitizeHTMLToDom))
     this.wireTasks(article)
     // The expanded path stamped origins from the tree, where the engine says
     // each node came from. The plain path has no tree, so the open file claims
     // every link - which is also what drops an origin the document wrote.
     if (!expansion) claimRenderedOrigins(article, this.file?.path ?? '')
     if (!await this.decorateArticle(article, () => serial === this.renderSerial)) return
-    // The outline pairs headings with rendered elements by index, so an
-    // expanded document has to report the headings its children contributed.
-    if (expansion) { metadata.headings = headingsFromDocument(expansion.doc); metadata.blocks = blocksFromDocument(expansion.doc) }
+    // The outline finds a heading by its number, so the list comes from the tree that was rendered.
+    const indexed = new Map(expansion ? [] : metadata.headings.map((heading) => [heading.line, heading]))
+    // Links name a heading as the index has it, before legacy links are rewritten.
+    if (tree) metadata.headings = headingsFromDocument(tree).map((heading) => indexed.get(heading.line) ?? heading)
+    if (expansion) metadata.blocks = blocksFromDocument(expansion.doc)
     this.inspectorMetadata = metadata
     this.drawInspector(layout.createEl('aside', { cls: 'carve-inspector' }), metadata)
     preview.scrollTop = previousScroll

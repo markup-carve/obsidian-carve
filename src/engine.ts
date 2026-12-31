@@ -1,4 +1,4 @@
-import { parse, type DocumentNode } from '@markup-carve/carve'
+import { parse, type Block, type DocumentNode } from '@markup-carve/carve'
 import { wikilinks } from '@markup-carve/carve/extensions'
 
 /**
@@ -91,4 +91,37 @@ function blockAttributeTokens(source: string, record: Record<string, unknown>, s
     at = Math.min(lineEnd + 1 + column, end)
   }
   return tokens
+}
+
+type Attributed = { attrs?: { keyValues?: [string, string][] } }
+
+/** Drops written attributes with one of `names`, in any case, from the whole tree: what the plugin stamps is not a note's to claim, and the engine refuses a name twice. */
+export function dropAttributes(value: unknown, names: readonly string[]): void {
+  if (value === null || typeof value !== 'object') return
+  if (!Array.isArray(value)) {
+    const { attrs } = value as Attributed
+    if (attrs?.keyValues) {
+      attrs.keyValues = attrs.keyValues.filter(([key]) => !names.includes(key.toLowerCase()))
+      // A 0.2 tree refuses an empty pair list and empty attrs (C2-A-032).
+      if (!attrs.keyValues.length) delete attrs.keyValues
+      if (!Object.keys(attrs).length) delete (value as Attributed).attrs
+    }
+  }
+  for (const child of Object.values(value)) dropAttributes(child, names)
+}
+
+type Heading = Extract<Block, { type: 'heading' }>
+
+/** Every heading in reading order. An extension shows its slots; its fallback repeats them. */
+export function headingNodes(document: DocumentNode): Heading[] {
+  const found: Heading[] = []
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) { for (const item of value) visit(item); return }
+    if (value === null || typeof value !== 'object') return
+    const node = value as { type?: string; children?: unknown[]; slots?: Record<string, unknown> }
+    if (node.type === 'heading') found.push(value as Heading)
+    else { visit(node.children); if (node.slots) visit(Object.values(node.slots)) }
+  }
+  visit(document.children)
+  return found
 }
