@@ -59,6 +59,22 @@ function dropCopyNoise(node: TreeNode, outer: string[]): TreeNode[] {
   return marks.reduce((children, type) => [{ type, children }], nodes)
 }
 
+/** A browser copies the reference of a footnote with its full URL, and often without the note. */
+function relinkFootnotes(body: HTMLElement): void {
+  const ids = new Set(Array.from(body.querySelectorAll('[id]'), element => element.id))
+  for (const link of Array.from(body.querySelectorAll('a[role="doc-noteref"], a[data-footnote-ref], a.footnote-ref'))) {
+    const href = link.getAttribute('href') ?? ''
+    const fragment = href.slice(href.indexOf('#') + 1)
+    if (href.includes('#') && ids.has(fragment)) {
+      link.setAttribute('href', `#${fragment}`)
+      continue
+    }
+    link.removeAttribute('role')
+    link.removeAttribute('data-footnote-ref')
+    link.classList.remove('footnote-ref')
+  }
+}
+
 export function pasteHtmlSource(html: string, plain: string): string {
   if (!html) return plain
   try {
@@ -80,6 +96,7 @@ export function pasteHtmlSource(html: string, plain: string): string {
     for (const wrapper of Array.from(body.querySelectorAll('b[id^="docs-internal-guid"]'))) {
       wrapper.replaceWith(...Array.from(wrapper.childNodes))
     }
+    relinkFootnotes(body)
     // The importer drops a <br> inside <pre>, which would join the lines.
     for (const br of Array.from(body.querySelectorAll('pre br'))) br.replaceWith('\n')
     const { tree } = importDocument(body.innerHTML, { from: 'html', rawHtml: false })

@@ -6,7 +6,8 @@ Text pasted from a web page or Google Docs arrives as clean Carve, without the s
 
 ### Fixes
 
-- Pasting from Chrome no longer writes the computed `style` of every element into the note. Classes, ids, links, table widths, cell alignment and footnotes stay. (#267)
+- Pasting from Chrome no longer writes the computed `style` of every element into the note. Classes, ids, links, tables and cell alignment stay. (#267)
+- A footnote copied from a page together with its reference stays a footnote. A reference copied without its note becomes a link to the page. (#270)
 - A paste from Google Docs is no longer bold as a whole. (#267)
 - Bold, italic, strikethrough and underline that a page sets through a style become Carve formatting. (#267)
 - Lines in pasted code that are separated by `<br>` stay separate lines. (#267)
