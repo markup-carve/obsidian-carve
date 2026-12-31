@@ -1,4 +1,4 @@
-import { byteToUtf16, dropAttributes, mappedNodes } from './engine.js'
+import { byteToUtf16, dropAttributes, mappedNodes, shownNodes } from './engine.js'
 import { taskToggle } from './live-preview.js'
 
 export const TASK_OFFSET_ATTRIBUTE = 'data-carve-task-offset'
@@ -27,11 +27,7 @@ export function stampTaskOffsets(tree: unknown, sources: Map<string | undefined,
         node.attrs.keyValues = [...(node.attrs.keyValues ?? []), [TASK_OFFSET_ATTRIBUTE, String(task.offset)], [TASK_LINE_ATTRIBUTE, task.line]]
       }
     }
-    for (const [key, child] of Object.entries(node)) {
-      if (key === 'attrs' || key === 'pos') continue
-      if (Array.isArray(child)) for (const item of child) visit(item)
-      else if (child && typeof child === 'object' && 'type' in child) visit(child)
-    }
+    for (const child of shownNodes(node)) visit(child)
   }
   dropAttributes(tree, [TASK_OFFSET_ATTRIBUTE, TASK_LINE_ATTRIBUTE])
   visit(tree)

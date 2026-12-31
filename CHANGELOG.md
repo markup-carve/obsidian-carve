@@ -26,6 +26,7 @@ Edit note properties, rename tags, query your vault and find open tasks and revi
 - The outline and heading search include tags, mentions and wiki labels. (#255)
 - Headings such as `Don't` keep their quotes, dashes and ellipses in the outline, the heading search and link completion. Links and embeds that name a heading find it with straight or curly quotes. (#259)
 - In Reading view, the outline, links to a heading and the hover preview go to the heading of the note itself, not to one in an embedded note.
+- Task boxes in details, spoilers, tabs and list tables toggle in Reading view. Links and images there resolve from the folder of the included file that wrote them.
 - In slides, exported and copied HTML and print, links and footnotes stay in the note or embed that wrote them when both use the same id.
 - Converting a Markdown note keeps escaped punctuation. An unclosed `[[` no longer swallows a later wiki link. (#256)
 - A document that includes more than 128 files expands fully, and the HTML export keeps link queries and SVG fragments. (#256)

@@ -13,7 +13,7 @@
  * working directory is not merely rejected - it is unreachable.
  */
 import { includeDependencies, parseWithDiagnostics, render, renderWithDocumentTransforms, type Diagnostic, type DocumentNode, type NamedDocumentTransform, type IncludeDependency, type IncludeRequest, type RenderOptions } from '@markup-carve/carve'
-import { byteToUtf16, dropAttributes } from './engine.js'
+import { byteToUtf16, dropAttributes, shownNodes } from './engine.js'
 import { stampTaskOffsets } from './task-preview.js'
 import { ORIGIN_ATTRIBUTE, RENDER_OPTIONS, WIKI_EXTENSIONS, isFolderRelativeDestination, rewriteLegacyForRendering, stampHeadings, stampImageLines } from './render.js'
 
@@ -363,7 +363,7 @@ export function stampIncludeOrigins(node: unknown, parentFile?: string): void {
       record.attrs.keyValues = [...(record.attrs.keyValues ?? []), [ORIGIN_ATTRIBUTE, file as string]]
     }
   }
-  for (const value of Object.values(record as Record<string, unknown>)) if (Array.isArray(value)) for (const child of value) stampIncludeOrigins(child, file ?? parentFile)
+  for (const child of shownNodes(node)) stampIncludeOrigins(child, file ?? parentFile)
 }
 
 /**

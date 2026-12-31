@@ -110,18 +110,26 @@ export function dropAttributes(value: unknown, names: readonly string[]): void {
   for (const child of Object.values(value)) dropAttributes(child, names)
 }
 
+/** The nodes right below `node` that a render shows, in reading order: an extension shows its slots, and its fallback only repeats them. */
+export function shownNodes(node: object): unknown[] {
+  return Object.entries(node).flatMap(([key, value]: [string, unknown]): unknown[] => {
+    if (key === 'fallback' || key === 'attrs' || key === 'pos') return []
+    if (Array.isArray(value)) return value
+    if (value === null || typeof value !== 'object') return []
+    return key === 'slots' ? Object.values(value).flat() : 'type' in value ? [value] : []
+  })
+}
+
 type Heading = Extract<Block, { type: 'heading' }>
 
-/** Every heading in reading order. An extension shows its slots; its fallback repeats them. */
+/** Every heading in reading order. */
 export function headingNodes(document: DocumentNode): Heading[] {
   const found: Heading[] = []
   const visit = (value: unknown): void => {
-    if (Array.isArray(value)) { for (const item of value) visit(item); return }
     if (value === null || typeof value !== 'object') return
-    const node = value as { type?: string; children?: unknown[]; slots?: Record<string, unknown> }
-    if (node.type === 'heading') found.push(value as Heading)
-    else { visit(node.children); if (node.slots) visit(Object.values(node.slots)) }
+    if ((value as { type?: string }).type === 'heading') found.push(value as Heading)
+    else for (const child of shownNodes(value)) visit(child)
   }
-  visit(document.children)
+  visit(document)
   return found
 }
