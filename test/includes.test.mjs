@@ -461,3 +461,11 @@ test('more files than the shared cache holds still expand, each read once', asyn
     assert.equal(cache.size, MAX_CACHE_ENTRIES)
   }
 })
+
+test('a document expands at most 1,000 includes, unresolved ones counted', async () => {
+  const gateway = { mtime: (path) => (path === 'part.crv' ? 1 : null), read: async () => 'Text\n' }
+  const good = Array(999).fill('{{ part.crv }}')
+  const rules = async (directives) => (await expandForPreview(directives.join('\n\n'), { sourcePath: 'book.crv', gateway })).diagnostics.map(({ rule }) => rule)
+  assert.deepEqual(await rules([...good, '{{ part.crv }}']), [])
+  assert.deepEqual(await rules(['{{ missing.crv }}', ...good, '{{ part.crv }}']), ['include-unresolved', 'include-budget'])
+})
