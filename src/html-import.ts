@@ -79,11 +79,12 @@ function relinkFootnotes(body: HTMLElement): void {
   // The importer reads a note only from the list of such a section.
   const notes = body.querySelectorAll('section[role="doc-endnotes"] > ol > li[id], section.footnotes > ol > li[id]')
   const ids = new Set(Array.from(notes, note => note.id))
-  // The importer renumbers notes and their references, so their ids are no targets.
-  const targets = new Set(Array.from(body.querySelectorAll('[id]:not(h1, h2, h3, h4, h5, h6)'))
-    .filter(element => !element.closest('section[role="doc-endnotes"], section.footnotes, [role="doc-noteref"], [data-footnote-ref], .footnote-ref'))
-    .map(element => element.id))
-  for (const link of Array.from(body.querySelectorAll('a[role="doc-noteref"], a[data-footnote-ref], a.footnote-ref'))) {
+  const links = Array.from(body.querySelectorAll('a[role="doc-noteref"], a[data-footnote-ref], a.footnote-ref'))
+  // The importer renumbers the notes and their references.
+  const renumbered = new Set([...ids, ...links.map(link => link.id)])
+  const targets = new Set(Array.from(body.querySelectorAll('[id]:not(h1, h2, h3, h4, h5, h6)'), element => element.id)
+    .filter(id => !renumbered.has(id)))
+  for (const link of links) {
     keepDescriptions(link, targets)
     const href = link.getAttribute('href') ?? ''
     const fragment = href.includes('#') ? href.slice(href.indexOf('#') + 1) : ''

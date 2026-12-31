@@ -306,6 +306,8 @@ test('a footnote reference that the browser copied with its full URL keeps its n
     /^See\[\^1\]\.\n\n\[\^1\]: Note\n$/)
   assert.equal(paste(copied(`<p>See<a href="#fn1" role="doc-noteref" aria-describedby="label fn1 hint">1</a>, <span id="hint">a PDF</span>.</p><h2 id="label">Footnotes</h2>${section('fn1', '#fnref1')}`)),
     'See[^1]{aria-describedby=hint}, [a PDF]{#hint}.\n\n{#label}\n== Footnotes\n\n[^1]: Note\n')
+  assert.match(paste(copied(`<p>See<a href="#fn1" role="doc-noteref" aria-describedby="hint">1</a>.</p>${section('fn1', '#fnref1').replace('Note ', '<span id="hint">Note</span> ')}`)),
+    /^See\[\^1\]\{aria-describedby=hint\}\.\n\n\[\^1\]: \[Note\]\{#hint\}/)
   assert.match(paste(copied(`<p>See<a href="#fn1" class="footnote-ref" id="fnref1" role="doc-noteref"><sup>1</sup></a>.</p>${section('fn1', '#fnref1')}`)),
     /^See\[\^1\].*\.\n\n\[\^1\]: Note\n$/)
   assert.match(paste(copied(`<p>See<a href="#fn1" class="footnote-ref">1</a>.</p>${section('fn1', '#fnref1')}`)), /^See\[\^1\].*\.\n\n\[\^1\]: Note\n$/)
