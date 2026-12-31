@@ -481,6 +481,12 @@ test('a code fence stays inside the quote or list item it wraps', () => {
     ['- a\n\n  «', '- a\n\n  ```\n  «\n  ```', 'list_item', '\n'],
     ['> a\n>«', '> a\n> ```\n> «\n> ```', 'block_quote', '\n'],
     ['> é «ü»', '> é \n> ```\n> «ü»\n> ```', 'block_quote', 'ü\n'],
+    ['- [ ] «[x] Hello»', '- [ ] ```\n  «[x] Hello»\n  ```', 'list_item', '[x] Hello\n'],
+    ['> «a\n>>\n> b»', '> ```\n> «a\n> >>\n> b»\n> ```', 'block_quote', 'a\n>>\nb\n'],
+    ['> «a\n> >>\n> b»', '> ```\n> «a\n> >>\n> b»\n> ```', 'block_quote', 'a\n>>\nb\n'],
+    ['- one\n  «more\n- two»\n  continued', '```\n«- one\n  more\n- two\n  continued»\n```', '- one\n  more\n- two\n  continued\n'],
+    ['- a\n  - b\n    «c\n  - d»\n    e\n- f', '- a\n  ```\n  «- b\n    c\n  - d\n    e»\n  ```\n- f', 'list_item', '- b\n  c\n- d\n  e\n'],
+    ['> - a\n>   «b\n>\n> c»', '> ```\n> «- a\n>   b\n>\n> c»\n> ```', 'block_quote', '- a\n  b\n\nc\n'],
   ]) {
     const source = marked.replace(/[«»]/g, ''), from = marked.indexOf('«')
     const edit = fencedBlockEdit(source, from, marked.includes('»') ? marked.indexOf('»') - 1 : from)
@@ -489,6 +495,13 @@ test('a code fence stays inside the quote or list item it wraps', () => {
     assert.equal(shown, expected)
     assert.deepEqual(codeIn(result), [code], marked)
   }
+})
+
+test('a fence around deeply indented lines is built in one pass', () => {
+  const source = `- a\n${' '.repeat(60_000)}b\n${' '.repeat(60_000)}c`
+  const started = performance.now()
+  fencedBlockEdit(source, 4, source.length)
+  assert.ok(performance.now() - started < 2000)
 })
 
 test('wrapping several lines in a code fence is one undo step, apart from typing before it', () => {
