@@ -105,3 +105,17 @@ test('a heading in an extension container, which no include can select, does not
     assert.equal(renderCarveSection(source, 'custom', DEFAULT_EXTENSIONS), null)
   }
 })
+
+test('a heading in a footnote or a caption, which no include can select, does not hide the section of that name', () => {
+  for (const other of ['[^1]: = Hi there\n\n  inside', 'use[^1]\n\n[^1]: = Hi there\n\n  inside', '|= a |\n^ = Hi there', '[^1]: {#custom}\n  = Hi there']) {
+    const source = `${other}\n\n= Hi there\n\noutside\n`
+    assert.match(renderCarveSection(source, 'Hi there', DEFAULT_EXTENSIONS) ?? '', /<p>outside<\/p>/, source)
+    assert.equal(renderCarveSection(source, 'custom', DEFAULT_EXTENSIONS), null)
+  }
+})
+
+test('a name the index gives a heading goes there before one that a rewritten wiki link would spell', () => {
+  const source = '= A [[p|b]]\n\none\n\n> = A b\n>\n> two\n'
+  for (const name of ['A b', 'A-b']) assert.match(renderCarveSection(source, name, DEFAULT_EXTENSIONS) ?? '', /<p>two<\/p>/, name)
+  assert.match(renderCarveSection(source, 'A [[p|b]]', DEFAULT_EXTENSIONS) ?? '', /<p>one<\/p>/)
+})

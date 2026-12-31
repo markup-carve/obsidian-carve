@@ -47,8 +47,13 @@ const inlineText = (nodes: readonly unknown[], smart = true): string => (nodes a
  */
 export function headingsFromDocument(document: DocumentNode): CarveHeading[] { return headingNodes(document).map(headingOf) }
 
-/** The headings an include can select: none in an extension's slots. */
-export function selectableHeadings(document: DocumentNode): CarveHeading[] { return headingNodes(document, (node) => (node as { children?: unknown[] }).children ?? []).map(headingOf) }
+/** The headings an include can select, by the engine's rule: none in a footnote, a caption or an extension's slots, and none without an id. */
+export function selectableHeadings(document: DocumentNode): CarveHeading[] {
+  return headingNodes(document, (node) => {
+    const { type, children } = node as { type?: string; children?: unknown[] }
+    return type === 'footnote' || type === 'caption' ? [] : children ?? []
+  }).map(headingOf).filter((heading) => heading.id !== undefined)
+}
 
 function headingOf(node: ReturnType<typeof headingNodes>[number]): CarveHeading {
   const id = node.attrs?.id ?? node.generatedId
@@ -83,8 +88,10 @@ export function headingByText<T extends { text: string; oldText?: string }>(head
     ?? headings.find((item) => item.oldText === name)
 }
 
-export function headingIdFromSource(source: string, heading: string, extensions: NonNullable<Parameters<typeof parseCarve>[1]>['extensions'] = WIKI_EXTENSIONS): string | null {
-  const document = parseCarve(source, { positions: true, extensions })
+export function headingIdFromSource(source: string, heading: string): string | null { return headingIdIn(parseCarve(source, { positions: true, extensions: WIKI_EXTENSIONS }), heading) }
+
+/** The id of the heading or block that `heading` names by id or text. */
+export function headingIdIn(document: DocumentNode, heading: string): string | null {
   const headings = selectableHeadings(document)
   const found = headings.find((item) => item.id === heading)
   if (found?.id) return found.id
