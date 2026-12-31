@@ -32,6 +32,26 @@ export function decorateSwitchers(root: HTMLElement): void {
   for (const spoiler of Array.from(root.querySelectorAll<HTMLElement>('span.spoiler'))) spoiler.tabIndex = 0
 }
 
+/** Shows the panel of a decorated switcher's `input`. */
+export function choosePanel(input: HTMLInputElement): void {
+  input.checked = true
+  input.dispatchEvent(new (input.win as Window & typeof globalThis).Event('change'))
+}
+
+/** Rendered HTML without what ticking a task changes, so two renders that differ only in ticks compare equal. */
+export function withoutTicks(html: string): string {
+  return html.replace(/ data-(?:task-state|carve-task-line)="[^"]*"/g, '').replaceAll('<input type="checkbox" checked', '<input type="checkbox"')
+}
+
+/** Gives the disclosures and switchers of `to` the state they have in `from`; both hold the same containers. Those in embeds load later and are left out. */
+export function copyContainers(from: ParentNode, to: ParentNode): void {
+  const own = <T extends Element>(root: ParentNode, selector: string): T[] => Array.from(root.querySelectorAll<T>(selector)).filter((item) => !item.closest('.carve-embed-body'))
+  const details = own<HTMLDetailsElement>(from, 'details')
+  for (const [index, item] of own<HTMLDetailsElement>(to, 'details').entries()) item.open = details[index]?.open ?? item.open
+  const switches = ':is(.tabs, .code-group) > input[type="radio"]', inputs = own<HTMLInputElement>(from, switches)
+  for (const [index, input] of own<HTMLInputElement>(to, switches).entries()) if (inputs[index]?.checked && !input.checked) choosePanel(input)
+}
+
 /** Export all panels as labeled sections; a saved HTML file has no Obsidian listeners. */
 export function staticSwitchers(root: HTMLElement): void {
   for (const group of Array.from(root.querySelectorAll<HTMLElement>('.tabs, .code-group'))) {

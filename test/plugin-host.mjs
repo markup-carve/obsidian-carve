@@ -54,6 +54,7 @@ export class ItemView extends Component {
 }
 export class TextFileView extends ItemView {
   file = null
+  async onOpen() {}
   requestSave() {}
   async save() {}
 }
@@ -140,7 +141,7 @@ export async function loadPlugin(files) {
     onLayoutReady: (run) => run(),
     requestSaveLayout: () => {},
   })
-  const app = { vault, workspace, metadataCache: { resolvedLinks: {}, getFirstLinkpathDest: () => null, getFileCache: () => null }, fileManager: {} }
+  const app = { vault, workspace, metadataCache: Object.assign(new Events(), { resolvedLinks: {}, getFirstLinkpathDest: () => null, getFileCache: () => null }), fileManager: {} }
   const plugin = new CarvePlugin(app)
   const addLeaf = (type) => {
     const leaf = { app, type, openFile: async (file) => { leaf.view.file = file; workspace.active = leaf; leaf.view.setViewData(texts.get(file.path), true) } }

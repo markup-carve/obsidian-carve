@@ -22,7 +22,7 @@ import { clickedTaskEdit, TASK_LINE_ATTRIBUTE, TASK_OFFSET_ATTRIBUTE } from './t
 import { highlightCodeBlocks } from './highlight'
 import { carveEditorCommands, createLink, editTable, embedEdit, imageEdit, includeEdit, insertFootnote, insertHorizontalRule, insertSimpleTable, setHeading, setLinePrefix, toggleCode, toggleComment, toggleEmphasis, toggleHighlight, toggleStrike, toggleStrong, toggleSubscript, toggleSuperscript, wrapCallout, wrapCodeBlock } from './editor-commands'
 import { previewHoldUpdate } from './preview-hold'
-import { addCopyButtons, decorateRich, decorateCallouts, decorateSwitchers, staticSwitchers } from './reading-decorate'
+import { addCopyButtons, decorateRich, decorateCallouts, decorateSwitchers, staticSwitchers, copyContainers, withoutTicks } from './reading-decorate'
 import { applyLinkEdits, type LinkEdit } from './rename-links'
 import { wikiCandidates, wikiContext, wikiInsertion, linkFragmentContext, linkFragmentInsertion } from './wiki-completion'
 import { blockLink, blockLinkEdit } from './block-links'
@@ -110,6 +110,8 @@ export class CarveView extends TextFileView implements HoverParent {
   saveTimer: number | null = null
   private resolveTimer: number | null = null
   private inspectorMetadata: CarveMetadata | null = null
+  /** The article on screen and its HTML without ticks. `ticked`: a task was ticked there, so redraws keep its open blocks and tabs as long as only ticks differ. */
+  private shown: { article: HTMLElement; html: string; ticked: boolean } | null = null
   visualOriginal = ''
   visualCleanup: (() => void) | null = null
   private watched = new Set<string>()
@@ -155,7 +157,7 @@ export class CarveView extends TextFileView implements HoverParent {
 
   async onClose(): Promise<void> { if (this.resolveTimer !== null) window.clearTimeout(this.resolveTimer); if (this.positionTimer !== null) window.clearTimeout(this.positionTimer); this.hoverPopover?.unload(); this.destroyEditor() }
   // The mode is part of getState(), so the layout is saved for it to survive a restart.
-  setMode(mode: CarveViewMode): void { if (mode !== this.mode) { this.pendingPosition = this.position(); this.mode = mode; this.syncModeAction(); this.app.workspace.requestSaveLayout(); void this.draw().then(() => this.plugin.refreshWordCount()); this.plugin.refreshReview() } }
+  setMode(mode: CarveViewMode): void { if (mode !== this.mode) { this.pendingPosition = this.position(); this.mode = mode; this.shown = null; this.syncModeAction(); this.app.workspace.requestSaveLayout(); void this.draw().then(() => this.plugin.refreshWordCount()); this.plugin.refreshReview() } }
 
   private modeAction: HTMLElement | null = null
   /** The editing mode the phone toggle returns to from reading. */
@@ -342,7 +344,7 @@ export class CarveView extends TextFileView implements HoverParent {
     this.placeCaret(Math.min(offset, this.editor?.state.doc.length ?? 0))
   }
   placeCaret(offset: number): void { this.editor?.dispatch({ selection: { anchor: offset }, scrollIntoView: true }); this.editor?.focus() }
-  setViewData(data: string, clear: boolean): void { this.loads++; this.source = data; this.plugin.scheduleStatus(); this.plugin.refreshReview(); if (clear) this.contentEl.empty(); void this.draw() }
+  setViewData(data: string, clear: boolean): void { this.loads++; this.source = data; this.plugin.scheduleStatus(); this.plugin.refreshReview(); if (clear) { this.contentEl.empty(); this.shown = null } void this.draw() }
   getViewData(): string { return this.editor?.state.doc.toString() ?? this.source }
   async copyBlockLink(): Promise<void> {
     if (!this.file || !this.editor || (this.mode !== 'source' && this.mode !== 'split')) return
@@ -394,7 +396,7 @@ export class CarveView extends TextFileView implements HoverParent {
   foldSource(action: 'all' | 'unfold' | 'headings' | 'toggle'): boolean {
     return this.editor !== null && (this.mode === 'source' || this.mode === 'split') ? runSourceFold(this.editor, action) : false
   }
-  clear(): void { this.source = ''; this.destroyEditor(); this.contentEl.empty() }
+  clear(): void { this.source = ''; this.destroyEditor(); this.shown = null; this.contentEl.empty() }
 
   private destroyEditor(): void {
     if (!this.restoringState) this.savedPosition = this.position()
@@ -758,7 +760,12 @@ export class CarveView extends TextFileView implements HoverParent {
     if (expansion) this.drawDiagnostics(layout, expansion.diagnostics, expansion.suppressed)
     const article = layout.createEl('article', { cls: 'carve-document' })
     let tree = expansion?.doc
-    article.replaceChildren(renderedFragment(expansion ? expansion.html : renderCarve(source, this.plugin.renderSettings(), true, split, (rendered) => { tree = rendered }), sanitizeHTMLToDom))
+    const rendered = expansion ? expansion.html : renderCarve(source, this.plugin.renderSettings(), true, split, (numbered) => { tree = numbered })
+    article.replaceChildren(renderedFragment(rendered, sanitizeHTMLToDom))
+    decorateSwitchers(article)
+    const html = withoutTicks(rendered), ticked = this.shown?.ticked === true && this.shown.html === html
+    if (ticked && this.shown) copyContainers(this.shown.article, article)
+    this.shown = { article, html, ticked }
     this.wireTasks(article)
     // The expanded path stamped origins from the tree, where the engine says
     // each node came from. The plain path has no tree, so the open file claims
@@ -842,12 +849,13 @@ export class CarveView extends TextFileView implements HoverParent {
     if (!path) return
     if (path === this.file?.path) {
       const edit = clickedTaskEdit(this.getViewData(), offset, line)
-      if (edit) { this.applyReview([edit]); if (this.mode === 'preview') void this.draw() }
+      if (edit) { if (this.shown) this.shown.ticked = true; this.applyReview([edit]); if (this.mode === 'preview') void this.draw() }
       else this.redraw()
       return
     }
     const file = this.app.vault.getAbstractFileByPath(path)
     if (!(file instanceof TFile)) { this.redraw(); return }
+    if (this.shown) this.shown.ticked = true
     const views = this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE).map((leaf) => leaf.view).filter((view): view is CarveView => view instanceof CarveView && view.file?.path === path)
     const cached = await this.app.vault.cachedRead(file)
     const open = views.find((view) => view.getViewData() !== cached) ?? views[0]

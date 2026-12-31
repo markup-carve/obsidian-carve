@@ -1,5 +1,6 @@
 import { EMBED_BODY } from './footnote-hover.js'
 import { headingByText, type CarveHeading } from './metadata.js'
+import { choosePanel } from './reading-decorate.js'
 import { HEADING_ATTRIBUTE, safeDecodeURIComponent } from './render.js'
 
 export interface PageHeading { item: HTMLElement; id: string; text: string; oldText?: string }
@@ -39,7 +40,7 @@ export function scrollToElement(target: Element, options: ScrollIntoViewOptions 
     if (!element.matches('.tab-panel[hidden], .code-group-panel[hidden]') || !element.parentElement) continue
     const panels = Array.from(element.parentElement.querySelectorAll(':scope > .tab-panel, :scope > .code-group-panel'))
     const input = element.parentElement.querySelectorAll<HTMLInputElement>(':scope > input[type="radio"]')[panels.indexOf(element)]
-    if (input) { input.checked = true; input.dispatchEvent(new (input.win as Window & typeof globalThis).Event('change')) }
+    if (input) choosePanel(input)
   }
   target.scrollIntoView(options)
 }
