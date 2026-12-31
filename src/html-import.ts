@@ -69,7 +69,9 @@ function decodedFragment(fragment: string): string {
 
 /** A browser copies the reference of a footnote with its full URL, and often without the note. */
 function relinkFootnotes(body: HTMLElement): void {
-  const ids = new Set(Array.from(body.querySelectorAll('[id]'), element => element.id))
+  // The importer reads a note only from the list of such a section.
+  const notes = body.querySelectorAll('section[role="doc-endnotes"] > ol > li[id], section.footnotes > ol > li[id]')
+  const ids = new Set(Array.from(notes, note => note.id))
   for (const link of Array.from(body.querySelectorAll('a[role="doc-noteref"], a[data-footnote-ref], a.footnote-ref'))) {
     const href = link.getAttribute('href') ?? ''
     const fragment = href.includes('#') ? href.slice(href.indexOf('#') + 1) : ''

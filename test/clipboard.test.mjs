@@ -313,6 +313,10 @@ test('a footnote reference that the browser copied with its full URL keeps its n
 
 test('a footnote reference copied without its note becomes a link', () => {
   globalThis.DOMParser = obsidianDomParser()
+  for (const mark of ['role="doc-noteref"', 'class="footnote-ref"']) {
+    assert.match(pasteHtmlSource(`<p>See<a href="https://example.com/a#fn1" ${mark}>1</a>.</p><div class="footnotes"><ol><li id="fn1"><p>Note</p></li></ol></div>`, 'plain'),
+      /^See\[1\]\(https:\/\/example\.com\/a#fn1\)\.\n[^]*Note/)
+  }
   for (const mark of ['role="doc-noteref"', 'data-footnote-ref', 'class="footnote-ref"']) {
     assert.equal(pasteHtmlSource(`<p>See<a href="https://example.com/a#fn1" ${mark}>1</a>.</p>`, 'plain'), 'See[1](https://example.com/a#fn1).\n')
   }
