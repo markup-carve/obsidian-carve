@@ -457,6 +457,9 @@ of a paragraph, `{{ path }}` stays text without a warning; use
 - **Warnings are shown, not swallowed.** An unresolved target, a cycle, a
   containment refusal, an exceeded depth or size budget appears above the
   document instead of leaving a real error looking like ordinary prose.
+- **At most 1,000 includes per document.** Includes inside included files count,
+  and so do includes that fail to resolve. Every further directive is left
+  unexpanded and reported.
 - Included content is rendered under the same rules as the document itself:
   raw HTML stays disabled.
 - **A link resolves against the file that wrote it.** A child saying
