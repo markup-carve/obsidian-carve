@@ -12,7 +12,7 @@
  * vault-relative and reaches the vault through the gateway, so the process
  * working directory is not merely rejected - it is unreachable.
  */
-import { includeDependencies, parseWithDiagnostics, render, renderWithDocumentTransforms, type Diagnostic, type DocumentNode, type NamedDocumentTransform, type Node, type IncludeDependency, type IncludeRequest, type RenderOptions } from '@markup-carve/carve'
+import { includeDependencies, parseWithDiagnostics, render, renderWithDocumentTransforms, type Diagnostic, type DocumentNode, type NamedDocumentTransform, type IncludeDependency, type IncludeRequest, type RenderOptions } from '@markup-carve/carve'
 import { byteToUtf16 } from './engine.js'
 import { stampTaskOffsets } from './task-preview.js'
 import { ORIGIN_ATTRIBUTE, RENDER_OPTIONS, WIKI_EXTENSIONS, isFolderRelativeDestination, rewriteLegacyForRendering, stampImageLines } from './render.js'
@@ -32,7 +32,8 @@ export interface IncludeDiagnostic {
   file?: string
 }
 
-export type IncludeLimit = 'count' | 'size'
+/** `unclear`: the size may be exceeded, but the engine dropped the warnings that would say so. */
+export type IncludeLimit = 'count' | 'size' | 'unclear'
 
 export interface PreviewExpansion {
   doc: DocumentNode
@@ -106,9 +107,11 @@ const MAX_INCLUDES = 1000
 const MAX_INCLUDED_BYTES = 8 * 1024 * 1024
 
 /** Why an export that would leave directives behind stops; `done` is what did not happen. */
-export const includeLimitMessage = (done: 'copied' | 'exported', limit: IncludeLimit): string => `Carve: nothing was ${done}. ${limit === 'count'
-  ? `This note has more than the ${MAX_INCLUDES.toLocaleString('en-US')} includes allowed per document, nested ones counted.`
-  : `The files this note includes hold more than the ${MAX_INCLUDED_BYTES / 1024 / 1024} MiB of text allowed per document, a file counted each time it is included.`} Split it into smaller notes.`
+export const includeLimitMessage = (done: 'copied' | 'exported', limit: IncludeLimit): string => `Carve: nothing was ${done}. ${{
+  count: `This note has more than the ${MAX_INCLUDES.toLocaleString('en-US')} includes allowed per document, nested ones counted. Split it into smaller notes.`,
+  size: `The files this note includes hold more than the ${MAX_INCLUDED_BYTES / 1024 / 1024} MiB of text allowed per document, a file counted each time it is included. Split it into smaller notes.`,
+  unclear: 'Some includes may not have been read, and there are too many include warnings to tell. Fix the includes the warnings name, then try again.',
+}[limit]}`
 
 /**
  * Child source keyed on target identity plus modification time.
@@ -226,31 +229,6 @@ function watchPathsOf(dependencies: readonly IncludeDependency[], attempted: Rea
   return [...paths]
 }
 
-/** The bytes the engine read for the includes of `tree`; a file that would include itself is not read again. */
-function includedBytes(tree: DocumentNode, sources: ReadonlyMap<string | undefined, string>, root: string): number {
-  const encoder = new TextEncoder()
-  const sizes = new Map<string, number>()
-  const sizeOf = (file: string): number => {
-    const size = sizes.get(file) ?? encoder.encode(sources.get(file) ?? '').length
-    sizes.set(file, size)
-    return size
-  }
-  const visit = (nodes: readonly Node[], open: readonly string[]): number => {
-    let bytes = 0
-    for (const node of nodes) {
-      let inside = open
-      if (node.type === 'include' && node.file !== undefined) {
-        if (open.includes(node.file)) continue
-        bytes += sizeOf(node.file)
-        inside = [...open, node.file]
-      }
-      if ('children' in node && Array.isArray(node.children)) bytes += visit(node.children, inside)
-    }
-    return bytes
-  }
-  return visit(tree.children, [root])
-}
-
 /**
  * Expand every include the document reaches, reading through `gateway`.
  */
@@ -279,6 +257,7 @@ export async function expandForPreview(source: string, options: PreviewExpansion
     let foundCanonicalWiki = needsWikiExtension
     const attempted = new Set<string>()
     const denied = new Set<string>()
+    const handed: string[] = []
     const pending = new Map<string, number>()
     const sources = new Map<string | undefined, string>([[undefined, rewritten]])
     const sourceSnapshots = new Map<string, string>()
@@ -297,6 +276,7 @@ export async function expandForPreview(source: string, options: PreviewExpansion
       if (text.includes(':wiki[')) foundCanonicalWiki = true
       sources.set(vaultPath, text)
       sourceSnapshots.set(vaultPath, cached)
+      handed.push(text)
       return { text, id: vaultPath }
     }
     const explicitExtensions = options.renderOptions?.extensions
@@ -308,16 +288,13 @@ export async function expandForPreview(source: string, options: PreviewExpansion
     // Reparse once with the extension; this pass does not consume an include round.
     if (foundCanonicalWiki && !needsWikiExtension) { needsWikiExtension = true; round--; continue }
     const dependencies = includeDependencies(result.tree)
-    const oversized = (): boolean => {
-      if (result.diagnostics.some((entry) => entry.code === 'include-budget')) return true
-      // The engine keeps a limited number of warnings, so this one can be among those it only counted.
-      if (!result.suppressedDiagnostics) return false
-      const bytes = includedBytes(result.tree, sources, sourcePath)
-      // With the size used up exactly, the engine reads no further file.
-      return bytes > MAX_INCLUDED_BYTES || bytes === MAX_INCLUDED_BYTES && dependencies.some((dependency) => {
-        const path = dependency.read ? null : resolveVaultPath(dependency.path, dependency.from ?? sourcePath)
-        return path !== null && !unreadable.has(path) && gateway.mtime(path) !== null
-      })
+    const limit = (): IncludeLimit | null => {
+      if (dependencies.length > MAX_INCLUDES) return 'count'
+      if (result.diagnostics.some((entry) => entry.code === 'include-budget')) return 'size'
+      // The engine keeps a limited number of warnings; the one about the size can be among the rest only when it was handed that much.
+      if (!result.suppressedDiagnostics) return null
+      const encoder = new TextEncoder()
+      return handed.reduce((bytes, text) => bytes + encoder.encode(text).length, 0) >= MAX_INCLUDED_BYTES ? 'unclear' : null
     }
 
     if (pending.size === 0 || round >= maxRounds) {
@@ -326,7 +303,7 @@ export async function expandForPreview(source: string, options: PreviewExpansion
         wikiExtensionActive: needsWikiExtension,
         diagnostics: classifyDiagnostics(result.diagnostics.filter((entry) => entry.code.startsWith('include-')), sources),
         suppressed: result.suppressedDiagnostics,
-        overLimit: dependencies.length > MAX_INCLUDES ? 'count' : oversized() ? 'size' : null,
+        overLimit: limit(),
         watchPaths: watchPathsOf(dependencies, attempted),
         resolvedPaths: dependencies.filter((dependency) => dependency.read && dependency.file !== undefined).map((dependency) => dependency.file as string),
         sourceSnapshots,

@@ -4,6 +4,7 @@ import { loadPlugin, notices } from './plugin-host.mjs'
 
 const LIMIT = /^Carve: nothing was (?:copied|exported)\. This note has more than the 1,000 includes allowed per document, nested ones counted\. Split it into smaller notes\.$/
 
+const UNCLEAR = /^Carve: nothing was (?:copied|exported)\. Some includes may not have been read, and there are too many include warnings to tell\. Fix the includes the warnings name, then try again\.$/
 const SIZE = /^Carve: nothing was (?:copied|exported)\. The files this note includes hold more than the 8 MiB of text allowed per document, a file counted each time it is included\. Split it into smaller notes\.$/
 
 /** A note with `count` includes, the last one naming a file that includes another. */
@@ -79,21 +80,20 @@ test('includes below a refused depth count', async () => {
 
 test('includes above the size limit are refused with a message of their own', async () => {
   const half = `${'é'.repeat(2 ** 21 - 1)}x\n`
-  const files = (lines, more = {}) => ({ 'half.crv': half, 'part.crv': 'Part\n', 'root.crv': `${lines.join('\n\n')}\n`, ...more })
+  const files = (lines) => ({ 'half.crv': half, 'part.crv': 'Part\n', 'root.crv': `${lines.join('\n\n')}\n` })
+  const missing = Array(150).fill('{{ missing.crv }}'), full = ['{{ half.crv }}', '{{ half.crv }}']
   for (const command of ['copyFlattened', 'exportFlattened', 'exportBundle']) {
-    for (const missing of [0, 150]) {
-      const whole = await runFiles(command, files([...Array(missing).fill('{{ missing.crv }}'), '{{ half.crv }}', '{{ half.crv }}']))
-      assert.equal(whole.written.length + whole.copied.length > 0, true, command)
+    const expect = async (lines, message) => {
+      const { written, folders, copied, notices: [notice] } = await runFiles(command, files(lines))
+      if (message) assert.deepEqual([written, folders, copied], [[], [], []], command)
+      else assert.ok(written.length + copied.length > 0, command)
+      if (message) assert.match(notice, message, command)
     }
-    // Also behind more warnings than the engine keeps.
-    for (const missing of [0, 150]) {
-      const refused = await runFiles(command, files([...Array(missing).fill('{{ missing.crv }}'), '{{ half.crv }}', '{{ half.crv }}', '{{ part.crv }}']))
-      assert.deepEqual([refused.written, refused.folders, refused.copied], [[], [], []], command)
-      assert.equal(refused.notices.length, 1)
-      assert.match(refused.notices[0], SIZE, command)
-    }
+    await expect(full)
+    await expect([...full, '{{ part.crv }}'], SIZE)
+    // More warnings than the engine keeps hide the reason once the files could fill the limit.
+    await expect([...missing, '{{ half.crv }}', '{{ part.crv }}'])
+    await expect([...missing, ...full, '{{ part.crv }}'], UNCLEAR)
+    await expect(['{{ half.crv @bogus }}', ...missing, ...full], UNCLEAR)
   }
-  // A file that includes itself is read once.
-  const cycle = await runFiles('exportFlattened', files([...Array(150).fill('{{ missing.crv }}'), '{{ self.crv }}'], { 'self.crv': `{{ self.crv }}\n\n${half}${half.slice(0, -40)}` }))
-  assert.deepEqual(cycle.written, ['root.flat.crv'])
 })

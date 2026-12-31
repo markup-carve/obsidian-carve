@@ -513,6 +513,8 @@ open file's own vault path, so the export is contained by construction.
 A note that reaches more than 1,000 includes, or whose included files hold more
 than 8 MiB of text, is refused with a message and nothing is copied or written:
 a directive left behind would sit in another folder and could name another file.
+With more than 100 include warnings it can be unclear whether the size was the
+reason; the message then says so.
 
 Four consequences are not visible in the result. The notice names the first and
 the last when the command finishes:
