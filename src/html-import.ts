@@ -1,8 +1,62 @@
-import { importDocument } from '@markup-carve/carve'
+import { importDocument, writeWithDiagnostics } from '@markup-carve/carve'
 
 export function importHtmlSource(html: string): { source: string; diagnostics: unknown[] } {
   const result = importDocument(html, { from: 'html', rawHtml: false })
   return { source: result.source, diagnostics: result.diagnostics }
+}
+
+interface TreeNode {
+  type: string
+  value?: string
+  dir?: string
+  children?: TreeNode[]
+  attrs?: { keyValues?: [string, string][] }
+  [key: string]: unknown
+}
+
+const STYLED_MARKS: [string, RegExp][] = [
+  ['strong', /font-weight\s*:\s*(?:bold|[6-9]00)\b/i],
+  ['emphasis', /font-style\s*:\s*italic\b/i],
+  ['delete', /text-decoration(?:-line)?\s*:[^;]*\bline-through\b/i],
+  ['underline', /text-decoration(?:-line)?\s*:[^;]*\bunderline\b/i],
+]
+const COPY_ATTRIBUTES = ['style', 'role', 'tabindex', 'aria-level']
+
+/**
+ * Drop the computed styles and editing attributes that browsers write into a copy, from the imported tree:
+ * the importer needs them first, for widths, alignment and footnotes.
+ */
+function dropCopyNoise(node: TreeNode, outer: string[]): TreeNode[] {
+  let style = ''
+  const attrs = node.attrs
+  if (attrs?.keyValues) {
+    style = attrs.keyValues.find(([name]) => name === 'style')?.[1] ?? ''
+    attrs.keyValues = attrs.keyValues.filter(([name]) => !COPY_ATTRIBUTES.includes(name))
+    if (!attrs.keyValues.length) delete attrs.keyValues
+    if (!Object.keys(attrs).length) delete node.attrs
+  }
+  if (node.dir === 'ltr' || node.dir === 'auto') delete node.dir
+  const marks = node.type !== 'span' ? [] : STYLED_MARKS.filter(([type, pattern]) => pattern.test(style) &&
+    !outer.includes(type) && (type !== 'underline' || !outer.includes('link'))).map(([type]) => type)
+  const inner = [...outer, node.type, ...marks]
+  for (const [key, value] of Object.entries(node)) {
+    if (value && typeof (value as TreeNode).type === 'string') dropCopyNoise(value as TreeNode, inner)
+    if (!Array.isArray(value) || key === 'extensions') continue
+    const out: unknown[] = []
+    for (const child of value as TreeNode[]) {
+      if (typeof child?.type !== 'string') { out.push(child); continue }
+      for (const item of dropCopyNoise(child, inner)) {
+        const last = out[out.length - 1] as TreeNode | undefined
+        if (item.type === 'text' && last?.type === 'text' && !item.attrs && !last.attrs) last.value = `${last.value}${item.value}`
+        else out.push(item)
+      }
+    }
+    node[key] = out
+  }
+  const bare = Object.keys(node).every(key => key === 'type' || key === 'children')
+  const nodes = bare && (node.type === 'span' || node.type === 'div' && style) ? node.children ?? [] : [node]
+  if (nodes.every(item => item.type === 'text' && !item.value?.trim())) return nodes
+  return marks.reduce((children, type) => [{ type, children }], nodes)
 }
 
 export function pasteHtmlSource(html: string, plain: string): string {
@@ -23,23 +77,13 @@ export function pasteHtmlSource(html: string, plain: string): string {
     if (monospace && body.textContent?.trim() === monospace.textContent?.trim() &&
       Array.from(body.querySelectorAll('*')).every(element => ['DIV', 'SPAN', 'BR', 'META', 'STYLE'].includes(element.tagName))) return plain
 
-    for (const span of Array.from(body.querySelectorAll('span[style]'))) {
-      const style = span.getAttribute('style') ?? ''
-      const tags: Array<'strong' | 'em' | 'del'> = []
-      if (/font-weight\s*:\s*(?:bold|[7-9]00)\b/i.test(style)) tags.push('strong')
-      if (/font-style\s*:\s*italic\b/i.test(style)) tags.push('em')
-      if (/text-decoration(?:-line)?\s*:[^;]*\bline-through\b/i.test(style)) tags.push('del')
-      if (!tags.length) continue
-      let content: Node = createFragment()
-      while (span.firstChild) content.appendChild(span.firstChild)
-      for (const tag of tags) {
-        const wrapper = createFragment().createEl(tag)
-        wrapper.appendChild(content)
-        content = wrapper
-      }
-      span.replaceWith(content)
+    for (const wrapper of Array.from(body.querySelectorAll('b[id^="docs-internal-guid"]'))) {
+      wrapper.replaceWith(...Array.from(wrapper.childNodes))
     }
-    const source = importHtmlSource(body.innerHTML).source
+    // The importer drops a <br> inside <pre>, which would join the lines.
+    for (const br of Array.from(body.querySelectorAll('pre br'))) br.replaceWith('\n')
+    const { tree } = importDocument(body.innerHTML, { from: 'html', rawHtml: false })
+    const source = writeWithDiagnostics(dropCopyNoise(tree as unknown as TreeNode, [])[0] as unknown as typeof tree).source
     return source.trim() ? source : plain
   } catch {
     return plain

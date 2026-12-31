@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Window } from 'happy-dom'
+import { render } from '@markup-carve/carve'
 import { installObsidianDom } from './setup-dom.mjs'
 import { CARVE_CLIPBOARD_TYPE, carveClipboardPaste, carveClipboardPayload, decidePasteText, pickPasteText, rebaseDirectives, writeCarveClipboard } from '../dist-test/clipboard.js'
 import { importHtmlSource, pasteHtmlSource } from '../dist-test/html-import.js'
@@ -212,7 +213,7 @@ test('rich HTML imports common Carve structures', () => {
     assert.match(pasteHtmlSource('<h2>Title</h2>', 'Title'), /== Title/)
     assert.match(pasteHtmlSource('<table><tr><th>A</th></tr><tr><td>B</td></tr></table>', 'A\nB'), /\|.*A.*\|/)
     assert.equal(pasteHtmlSource('<pre><code>let x = 1</code></pre>', 'let x = 1'), 'let x = 1')
-    assert.equal(pasteHtmlSource('<span>let x = 1</span>', 'let x = 1'), '[let x = 1]{}\n')
+    assert.equal(pasteHtmlSource('<span>let x = 1</span>', 'let x = 1'), 'let x = 1\n')
     assert.equal(pasteHtmlSource('', 'plain'), 'plain')
     globalThis.DOMParser = class { parseFromString() { throw new Error('invalid') } }
     assert.equal(pasteHtmlSource('<p>broken</p>', 'plain'), 'plain')
@@ -241,7 +242,7 @@ test('HTML formatting is retained when its text matches the plain clipboard flav
     assert.equal(pasteHtmlSource('<mark>x</mark>', 'x'), '{=x=}\n')
     assert.equal(pasteHtmlSource('<hr>', ''), '***\n')
     assert.equal(pasteHtmlSource('<abbr title="Hypertext">HTML</abbr>', 'HTML'), '[HTML]{abbr=Hypertext}\n')
-    assert.equal(pasteHtmlSource('<q>x</q>', 'x'), '[x]{}\n')
+    assert.equal(pasteHtmlSource('<q>x</q>', 'x'), 'x\n')
     assert.equal(pasteHtmlSource('<dl><dt>A</dt><dd>B</dd></dl>', 'A B'), ':: A\n: B\n')
   } finally { globalThis.DOMParser = saved }
 })
@@ -279,6 +280,38 @@ test('paste decision keeps Carve priority and honors setting and plain paste', (
   assert.equal(decidePasteText('plain', '<h1>Rich</h1>', 'plain', true, false), 'plain')
   assert.equal(decidePasteText('plain', '<h1>Rich</h1>', null, false, false), 'plain')
   assert.equal(decidePasteText('plain', '<h1>Rich</h1>', 'carve', true, true), 'plain')
+})
+
+test('a browser copy loses its computed styles and keeps its formatting', () => {
+  globalThis.DOMParser = obsidianDomParser()
+  const style = 'style="color: rgb(31, 35, 40); font-family: Arial; font-weight: 400; white-space: normal;"'
+  const paste = html => pasteHtmlSource(html, 'plain').trim()
+  assert.equal(paste(`<meta charset='utf-8'><span ${style}>only a few words</span>`), 'only a few words')
+  assert.equal(paste(`<p ${style}>Some <strong ${style}>bold</strong>, <a href="https://example.com/" ${style}>link</a></p><ul ${style}><li>one</li></ul>`),
+    'Some *bold*, [link](https://example.com/)\n\n- one')
+  assert.equal(paste(`<table ${style}><caption ${style}>Cap</caption><tr><th style="color: red; text-align: right;">A</th></tr><tr><td ${style}>1</td></tr></table>`),
+    '|={>} A |\n| 1 |\n^ Cap')
+  assert.equal(paste('<pre>a<br title="x > y">b</pre><p>text</p>'), '```\na\nb\n```\n\ntext')
+})
+
+test('cleaning a copy keeps what the importer reads from styles and roles', () => {
+  globalThis.DOMParser = obsidianDomParser()
+  for (const source of ['See[^1].\n\n[^1]: Note\n', '{widths=70,30 aligns=right valigns=bottom}\n| a | b |\n', '{align=center}\ntext\n']) {
+    const html = render(source)
+    assert.equal(pasteHtmlSource(html, 'plain'), importHtmlSource(html).source)
+  }
+  assert.equal(pasteHtmlSource('<p><a href="#here">go</a> <span id="here" style="text-decoration:underline">home</span></p>', 'plain'),
+    '[go](#here) {_[home]{#here}_}\n')
+  assert.match(pasteHtmlSource('<table><tr><td style="text-align: left; text-align: right;">1</td></tr></table>', '1'), /aligns=right/)
+})
+
+test('a Google Docs copy keeps only its real formatting', () => {
+  globalThis.DOMParser = obsidianDomParser()
+  const html = '<b style="font-weight:normal;" id="docs-internal-guid-1a"><h1 dir="ltr"><span style="font-weight:400">Title</span></h1>' +
+    '<p dir="ltr"><span style="font-weight:400">Plain </span><span style="font-weight:700">bold</span><span style="font-weight:700"> </span>' +
+    '<span style="text-decoration:underline">under</span> <a href="/u"><span style="text-decoration:underline">link</span></a></p>' +
+    '<ul><li dir="ltr" aria-level="1"><p dir="ltr" role="presentation"><span>item</span></p></li></ul></b><br>'
+  assert.equal(pasteHtmlSource(html, 'plain').trim(), '= Title\n\nPlain *bold* {_under_} [link](/u)\n\n- item')
 })
 
 test('an HTML-only clipboard pastes converted Carve', async () => {
