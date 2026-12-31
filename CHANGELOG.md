@@ -39,7 +39,7 @@ Edit note properties, rename tags, query your vault and find open tasks and revi
 - Built on carve-js 0.2.5, carve-lsp 0.2.5 and carve-grammars 0.2.11. (#263)
 - Edit frontmatter properties in the inspector, with a control for each type. (#250)
 - Rename a tag across the vault, see the tasks of all notes in one list, and list the notes with open review marks. (#250)
-- Embed one section of a note, and list notes with a `carve-query` block. (#249)
+- Embed one section of a note, and list notes with a `carve-query` block. (#249, #266)
 - Cite sources from a CSL-JSON library that you choose in the settings. (#249)
 
 **Full Changelog**: https://github.com/markup-carve/obsidian-carve/compare/0.2.7...0.2.8

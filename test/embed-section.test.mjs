@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { parseWithDiagnostics, render } from '@markup-carve/carve'
 import { embedFragment, renderCarveSection } from '../dist-test/embed-section.js'
-import { renderCarve } from '../dist-test/render.js'
+import { previewExtensions, renderCarve } from '../dist-test/render.js'
 import { DEFAULT_EXTENSIONS } from '../dist-test/standard-extensions.js'
 
 const plan = '= Plan\n\nIntro\n\n{#scope}\n== Scope\n\nIn scope.\n\n=== Detail\n\nDeep.\n\n== Budget\n\nMoney.\n\n{#note}\nA note.\n\nAfter.\n'
@@ -118,4 +119,34 @@ test('a name the index gives a heading goes there before one that a rewritten wi
   const source = '= A [[p|b]]\n\none\n\n> = A b\n>\n> two\n'
   for (const name of ['A b', 'A-b']) assert.match(renderCarveSection(source, name, DEFAULT_EXTENSIONS) ?? '', /<p>two<\/p>/, name)
   assert.match(renderCarveSection(source, 'A [[p|b]]', DEFAULT_EXTENSIONS) ?? '', /<p>one<\/p>/)
+})
+
+test('a heading or a block whose id has letters outside ASCII is found', () => {
+  for (const heading of ['Übersicht', 'Ärger & Größe', 'Café', '日本語', 'Привет мир', 'Kosten: 5 €']) {
+    const html = renderCarveSection(`= T\n\n== ${heading}\n\ninside\n\n== Next\n\noutside\n`, heading, DEFAULT_EXTENSIONS)
+    assert.match(html ?? '', /<p>inside<\/p>/, heading)
+    assert.doesNotMatch(html, /outside/)
+  }
+  assert.equal(renderCarveSection('one\n\n{id="täglich"}\ntwo\n\nthree\n', 'täglich'), '<p id="täglich">two</p>')
+  assert.match(renderCarveSection('== Über\n\none\n\n== Über\n\ntwo\n', 'Über-2'), /<p>two<\/p>/)
+})
+
+test('a section is what an include of that id writes', () => {
+  const tail = '\n\n== Last\n\nq[^a] </#A>\n\n[^a]: one\n\n[^b]: two\n\n[r]: /u\n\n*[HTML]: Hyper\n\n{% #s %}\n'
+  const bodies = [
+    '== A\n\nx[^b] y[^a] [t][r] HTML', '== A\n\nx\n\n=== B\n\ny\n\n#### C\n\nz', '> == A\n>\n> x\n>\n> == B\n>\n> y', '- a\n\n  == A\n\n  x\n- b',
+    ':: term\n: == A\n\n  x', '::: note\n== A\n\nx\n\n== B\n:::', '::: glossary\n== A\n\nx\n:::', '::: glossary\n{#A}\n- one\n:::', '== A\n\nx\n\n== A\n\ny',
+    '== A\n\nsee </#Last> and [t](#Last)', '|= a |\n^ Table #: one\n\n== A\n\n|= b |\n^ Table #: two', '{#A}\np[^b]\n\nafter', '{#A}\n- one\n- two\n\nafter',
+    '{#A}\n::: note\n== In\n\nx\n:::', '%% c\n\n== A\n\n{{ Other.crv }}\n\n%% d', '-{#A} one\n- two', '{#A}\n|= a |\n| b |',
+  ]
+  for (const body of bodies) for (const id of ['A', 'A-2', 'B', 'Last']) {
+    const text = body + tail
+    const extensions = previewExtensions(DEFAULT_EXTENSIONS)
+    const { tree, diagnostics } = parseWithDiagnostics(`{{ embed.crv#${id} }}`, {
+      positions: true, extensions: extensions.extensions, includes: (request) => request.from === undefined ? { text, id: 'embed.crv' } : { error: 'not-found' },
+    })
+    const expected = diagnostics.some((entry) => entry.path === '/children/0') ? null
+      : render(tree, { rawHtml: false, extensions: extensions.extensions, renderers: extensions.renderers })
+    assert.equal(renderCarveSection(text, id, DEFAULT_EXTENSIONS), expected, `${id} in ${body}`)
+  }
 })
