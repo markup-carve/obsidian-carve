@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { expandForPreview } from '../dist-test/includes.js'
 import { loadPlugin, notices } from './plugin-host.mjs'
 
 const LIMIT = /^Carve: nothing was (?:copied|exported)\. This note has more than the 1,000 includes allowed per document, nested ones counted\. Split it into smaller notes\.$/
@@ -96,4 +97,23 @@ test('includes above the size limit are refused with a message of their own', as
     await expect([...missing, ...full, '{{ part.crv }}'], UNCLEAR)
     await expect(['{{ half.crv @bogus }}', ...missing, ...full], UNCLEAR)
   }
+})
+
+test('a file read many times is measured once, and only up to the limit', async () => {
+  const encode = TextEncoder.prototype.encode, measured = []
+  const text = `${'x'.repeat(2 ** 20)}\n`
+  const files = new Map([['self.crv', `${'{{ self.crv }}\n\n'.repeat(500)}${text}`], ...Array.from({ length: 12 }, (_, index) => [`f${index}.crv`, `${index}${text}`])])
+  const gateway = { mtime: (path) => files.has(path) ? 1 : null, read: async (path) => files.get(path) }
+  const expand = async (source) => {
+    await expandForPreview(source, { sourcePath: 'root.crv', gateway })
+    measured.length = 0
+    TextEncoder.prototype.encode = function (value) { if (value?.length > 2 ** 20) measured.push(value.length); return encode.call(this, value) }
+    try { return (await expandForPreview(source, { sourcePath: 'root.crv', gateway })).overLimit } finally { TextEncoder.prototype.encode = encode }
+  }
+  await expand('{{ self.crv }}\n')
+  // The engine encodes the file a few times itself.
+  assert.ok(measured.length < 10, `${measured.length}`)
+  assert.equal(await expand(`${'{{ missing.crv }}\n\n'.repeat(150)}${Array.from({ length: 12 }, (_, index) => `{{ f${index}.crv }}`).join('\n\n')}\n`), 'unclear')
+  // 19 by the engine and 8 here.
+  assert.ok(measured.length < 30, `${measured.length}`)
 })

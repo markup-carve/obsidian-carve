@@ -276,7 +276,7 @@ export async function expandForPreview(source: string, options: PreviewExpansion
       if (text.includes(':wiki[')) foundCanonicalWiki = true
       sources.set(vaultPath, text)
       sourceSnapshots.set(vaultPath, cached)
-      handed.push(text)
+      handed.push(vaultPath)
       return { text, id: vaultPath }
     }
     const explicitExtensions = options.renderOptions?.extensions
@@ -294,7 +294,15 @@ export async function expandForPreview(source: string, options: PreviewExpansion
       // The engine keeps a limited number of warnings; the one about the size can be among the rest only when it was handed that much.
       if (!result.suppressedDiagnostics) return null
       const encoder = new TextEncoder()
-      return handed.reduce((bytes, text) => bytes + encoder.encode(text).length, 0) >= MAX_INCLUDED_BYTES ? 'unclear' : null
+      const sizes = new Map<string, number>()
+      let bytes = 0
+      for (const path of handed) {
+        const size = sizes.get(path) ?? encoder.encode(sources.get(path)).length
+        sizes.set(path, size)
+        bytes += size
+        if (bytes >= MAX_INCLUDED_BYTES) return 'unclear'
+      }
+      return null
     }
 
     if (pending.size === 0 || round >= maxRounds) {
