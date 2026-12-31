@@ -135,3 +135,36 @@ test('no written attribute that the plugin stamps itself makes a render throw', 
     if (key !== name) assert.doesNotMatch(renderCarve(source, DEFAULT_EXTENSIONS, true, true), new RegExp(key), source)
   }
 })
+
+test('a jump opens the tab and the disclosures around its heading', async () => {
+  const source = '[third](#Third) [second](#Second)\n\n:::::: details "x"\n::::: tabs\n::: tab "A"\n= First\n:::\n:::: tab "B"\n= Second\n\n::: spoiler\n= Third\n:::\n::::\n:::::\n::::::\n'
+  const hidden = (element) => { for (let at = element; at; at = at.parentElement) if (at.hidden || at.tagName === 'DETAILS' && !at.open) return true; return false }
+  const seen = []
+  const fresh = async () => {
+    const opened = await read({ 'root.crv': source })
+    seen.length = 0
+    window.Element.prototype.scrollIntoView = function () { seen.push(`${this.textContent} ${hidden(this) ? 'hidden' : 'shown'}`) }
+    return opened
+  }
+  for (const [index, name] of ['First', 'Second', 'Third'].entries()) {
+    const { page } = await fresh()
+    assert.equal(hidden(page.querySelectorAll('.carve-document h1')[index]), true, name)
+    page.querySelectorAll('.carve-outline button')[index].click()
+    assert.deepEqual(seen, [`${name} shown`])
+    assert.deepEqual(Array.from(page.querySelectorAll('.tab-panel'), (panel) => panel.hidden), [index > 0, index === 0])
+    assert.deepEqual(Array.from(page.querySelectorAll('.tabs > input'), (input) => input.checked), [index === 0, index > 0])
+  }
+  for (const [index, name] of ['Third', 'Second'].entries()) {
+    const { host, view, page } = await fresh()
+    page.querySelectorAll('.carve-document p a')[index].dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }))
+    assert.deepEqual(seen, [`${name} shown`], 'link')
+    const other = await fresh()
+    other.view.setEphemeralState({ subpath: `#${name}` })
+    assert.deepEqual(seen.splice(0), [`${name} shown`], 'subpath')
+    const popover = { hoverEl: document.createElement('div') }
+    view.hoverPending = popover
+    await view.renderHover(popover, host.vault.getAbstractFileByPath('root.crv'), `root#${name}`)
+    await wait(340)
+    assert.deepEqual(seen, [`${name} shown`], 'hover')
+  }
+})

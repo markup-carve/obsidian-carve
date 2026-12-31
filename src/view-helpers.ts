@@ -5,6 +5,7 @@ import type { Diagnostic } from '@markup-carve/carve'
 import { straightQuotes, type CarveMetadata } from './metadata.js'
 import type { IncludeDiagnostic } from './includes.js'
 import { renderPropertyValue } from './reading-decorate.js'
+import { scrollToElement } from './page-headings.js'
 import { outgoingLinks } from './link-audit.js'
 import { resolveVaultPath } from './includes.js'
 import { safeDecodeURIComponent } from './render.js'
@@ -61,7 +62,7 @@ export function drawInspector(view: CarveView, parent: HTMLElement, metadata: Ca
   }
   if (metadata.headings.length) {
     parent.createEl('h3', { text: 'Outline' }); const outline = parent.createEl('ul', { cls: 'carve-outline' })
-    for (const [index, heading] of metadata.headings.entries()) outline.createEl('li', { cls: `carve-outline-level-${heading.level}` }).createEl('button', { text: heading.text }).addEventListener('click', () => view.headingElement(index)?.scrollIntoView({ behavior: 'smooth' }))
+    for (const [index, heading] of metadata.headings.entries()) outline.createEl('li', { cls: `carve-outline-level-${heading.level}` }).createEl('button', { text: heading.text }).addEventListener('click', () => { const target = view.headingElement(index); if (target) scrollToElement(target, { behavior: 'smooth' }) })
   }
   if (view.file) {
     const outgoing = outgoingLinks(metadata, view.file.path,

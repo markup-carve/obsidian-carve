@@ -43,7 +43,7 @@ import { exportMarkdown as convertMarkdown, type MarkdownResult } from './markdo
 import { type ReviewEdit } from './review'
 import { mountVisualEditor } from './visual-view'
 import { drawDiagnostics, drawInspector } from './view-helpers'
-import { fragmentTarget, headingElement, pageElement, pageHeadings } from './page-headings'
+import { fragmentTarget, headingElement, pageElement, pageHeadings, scrollToElement } from './page-headings'
 import { INTERNAL_SOURCE_DRAG, explorerDropPaths, explorerDropTarget, explorerDropWiki, includePathForWikiTarget, wikiDropSource } from './wiki-convert'
 import { clampSelection, readPosition, type CarvePosition } from './navigation-state'
 
@@ -299,8 +299,7 @@ export class CarveView extends TextFileView implements HoverParent {
     if (preview) {
       // A rewritten link can give the page other ids than the index has, so the page comes first.
       const element = pageElement(preview, heading) ?? (index >= 0 ? this.headingElement(index) : null)
-      element?.scrollIntoView({ block: 'start' })
-      if (element) this.pendingSubpath = null
+      if (element) { scrollToElement(element); this.pendingSubpath = null }
     } else if (this.editor && (index >= 0 || block) && metadata) {
       const line = Math.min(index >= 0 ? metadata.headings[index].line : block!.line, this.editor.state.doc.lines)
       this.editor.dispatch({ selection: { anchor: this.editor.state.doc.line(line).from }, scrollIntoView: true })
@@ -1202,8 +1201,7 @@ export class CarveView extends TextFileView implements HoverParent {
         event.preventDefault()
         const known = headings ?? this.inspectorMetadata?.headings
         const target = reference && !anchor.closest(EMBED_BODY) ? fragmentTarget(reference.closest('.markdown-rendered') ?? this.contentEl, anchor, reference.closest(EMBED_BODY), known) : fragmentTarget(root, anchor, undefined, known)
-        for (let details = target?.closest('details'); details; details = details.parentElement?.closest('details')) details.open = true
-        target?.scrollIntoView({ block: 'start' })
+        if (target) scrollToElement(target)
         return
       }
       if (!href || /^(?:https?:|mailto:|#)/.test(href)) return
@@ -1300,7 +1298,7 @@ export class CarveView extends TextFileView implements HoverParent {
       const wanted = safeDecodeURIComponent(heading).toLocaleLowerCase()
       const headings = pageHeadings(body, null, known).map((item) => ({ ...item, id: item.id.toLocaleLowerCase(), text: item.text.toLocaleLowerCase(), oldText: item.oldText?.toLocaleLowerCase() }))
       const target = (headings.find((item) => item.id === wanted) ?? headingByText(headings, wanted))?.item
-      if (target) window.setTimeout(() => { if (this.hoverPending === popover) target.scrollIntoView({ block: 'start' }) }, 320)
+      if (target) window.setTimeout(() => { if (this.hoverPending === popover) scrollToElement(target) }, 320)
     }
   }
 

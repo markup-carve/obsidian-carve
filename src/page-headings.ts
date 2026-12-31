@@ -31,3 +31,15 @@ export function fragmentTarget(root: ParentNode, link: Element, embed = link.clo
   const name = safeDecodeURIComponent((link.getAttribute('href') ?? '').slice(1))
   return name ? pageElement(root, name, embed) ?? headingByText(pageHeadings(root, embed, embed ? [] : known), name)?.item ?? null : null
 }
+
+/** Scrolls to `target` after opening the tabs and disclosures that hide it. */
+export function scrollToElement(target: Element, options: ScrollIntoViewOptions = { block: 'start' }): void {
+  for (let element: Element | null = target; element; element = element.parentElement) {
+    if (element.tagName === 'DETAILS') element.setAttribute('open', '')
+    if (!element.matches('.tab-panel[hidden], .code-group-panel[hidden]') || !element.parentElement) continue
+    const panels = Array.from(element.parentElement.querySelectorAll(':scope > .tab-panel, :scope > .code-group-panel'))
+    const input = element.parentElement.querySelectorAll<HTMLInputElement>(':scope > input[type="radio"]')[panels.indexOf(element)]
+    if (input) { input.checked = true; input.dispatchEvent(new (input.win as Window & typeof globalThis).Event('change')) }
+  }
+  target.scrollIntoView(options)
+}
