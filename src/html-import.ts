@@ -67,14 +67,21 @@ function decodedFragment(fragment: string): string {
   }
 }
 
+/** GitHub describes each footnote reference by the heading of the notes; a description that the copy holds stays. */
+function keepDescriptions(link: Element, targets: ReadonlySet<string>): void {
+  const kept = (link.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(id => targets.has(id))
+  if (kept.length) link.setAttribute('aria-describedby', kept.join(' '))
+  else link.removeAttribute('aria-describedby')
+}
+
 /** A browser copies the reference of a footnote with its full URL, and often without the note. */
 function relinkFootnotes(body: HTMLElement): void {
   // The importer reads a note only from the list of such a section.
   const notes = body.querySelectorAll('section[role="doc-endnotes"] > ol > li[id], section.footnotes > ol > li[id]')
   const ids = new Set(Array.from(notes, note => note.id))
+  const targets = new Set(Array.from(body.querySelectorAll('[id]:not(h1, h2, h3, h4, h5, h6)'), element => element.id))
   for (const link of Array.from(body.querySelectorAll('a[role="doc-noteref"], a[data-footnote-ref], a.footnote-ref'))) {
-    // It names the heading of the notes on the page.
-    link.removeAttribute('aria-describedby')
+    keepDescriptions(link, targets)
     const href = link.getAttribute('href') ?? ''
     const fragment = href.includes('#') ? href.slice(href.indexOf('#') + 1) : ''
     const id = [fragment, decodedFragment(fragment)].find(name => ids.has(name))
