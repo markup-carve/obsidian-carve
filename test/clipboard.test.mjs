@@ -304,7 +304,7 @@ test('a footnote reference that the browser copied with its full URL keeps its n
   const section = (id, back) => `<section class="footnotes" data-footnotes role="doc-endnotes"><ol><li id="${id}"><p>Note <a href="${back}" data-footnote-backref class="footnote-back" role="doc-backlink">↩</a></p></li></ol></section>`
   assert.match(paste(copied(`<p>See<sup><a href="#user-content-fn-1" id="user-content-fnref-1" data-footnote-ref aria-describedby="footnote-label">1</a></sup>.</p>${section('user-content-fn-1', '#user-content-fnref-1')}`)),
     /^See\[\^1\]\.\n\n\[\^1\]: Note\n$/)
-  assert.equal(paste(copied(`<p>See<a href="#fn1" role="doc-noteref" aria-describedby="label hint">1</a>, <span id="hint">a PDF</span>.</p><h2 id="label">Footnotes</h2>${section('fn1', '#fnref1')}`)),
+  assert.equal(paste(copied(`<p>See<a href="#fn1" role="doc-noteref" aria-describedby="label fn1 hint">1</a>, <span id="hint">a PDF</span>.</p><h2 id="label">Footnotes</h2>${section('fn1', '#fnref1')}`)),
     'See[^1]{aria-describedby=hint}, [a PDF]{#hint}.\n\n{#label}\n== Footnotes\n\n[^1]: Note\n')
   assert.match(paste(copied(`<p>See<a href="#fn1" class="footnote-ref" id="fnref1" role="doc-noteref"><sup>1</sup></a>.</p>${section('fn1', '#fnref1')}`)),
     /^See\[\^1\].*\.\n\n\[\^1\]: Note\n$/)
