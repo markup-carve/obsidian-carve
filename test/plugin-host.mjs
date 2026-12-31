@@ -84,12 +84,23 @@ export const renderMath = () => document.createElement('span')
 export const prepareFuzzySearch = (query) => (text) => text.includes(query) ? { score: 0 } : null
 export const sanitizeHTMLToDom = (html) => { const box = document.createElement('template'); box.innerHTML = html; return box.content }
 `
+/** Lays nothing out; `shown` lists the slides a link went to. */
+const reveal = `
+export default class {
+  shown = []
+  constructor(element) { this.element = element }
+  async initialize() {} destroy() {} layout() {}
+  getHorizontalSlides() { return Array.from(this.element.querySelector('.slides').children) }
+  getIndices(slide) { return { h: slide ? this.getHorizontalSlides().indexOf(slide) : 0, v: 0 } }
+  slide(h) { this.shown.push(h) }
+}
+`
 const bundled = await build({
   stdin: { contents: "export { default as CarvePlugin } from './src/main.ts'; export { CARVE_REVIEW_TYPE } from './src/main.ts'; export { CARVE_VIEW_TYPE } from './src/carve-view.ts'; export { CarveSearchModal } from './src/view-helpers.ts'; export { TFile, Events } from 'obsidian'", resolveDir: process.cwd() },
   bundle: true, platform: 'node', format: 'cjs', write: false, loader: { '.css': 'text' },
   plugins: [{ name: 'obsidian-host', setup(host) {
     host.onResolve({ filter: /^(?:obsidian|reveal\.js)$/ }, ({ path }) => ({ path, namespace: 'mock' }))
-    host.onLoad({ filter: /.*/, namespace: 'mock' }, ({ path }) => ({ contents: path === 'obsidian' ? obsidian : 'export default class {}' }))
+    host.onLoad({ filter: /.*/, namespace: 'mock' }, ({ path }) => ({ contents: path === 'obsidian' ? obsidian : reveal }))
   } }],
 })
 globalThis.__carveNotices = []
@@ -133,6 +144,7 @@ export async function loadPlugin(files) {
   const plugin = new CarvePlugin(app)
   const addLeaf = (type) => {
     const leaf = { app, type, openFile: async (file) => { leaf.view.file = file; workspace.active = leaf; leaf.view.setViewData(texts.get(file.path), true) } }
+    leaf.setViewState = async (state) => { leaf.type = state.type; leaf.view = plugin.views.get(state.type)(leaf) }
     leaf.view = plugin.views.get(type)(leaf)
     document.body.append(leaf.view.containerEl)
     leaves.push(leaf)

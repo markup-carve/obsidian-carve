@@ -37,7 +37,7 @@ import { EMBED_BODY, footnoteBody } from './footnote-hover'
 import { blockForLine, lineForClick, revealInPreview } from './split-sync'
 import { editorConfig } from './editor-config'
 import { vim } from '@replit/codemirror-vim'
-import { buildHtmlDocument, encodePathHref, freeHtmlPath, inlineExportImages, relativeHref, stripExportArtifacts } from './export-html'
+import { buildHtmlDocument, encodePathHref, freeHtmlPath, inlineExportImages, relativeHref, separateEmbedIds, stripExportArtifacts } from './export-html'
 import { exportMarkdown as convertMarkdown, type MarkdownResult } from './markdown-export'
 
 import { type ReviewEdit } from './review'
@@ -888,6 +888,7 @@ export class CarveView extends TextFileView implements HoverParent {
     if (!expansion) claimRenderedOrigins(article, this.file?.path ?? '')
     decorateCallouts(article, setIcon)
     await this.resolveEmbeds(article, this.file?.path ?? '', 0)
+    separateEmbedIds(article)
     staticSwitchers(article)
     try { await decorateRich(article, { loadMathJax, renderMath: exportMath, finishRenderMath, loadMermaid }) } catch (error) { console.error('Carve: rich export', error) }
     highlightCodeBlocks(article, await this.plugin.prism(), sanitizeHTMLToDom)
