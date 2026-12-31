@@ -157,7 +157,7 @@ export class CarveView extends TextFileView implements HoverParent {
 
   async onClose(): Promise<void> { if (this.resolveTimer !== null) window.clearTimeout(this.resolveTimer); if (this.positionTimer !== null) window.clearTimeout(this.positionTimer); this.hoverPopover?.unload(); this.destroyEditor() }
   // The mode is part of getState(), so the layout is saved for it to survive a restart.
-  setMode(mode: CarveViewMode): void { if (mode !== this.mode) { this.pendingPosition = this.position(); this.mode = mode; this.shown = null; this.syncModeAction(); this.app.workspace.requestSaveLayout(); void this.draw().then(() => this.plugin.refreshWordCount()); this.plugin.refreshReview() } }
+  setMode(mode: CarveViewMode): void { if (mode !== this.mode) { this.pendingPosition = this.position(); this.mode = mode; this.releasePage(); this.syncModeAction(); this.app.workspace.requestSaveLayout(); void this.draw().then(() => this.plugin.refreshWordCount()); this.plugin.refreshReview() } }
 
   private modeAction: HTMLElement | null = null
   /** The editing mode the phone toggle returns to from reading. */
@@ -315,6 +315,7 @@ export class CarveView extends TextFileView implements HoverParent {
     if (saved?.editMode === 'source' || saved?.editMode === 'split' || saved?.editMode === 'visual') this.editMode = saved.editMode
     const previous = this.mode, loads = this.loads
     if (mode === 'preview' || mode === 'source' || mode === 'split' || mode === 'visual') this.mode = mode
+    if (this.mode !== previous) this.releasePage()
     this.syncModeAction()
     this.pendingSubpath = null
     this.savedPosition = readPosition(saved?.position)
@@ -396,7 +397,9 @@ export class CarveView extends TextFileView implements HoverParent {
   foldSource(action: 'all' | 'unfold' | 'headings' | 'toggle'): boolean {
     return this.editor !== null && (this.mode === 'source' || this.mode === 'split') ? runSourceFold(this.editor, action) : false
   }
-  clear(): void { this.source = ''; this.destroyEditor(); this.shown = null; this.contentEl.empty() }
+  clear(): void { this.source = ''; this.destroyEditor(); this.releasePage(); this.contentEl.empty() }
+  /** Drops the rendered page, and a render still under way that would bring it back. */
+  private releasePage(): void { this.renderSerial++; this.shown = null }
 
   private destroyEditor(): void {
     if (!this.restoringState) this.savedPosition = this.position()

@@ -14,6 +14,7 @@ type PrismStream = string | PrismToken | Array<string | PrismToken>
 export interface TokenizingPrism {
   languages: Record<string, unknown>
   tokenize(text: string, grammar: unknown): Array<string | PrismToken>
+  hooks?: { run(name: string, env: object): void }
 }
 
 export interface TokenRange { from: number; to: number; className: string }
@@ -135,7 +136,12 @@ class SourceTokenizer {
   }
 
   tokenize(grammar: unknown): TokenRange[] {
-    this.walk(this.prism.tokenize(this.text, grammar), '')
+    // As Prism.highlight does: the grammar corrects its tokens in hooks.
+    const env = { code: this.text, grammar, language: 'carve', tokens: [] as Array<string | PrismToken> }
+    this.prism.hooks?.run('before-tokenize', env)
+    env.tokens = this.prism.tokenize(env.code, env.grammar)
+    this.prism.hooks?.run('after-tokenize', env)
+    this.walk(env.tokens, '')
     return this.ranges
   }
 

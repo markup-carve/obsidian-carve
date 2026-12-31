@@ -179,12 +179,12 @@ test('any other redraw shows what the author wrote', async () => {
 })
 
 test('leaving the reading view and closing the note release the rendered page', async () => {
-  for (const leave of [(view) => view.setMode('source'), (view) => view.clear()]) {
+  for (const leave of [(view) => view.setMode('source'), (view) => view.setState({ mode: 'source' }, { history: false }), (view) => view.clear()]) for (const wait of [true, false]) {
     const { view } = await readOpened()
     tick(view, 1)
-    await settled()
+    if (wait) await settled()
     assert.ok(view.shown)
-    leave(view)
+    await leave(view)
     await settled()
     assert.equal(view.shown, null)
   }

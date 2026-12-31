@@ -276,3 +276,8 @@ test('an indented fence with a title, a label or attributes keeps its language c
     assert.doesNotMatch(classesAt(source, '`'.repeat(3), 1), /carve-lang-/, info)
   }
 })
+
+test('a span mark that joins nothing is plain text in the source, as in Reading view', () => {
+  lacks('|= ^ | B |\n| X | Y |\n', '^', 'table-span')
+  has('| A | B |\n| ^ | Y |\n', '^', 'table-span')
+})
