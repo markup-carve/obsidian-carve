@@ -215,6 +215,9 @@ inline and fenced code; links; bullet, numbered, and task lists; quotes;
 callouts; horizontal rules; table creation; and row/column insertion or deletion
 on either side of the cursor. Invalid table operations give visible feedback;
 an insertion or deletion after which a remaining cell would leave its merge or join another is one of them.
+**Wrap selection in code fence** keeps the code inside the list item or quote that
+holds the selection. A selection over several items wraps whole items, markers
+included, in the list or quote around them.
 Resolved local and remote images render lazily in place while their exact source
 syntax remains available at the cursor.
 

@@ -1,3 +1,4 @@
+import { isolateHistory } from '@codemirror/commands'
 import { EditorSelection, Prec, type Extension } from '@codemirror/state'
 import { keymap, type Command, type EditorView } from '@codemirror/view'
 import { parse, type DocumentNode, type Marker, type Position } from '@markup-carve/carve'
@@ -7,6 +8,7 @@ import { encodePathHref } from './export-html.js'
 import { includePathForWikiTarget } from './wiki-convert.js'
 import { includePathToken } from './wiki-source.js'
 import { byteToUtf16, mappedNodes } from './engine.js'
+import { containerFence } from './container-fence.js'
 
 export interface FormatEdit {
   changes: Array<{ from: number; to: number; insert: string }>
@@ -181,14 +183,24 @@ function ownLines(source: string, from: number, to: number): { lead: string; tai
 }
 
 export function fencedBlockEdit(source: string, from: number, to: number, language = ''): FormatEdit {
+  const fence = (text: string): { open: string; close: string } => {
+    let ticks = 3
+    for (const [run] of text.matchAll(/`+/g)) ticks = Math.max(ticks, run.length + 1)
+    return { open: '`'.repeat(ticks) + language, close: '`'.repeat(ticks) }
+  }
+  const plan = containerFence(source, from, to, fence)
+  if ('edits' in plan) {
+    // An insertion at the start belongs before the selection, one at its end after it.
+    const moved = (at: number, end: boolean): number => plan.edits.reduce((sum, edit, index) => (end ? index < plan.edits.length - 1 : index === 0) && edit.from <= at ? sum + edit.insert.length - (edit.to - edit.from) : sum, at)
+    return { changes: plan.edits, anchor: moved(plan.from, false), head: moved(plan.to, true) }
+  }
+  ({ from, to } = plan)
   const selected = source.slice(from, to)
-  let ticks = 3
-  for (const [run] of selected.matchAll(/`+/g)) ticks = Math.max(ticks, run.length + 1)
-  const fence = '`'.repeat(ticks)
+  const { open: opener, close: closer } = fence(selected)
   // Text beside a fence would keep it from being one, and indentation before the opener is cut from the code.
   const { lead, tail } = ownLines(source, from, to)
-  const open = `${lead}${fence}${language}\n`
-  const close = `${selected.endsWith('\n') ? '' : '\n'}${fence}${tail}`
+  const open = `${lead}${opener}\n`
+  const close = `${selected.endsWith('\n') ? '' : '\n'}${closer}${tail}`
   return { changes: [{ from, to: from, insert: open }, { from: to, to, insert: close }], anchor: from + open.length, head: to + open.length }
 }
 
@@ -288,7 +300,7 @@ export function setLinePrefix(view: EditorView, kind: LinePrefix): boolean {
 export const wrapCodeBlock: Command = (view): boolean => {
   const selection = view.state.selection.main
   const edit = fencedBlockEdit(view.state.doc.toString(), selection.from, selection.to)
-  view.dispatch({ changes: edit.changes, selection: EditorSelection.single(edit.anchor, edit.head), scrollIntoView: true })
+  view.dispatch({ changes: edit.changes, selection: EditorSelection.single(edit.anchor, edit.head), scrollIntoView: true, annotations: isolateHistory.of('full') })
   return true
 }
 

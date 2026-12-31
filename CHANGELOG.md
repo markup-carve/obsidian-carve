@@ -15,6 +15,7 @@ Edit note properties, rename tags, query your vault and find open tasks and revi
 - **Format document** applies a missing or surplus final newline, leaves unchanged lines alone more often, and handles large tables faster. (#258)
 - Table commands follow the parsed table, so pipes in code, escaped pipes and comments no longer damage it. A row or column command that would break a merged cell is refused. (#257)
 - Wrapping a selection in a code fence uses a fence longer than any backtick run inside it. (#257)
+- Wrapping a selection in a code fence works inside lists and quotes. The code stays in the item or quote. (#259)
 - Links to notes with apostrophes, dashes, dots, parentheses or markup characters in their name open the right note after completion, drag and drop, conversion or a rename. (#262)
 - Converting or renaming a labeled wiki link inside a table keeps the cell in one piece. (#262)
 - Tables and callouts inserted inside a line get their own lines, and the **Embed note** picker offers only `.crv` notes. (#262)
