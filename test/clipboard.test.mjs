@@ -302,8 +302,12 @@ test('a footnote reference that the browser copied with its full URL keeps its n
     assert.equal(paste(copied(render(source))), importHtmlSource(render(source)).source)
   }
   const section = (id, back) => `<section class="footnotes" data-footnotes role="doc-endnotes"><ol><li id="${id}"><p>Note <a href="${back}" data-footnote-backref class="footnote-back" role="doc-backlink">↩</a></p></li></ol></section>`
-  assert.match(paste(copied(`<p>See<sup><a href="#user-content-fn-1" id="user-content-fnref-1" data-footnote-ref>1</a></sup>.</p>${section('user-content-fn-1', '#user-content-fnref-1')}`)),
+  assert.match(paste(copied(`<p>See<sup><a href="#user-content-fn-1" id="user-content-fnref-1" data-footnote-ref aria-describedby="footnote-label">1</a></sup>.</p>${section('user-content-fn-1', '#user-content-fnref-1')}`)),
     /^See\[\^1\]\.\n\n\[\^1\]: Note\n$/)
+  assert.equal(paste(copied(`<p>See<a href="#fn1" role="doc-noteref" aria-describedby="label fn1 hint">1</a>, <span id="hint">a PDF</span>.</p><h2 id="label">Footnotes</h2>${section('fn1', '#fnref1')}`)),
+    'See[^1]{aria-describedby=hint}, [a PDF]{#hint}.\n\n{#label}\n== Footnotes\n\n[^1]: Note\n')
+  assert.match(paste(copied(`<p>See<a href="#fn1" role="doc-noteref" aria-describedby="hint">1</a>.</p>${section('fn1', '#fnref1').replace('Note ', '<span id="hint">Note</span> ')}`)),
+    /^See\[\^1\]\{aria-describedby=hint\}\.\n\n\[\^1\]: \[Note\]\{#hint\}/)
   assert.match(paste(copied(`<p>See<a href="#fn1" class="footnote-ref" id="fnref1" role="doc-noteref"><sup>1</sup></a>.</p>${section('fn1', '#fnref1')}`)),
     /^See\[\^1\].*\.\n\n\[\^1\]: Note\n$/)
   assert.match(paste(copied(`<p>See<a href="#fn1" class="footnote-ref">1</a>.</p>${section('fn1', '#fnref1')}`)), /^See\[\^1\].*\.\n\n\[\^1\]: Note\n$/)
@@ -318,7 +322,7 @@ test('a footnote reference copied without its note becomes a link', () => {
       /^See\[1\]\(https:\/\/example\.com\/a#fn1\)\.\n[^]*Note/)
   }
   for (const mark of ['role="doc-noteref"', 'data-footnote-ref', 'class="footnote-ref"']) {
-    assert.equal(pasteHtmlSource(`<p>See<a href="https://example.com/a#fn1" ${mark}>1</a>.</p>`, 'plain'), 'See[1](https://example.com/a#fn1).\n')
+    assert.equal(pasteHtmlSource(`<p>See<a href="https://example.com/a#fn1" ${mark} aria-describedby="footnote-label">1</a>.</p>`, 'plain'), 'See[1](https://example.com/a#fn1).\n')
   }
   assert.equal(pasteHtmlSource('<p>See<a id="fnref1" href="https://example.com/a#fn1" role="doc-noteref"><sup>1</sup></a>.</p>', 'plain'),
     'See[{^1^}](https://example.com/a#fn1){#fnref1}.\n')
