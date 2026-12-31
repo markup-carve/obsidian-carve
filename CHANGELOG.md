@@ -8,7 +8,7 @@ Edit note properties, rename tags, query your vault and find open tasks and revi
 
 - A saved link to a heading that contains a tag, mention or wiki link now needs the full heading text. Choose the heading again in link completion to update it. (#255)
 - A note reads at most 1,000 includes, nested and unresolved ones counted. Later ones stay as written and show a warning. Split a larger note. (#263)
-- **Copy as a single document**, **Export as a self-contained Carve file** and **Export a bundle with every included file** stop above that limit and write nothing. The message names the limit. (#265)
+- **Copy as a single document**, **Export as a self-contained Carve file** and **Export a bundle with every included file** stop above that limit, or above 8 MiB of included text, and write nothing. The message names the limit. (#265)
 
 ### Fixes
 

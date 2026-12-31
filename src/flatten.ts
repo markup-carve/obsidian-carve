@@ -13,7 +13,7 @@
 import { parse, write, type DocumentNode, type InlineExtensionNode } from '@markup-carve/carve'
 import { WIKI_EXTENSIONS, isFolderRelativeDestination } from './render.js'
 import { convertLegacyWiki } from './wiki-convert.js'
-import { directoryOf, expandForPreview, resolveVaultPath, type IncludeDiagnostic, type PreviewExpansionOptions } from './includes.js'
+import { directoryOf, expandForPreview, resolveVaultPath, type IncludeDiagnostic, type IncludeLimit, type PreviewExpansionOptions } from './includes.js'
 import { withCrvExtension } from './metadata.js'
 
 /** Warnings reporting a collision the expansion broke by renaming (spec I5). */
@@ -29,7 +29,7 @@ export interface FlattenResult {
   /** Warnings the engine raised but did not retain; see IncludeOptions.maxWarnings. */
   suppressed: number
   /** Some directives were not expanded; saved in this file they could name another one. */
-  overLimit: boolean
+  overLimit: IncludeLimit | null
   /** Explicit ids and footnote labels renamed to break a collision. */
   renamed: number
   /** Vault-relative targets the expansion touched, resolved and attempted alike. */

@@ -12,7 +12,7 @@
  * vault-relative and reaches the vault through the gateway, so the process
  * working directory is not merely rejected - it is unreachable.
  */
-import { includeDependencies, parseWithDiagnostics, render, renderWithDocumentTransforms, type Diagnostic, type DocumentNode, type NamedDocumentTransform, type IncludeDependency, type IncludeRequest, type RenderOptions } from '@markup-carve/carve'
+import { includeDependencies, parseWithDiagnostics, render, renderWithDocumentTransforms, type Diagnostic, type DocumentNode, type NamedDocumentTransform, type Node, type IncludeDependency, type IncludeRequest, type RenderOptions } from '@markup-carve/carve'
 import { byteToUtf16 } from './engine.js'
 import { stampTaskOffsets } from './task-preview.js'
 import { ORIGIN_ATTRIBUTE, RENDER_OPTIONS, WIKI_EXTENSIONS, isFolderRelativeDestination, rewriteLegacyForRendering, stampImageLines } from './render.js'
@@ -32,6 +32,8 @@ export interface IncludeDiagnostic {
   file?: string
 }
 
+export type IncludeLimit = 'count' | 'size'
+
 export interface PreviewExpansion {
   doc: DocumentNode
   /** Whether default wiki parsing was needed by the root or an included file. */
@@ -39,8 +41,8 @@ export interface PreviewExpansion {
   diagnostics: IncludeDiagnostic[]
   /** Warnings the engine raised but did not retain; see IncludeOptions.maxWarnings. */
   suppressed: number
-  /** The document has more includes than the engine expands, so some directives are left as written. */
-  overLimit: boolean
+  /** The engine limit the document exceeds, which leaves directives as written: the number of includes, or the size of their texts. */
+  overLimit: IncludeLimit | null
   /**
    * Vault-relative paths to watch. Targets that merely failed to resolve are
    * in here too, so creating a previously-missing file invalidates the preview.
@@ -99,11 +101,14 @@ export type PreviewRenderOptions = Omit<RenderOptions, 'rawHtml' | 'includes'>
 
 export const DEFAULT_MAX_ROUNDS = 20
 export const MAX_CACHE_ENTRIES = 128
-/** The engine's cap on includes per document, which it does not export. */
+/** The engine's caps on includes per document and on the bytes they read, which it does not export. */
 const MAX_INCLUDES = 1000
+const MAX_INCLUDED_BYTES = 8 * 1024 * 1024
 
 /** Why an export that would leave directives behind stops; `done` is what did not happen. */
-export const includeLimitMessage = (done: 'copied' | 'exported'): string => `Carve: nothing was ${done}. This note has more than the ${MAX_INCLUDES.toLocaleString('en-US')} includes allowed per document, nested ones counted. Split it into smaller notes.`
+export const includeLimitMessage = (done: 'copied' | 'exported', limit: IncludeLimit): string => `Carve: nothing was ${done}. ${limit === 'count'
+  ? `This note has more than the ${MAX_INCLUDES.toLocaleString('en-US')} includes allowed per document, nested ones counted.`
+  : `The files this note includes hold more than the ${MAX_INCLUDED_BYTES / 1024 / 1024} MiB of text allowed per document, a file counted each time it is included.`} Split it into smaller notes.`
 
 /**
  * Child source keyed on target identity plus modification time.
@@ -221,6 +226,31 @@ function watchPathsOf(dependencies: readonly IncludeDependency[], attempted: Rea
   return [...paths]
 }
 
+/** The bytes the engine read for the includes of `tree`; a file that would include itself is not read again. */
+function includedBytes(tree: DocumentNode, sources: ReadonlyMap<string | undefined, string>, root: string): number {
+  const encoder = new TextEncoder()
+  const sizes = new Map<string, number>()
+  const sizeOf = (file: string): number => {
+    const size = sizes.get(file) ?? encoder.encode(sources.get(file) ?? '').length
+    sizes.set(file, size)
+    return size
+  }
+  const visit = (nodes: readonly Node[], open: readonly string[]): number => {
+    let bytes = 0
+    for (const node of nodes) {
+      let inside = open
+      if (node.type === 'include' && node.file !== undefined) {
+        if (open.includes(node.file)) continue
+        bytes += sizeOf(node.file)
+        inside = [...open, node.file]
+      }
+      if ('children' in node && Array.isArray(node.children)) bytes += visit(node.children, inside)
+    }
+    return bytes
+  }
+  return visit(tree.children, [root])
+}
+
 /**
  * Expand every include the document reaches, reading through `gateway`.
  */
@@ -278,6 +308,17 @@ export async function expandForPreview(source: string, options: PreviewExpansion
     // Reparse once with the extension; this pass does not consume an include round.
     if (foundCanonicalWiki && !needsWikiExtension) { needsWikiExtension = true; round--; continue }
     const dependencies = includeDependencies(result.tree)
+    const oversized = (): boolean => {
+      if (result.diagnostics.some((entry) => entry.code === 'include-budget')) return true
+      // The engine keeps a limited number of warnings, so this one can be among those it only counted.
+      if (!result.suppressedDiagnostics) return false
+      const bytes = includedBytes(result.tree, sources, sourcePath)
+      // With the size used up exactly, the engine reads no further file.
+      return bytes > MAX_INCLUDED_BYTES || bytes === MAX_INCLUDED_BYTES && dependencies.some((dependency) => {
+        const path = dependency.read ? null : resolveVaultPath(dependency.path, dependency.from ?? sourcePath)
+        return path !== null && !unreadable.has(path) && gateway.mtime(path) !== null
+      })
+    }
 
     if (pending.size === 0 || round >= maxRounds) {
       return {
@@ -285,8 +326,7 @@ export async function expandForPreview(source: string, options: PreviewExpansion
         wikiExtensionActive: needsWikiExtension,
         diagnostics: classifyDiagnostics(result.diagnostics.filter((entry) => entry.code.startsWith('include-')), sources),
         suppressed: result.suppressedDiagnostics,
-        // The engine keeps a limited number of warnings, so this one can be among those it only counted.
-        overLimit: result.diagnostics.some((entry) => entry.code === 'include-budget') || result.suppressedDiagnostics > 0 && dependencies.length > MAX_INCLUDES,
+        overLimit: dependencies.length > MAX_INCLUDES ? 'count' : oversized() ? 'size' : null,
         watchPaths: watchPathsOf(dependencies, attempted),
         resolvedPaths: dependencies.filter((dependency) => dependency.read && dependency.file !== undefined).map((dependency) => dependency.file as string),
         sourceSnapshots,

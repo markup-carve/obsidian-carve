@@ -10,7 +10,7 @@
  * wrote it - no canonical Carve, no renamed ids, no rebased wikilinks -
  * because the directives that made those necessary are still in place.
  */
-import { directoryOf, expandForPreview, type IncludeDiagnostic, type PreviewExpansionOptions } from './includes.js'
+import { directoryOf, expandForPreview, type IncludeDiagnostic, type IncludeLimit, type PreviewExpansionOptions } from './includes.js'
 
 /** Names tried before giving up on finding a free one for the bundle folder. */
 export const MAX_BUNDLE_CANDIDATES = 100
@@ -37,7 +37,7 @@ export interface BundlePlan {
   /** Warnings the engine raised but did not retain; see IncludeOptions.maxWarnings. */
   suppressed: number
   /** Some directives were not followed, so files they name are missing from `files`. */
-  overLimit: boolean
+  overLimit: IncludeLimit | null
 }
 
 /**

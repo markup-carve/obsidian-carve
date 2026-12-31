@@ -510,9 +510,9 @@ inlined, which is what `carve flatten` does at the command line.
 Both read their targets through the vault and derive the destination from the
 open file's own vault path, so the export is contained by construction.
 
-A note that reaches more than 1,000 includes is refused with a message and
-nothing is copied or written: a directive left behind would sit in another
-folder and could name another file.
+A note that reaches more than 1,000 includes, or whose included files hold more
+than 8 MiB of text, is refused with a message and nothing is copied or written:
+a directive left behind would sit in another folder and could name another file.
 
 Four consequences are not visible in the result. The notice names the first and
 the last when the command finishes:
@@ -575,8 +575,9 @@ than one long file.
   the next free name if a copied file already occupies that path, and the
   refused targets are collected as they are refused rather than read back out
   of the warnings, which the engine caps.
-- **A note that reaches more than 1,000 includes is refused.** The files behind
-  the later directives would be missing, so nothing is written.
+- **A note above the include limits is refused.** With more than 1,000 includes
+  or more than 8 MiB of included text, the files behind the later directives
+  would be missing, so nothing is written.
 - The open document's own bytes come from the editor, so a bundle of a
   document with unsaved edits carries what you are looking at.
 
