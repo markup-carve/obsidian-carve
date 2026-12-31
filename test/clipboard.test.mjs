@@ -294,6 +294,36 @@ test('a browser copy loses its computed styles and keeps its formatting', () => 
   assert.equal(paste('<pre>a<br title="x > y">b</pre><p>text</p>'), '```\na\nb\n```\n\ntext')
 })
 
+test('a footnote reference that the browser copied with its full URL keeps its note', () => {
+  globalThis.DOMParser = obsidianDomParser()
+  const paste = html => pasteHtmlSource(html, 'plain')
+  const copied = html => html.replaceAll('href="#', 'href="https://example.com/a#')
+  for (const source of ['See[^1].\n\n[^1]: Note *x*\n', 'One[^a], two[^b], one again[^a].\n\n[^a]: A\n\n[^b]: B\n']) {
+    assert.equal(paste(copied(render(source))), importHtmlSource(render(source)).source)
+  }
+  const section = (id, back) => `<section class="footnotes" data-footnotes role="doc-endnotes"><ol><li id="${id}"><p>Note <a href="${back}" data-footnote-backref class="footnote-back" role="doc-backlink">↩</a></p></li></ol></section>`
+  assert.match(paste(copied(`<p>See<sup><a href="#user-content-fn-1" id="user-content-fnref-1" data-footnote-ref>1</a></sup>.</p>${section('user-content-fn-1', '#user-content-fnref-1')}`)),
+    /^See\[\^1\]\.\n\n\[\^1\]: Note\n$/)
+  assert.match(paste(copied(`<p>See<a href="#fn1" class="footnote-ref" id="fnref1" role="doc-noteref"><sup>1</sup></a>.</p>${section('fn1', '#fnref1')}`)),
+    /^See\[\^1\].*\.\n\n\[\^1\]: Note\n$/)
+  assert.match(paste(copied(`<p>See<a href="#fn1" class="footnote-ref">1</a>.</p>${section('fn1', '#fnref1')}`)), /^See\[\^1\].*\.\n\n\[\^1\]: Note\n$/)
+  assert.match(paste(copied(`<p>See<a href="#fn-%C3%A9" role="doc-noteref">1</a>.</p>${section('fn-é', '#fnref1')}`)), /^See\[\^([^\]]+)\]\.\n\n\[\^\1\]: Note\n$/)
+  assert.equal(paste('<p>See<a href="https://example.com/a#%E9" role="doc-noteref">1</a>.</p>'), 'See[1](https://example.com/a#%E9).\n')
+})
+
+test('a footnote reference copied without its note becomes a link', () => {
+  globalThis.DOMParser = obsidianDomParser()
+  for (const mark of ['role="doc-noteref"', 'class="footnote-ref"']) {
+    assert.match(pasteHtmlSource(`<p>See<a href="https://example.com/a#fn1" ${mark}>1</a>.</p><div class="footnotes"><ol><li id="fn1"><p>Note</p></li></ol></div>`, 'plain'),
+      /^See\[1\]\(https:\/\/example\.com\/a#fn1\)\.\n[^]*Note/)
+  }
+  for (const mark of ['role="doc-noteref"', 'data-footnote-ref', 'class="footnote-ref"']) {
+    assert.equal(pasteHtmlSource(`<p>See<a href="https://example.com/a#fn1" ${mark}>1</a>.</p>`, 'plain'), 'See[1](https://example.com/a#fn1).\n')
+  }
+  assert.equal(pasteHtmlSource('<p>See<a id="fnref1" href="https://example.com/a#fn1" role="doc-noteref"><sup>1</sup></a>.</p>', 'plain'),
+    'See[{^1^}](https://example.com/a#fn1){#fnref1}.\n')
+})
+
 test('cleaning a copy keeps what the importer reads from styles and roles', () => {
   globalThis.DOMParser = obsidianDomParser()
   for (const source of ['See[^1].\n\n[^1]: Note\n', '{widths=70,30 aligns=right valigns=bottom}\n| a | b |\n', '{align=center}\ntext\n']) {

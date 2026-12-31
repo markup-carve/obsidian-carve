@@ -59,6 +59,34 @@ function dropCopyNoise(node: TreeNode, outer: string[]): TreeNode[] {
   return marks.reduce((children, type) => [{ type, children }], nodes)
 }
 
+function decodedFragment(fragment: string): string {
+  try {
+    return decodeURIComponent(fragment)
+  } catch {
+    return fragment
+  }
+}
+
+/** A browser copies the reference of a footnote with its full URL, and often without the note. */
+function relinkFootnotes(body: HTMLElement): void {
+  // The importer reads a note only from the list of such a section.
+  const notes = body.querySelectorAll('section[role="doc-endnotes"] > ol > li[id], section.footnotes > ol > li[id]')
+  const ids = new Set(Array.from(notes, note => note.id))
+  for (const link of Array.from(body.querySelectorAll('a[role="doc-noteref"], a[data-footnote-ref], a.footnote-ref'))) {
+    const href = link.getAttribute('href') ?? ''
+    const fragment = href.includes('#') ? href.slice(href.indexOf('#') + 1) : ''
+    const id = [fragment, decodedFragment(fragment)].find(name => ids.has(name))
+    if (id) {
+      link.setAttribute('href', `#${id}`)
+      link.setAttribute('role', 'doc-noteref')
+      continue
+    }
+    link.removeAttribute('role')
+    link.removeAttribute('data-footnote-ref')
+    link.classList.remove('footnote-ref')
+  }
+}
+
 export function pasteHtmlSource(html: string, plain: string): string {
   if (!html) return plain
   try {
@@ -80,6 +108,7 @@ export function pasteHtmlSource(html: string, plain: string): string {
     for (const wrapper of Array.from(body.querySelectorAll('b[id^="docs-internal-guid"]'))) {
       wrapper.replaceWith(...Array.from(wrapper.childNodes))
     }
+    relinkFootnotes(body)
     // The importer drops a <br> inside <pre>, which would join the lines.
     for (const br of Array.from(body.querySelectorAll('pre br'))) br.replaceWith('\n')
     const { tree } = importDocument(body.innerHTML, { from: 'html', rawHtml: false })
