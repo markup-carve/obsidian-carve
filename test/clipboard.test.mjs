@@ -306,6 +306,9 @@ test('a footnote reference that the browser copied with its full URL keeps its n
     /^See\[\^1\]\.\n\n\[\^1\]: Note\n$/)
   assert.match(paste(copied(`<p>See<a href="#fn1" class="footnote-ref" id="fnref1" role="doc-noteref"><sup>1</sup></a>.</p>${section('fn1', '#fnref1')}`)),
     /^See\[\^1\].*\.\n\n\[\^1\]: Note\n$/)
+  assert.match(paste(copied(`<p>See<a href="#fn1" class="footnote-ref">1</a>.</p>${section('fn1', '#fnref1')}`)), /^See\[\^1\].*\.\n\n\[\^1\]: Note\n$/)
+  assert.match(paste(copied(`<p>See<a href="#fn-%C3%A9" role="doc-noteref">1</a>.</p>${section('fn-é', '#fnref1')}`)), /^See\[\^([^\]]+)\]\.\n\n\[\^\1\]: Note\n$/)
+  assert.equal(paste('<p>See<a href="https://example.com/a#%E9" role="doc-noteref">1</a>.</p>'), 'See[1](https://example.com/a#%E9).\n')
 })
 
 test('a footnote reference copied without its note becomes a link', () => {

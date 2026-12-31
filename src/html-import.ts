@@ -59,14 +59,24 @@ function dropCopyNoise(node: TreeNode, outer: string[]): TreeNode[] {
   return marks.reduce((children, type) => [{ type, children }], nodes)
 }
 
+function decodedFragment(fragment: string): string {
+  try {
+    return decodeURIComponent(fragment)
+  } catch {
+    return fragment
+  }
+}
+
 /** A browser copies the reference of a footnote with its full URL, and often without the note. */
 function relinkFootnotes(body: HTMLElement): void {
   const ids = new Set(Array.from(body.querySelectorAll('[id]'), element => element.id))
   for (const link of Array.from(body.querySelectorAll('a[role="doc-noteref"], a[data-footnote-ref], a.footnote-ref'))) {
     const href = link.getAttribute('href') ?? ''
-    const fragment = href.slice(href.indexOf('#') + 1)
-    if (href.includes('#') && ids.has(fragment)) {
-      link.setAttribute('href', `#${fragment}`)
+    const fragment = href.includes('#') ? href.slice(href.indexOf('#') + 1) : ''
+    const id = [fragment, decodedFragment(fragment)].find(name => ids.has(name))
+    if (id) {
+      link.setAttribute('href', `#${id}`)
+      link.setAttribute('role', 'doc-noteref')
       continue
     }
     link.removeAttribute('role')
