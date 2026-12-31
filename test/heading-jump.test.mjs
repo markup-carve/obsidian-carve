@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { loadPlugin } from './plugin-host.mjs'
+
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+const embeds = {
+  'inner.crv': '= Deep\n\ndeep\n\n= Two words\n\ninner two\n',
+  'embed.crv': 'start :wiki[inner]{embed}\n\n= Only here\n\nx\n\n= Two words\n\nembed two\n\n[jump](#Two-words) :wiki[#Two words]\n',
+}
+const body = '= First\n\n[jump](#Two-words) :wiki[#Two words] [none](#Only-here)\n\n= Two words\n\nroot two\n\n{#mark}\nMarked.\n'
+
+/** Every jump as the text of the target's section, its embed boxes left out, and how many embeds hold it. */
+function watchJumps() {
+  const jumps = []
+  window.Element.prototype.scrollIntoView = function () {
+    let depth = 0
+    for (let box = this.closest('.carve-embed-body'); box; box = box.parentElement.closest('.carve-embed-body')) depth++
+    const heading = /^H[1-6]$/.test(this.tagName) ? this : this.querySelector('h1,h2,h3,h4,h5,h6') ?? this
+    jumps.push(`${depth} ${heading.textContent}`)
+  }
+  return jumps
+}
+
+async function read(files, path = 'root.crv') {
+  const host = await loadPlugin(files)
+  const view = await host.open(path)
+  await view.setState({ mode: 'preview' }, {})
+  await wait(30)
+  return { host, view, page: view.contentEl, jumps: watchJumps() }
+}
+
+for (const [name, files] of Object.entries({
+  'an embed with nested embeds': { ...embeds, 'root.crv': `intro :wiki[embed]{embed}\n\n${body}` },
+  'an embed of the same note': { 'root.crv': `intro :wiki[root]{embed}\n\n${body}` },
+  'an embed of one section': { ...embeds, 'root.crv': `intro :wiki[embed#Two words]{embed}\n\n${body}` },
+})) {
+  test(`outline and heading links stay in the note after ${name}`, async () => {
+    const { view, page, jumps } = await read(files)
+    assert.ok(page.querySelectorAll('.carve-embed-body h1').length > 0)
+    const outline = page.querySelectorAll('.carve-outline button')
+    assert.deepEqual(Array.from(outline, (item) => item.textContent), ['First', 'Two words'])
+    for (const button of outline) button.click()
+    assert.deepEqual(jumps.splice(0), ['0 First', '0 Two words'])
+    for (const subpath of ['#Two words', '#Two-words']) view.setEphemeralState({ subpath })
+    assert.deepEqual(jumps.splice(0), ['0 Two words', '0 Two words'])
+    view.setEphemeralState({ subpath: '#mark' })
+    assert.deepEqual(jumps.splice(0), ['0 Marked.'])
+  })
+}
+
+test('a link does not jump to a heading that only an embed has', async () => {
+  const { view, page, jumps } = await read({ ...embeds, 'root.crv': `intro :wiki[embed]{embed}\n\n${body}` })
+  for (const subpath of ['#Only here', '#Only-here', '#Deep']) view.setEphemeralState({ subpath })
+  const link = Array.from(page.querySelectorAll('a')).find((item) => item.textContent === 'none')
+  const click = new window.MouseEvent('click', { bubbles: true, cancelable: true })
+  link.dispatchEvent(click)
+  assert.deepEqual(jumps, [])
+  assert.equal(click.defaultPrevented, true, 'the browser would take the embed’s id')
+})
+
+test('a link inside the page jumps within the note that wrote it', async () => {
+  const { page, jumps } = await read({ ...embeds, 'root.crv': `intro :wiki[embed]{embed}\n\n${body}` })
+  const links = Array.from(page.querySelectorAll('a')).filter((item) => /^#Two/.test(item.getAttribute('href')))
+  assert.equal(links.length, 4)
+  for (const link of links) link.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }))
+  assert.deepEqual(jumps, ['1 Two words', '1 Two words', '0 Two words', '0 Two words'])
+})
+
+test('a heading in a footnote, which renders last, keeps its outline entry', async () => {
+  const { page, jumps } = await read({ 'root.crv': 'a[^1]\n\n[^1]: = Note\n\n= One\n\nx\n\n= Two\n' })
+  for (const button of page.querySelectorAll('.carve-outline button')) button.click()
+  assert.deepEqual(jumps, ['0 Note', '0 One', '0 Two'])
+})
+
+test('a link in a footnote preview leads into the note that wrote the footnote', async () => {
+  const note = 'a[^1]\n\n[^1]: see [jump](#Two)\n\n= Two\n'
+  const { view, page, jumps } = await read({ 'embed.crv': note, 'root.crv': `intro :wiki[embed]{embed}\n\n${note}` })
+  const references = page.querySelectorAll('a[role="doc-noteref"]')
+  assert.equal(references.length, 2)
+  for (const reference of references) {
+    view.hoverFootnote({ relatedTarget: null }, reference)
+    view.hoverPending.hoverEl.querySelector('a').dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }))
+  }
+  assert.deepEqual(jumps, ['1 Two', '0 Two'])
+})
+
+test('the hover preview shows the heading of the hovered note, by text or id', async () => {
+  const { host, view, jumps } = await read({ ...embeds, 'root.crv': `intro :wiki[embed]{embed}\n\n${body}` }, 'inner.crv')
+  for (const [fragment, expected] of [['Two words', ['0 Two words']], ['Two-words', ['0 Two words']], ['Only here', []]]) {
+    const popover = { hoverEl: document.createElement('div') }
+    view.hoverPending = popover
+    await view.renderHover(popover, host.vault.getAbstractFileByPath('root.crv'), `root#${fragment}`)
+    await wait(340)
+    assert.deepEqual(jumps.splice(0), expected, fragment)
+  }
+})

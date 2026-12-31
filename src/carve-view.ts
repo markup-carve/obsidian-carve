@@ -33,7 +33,7 @@ import { imageSourceForPath, pastedImageExtension, pastedImageName } from './sou
 import { pasteRanges, startPasteRange, stopPasteRange } from './source-paste-range'
 import { runSourceFold, sourceFolding } from './source-fold'
 import { sourceEditorSetup } from './source-setup'
-import { footnoteBody } from './footnote-hover'
+import { EMBED_BODY, footnoteBody } from './footnote-hover'
 import { blockForLine, lineForClick, revealInPreview } from './split-sync'
 import { editorConfig } from './editor-config'
 import { vim } from '@replit/codemirror-vim'
@@ -43,6 +43,7 @@ import { exportMarkdown as convertMarkdown, type MarkdownResult } from './markdo
 import { type ReviewEdit } from './review'
 import { mountVisualEditor } from './visual-view'
 import { drawDiagnostics, drawInspector } from './view-helpers'
+import { fragmentTarget, headingElement, pageElement, pageHeadings } from './page-headings'
 import { INTERNAL_SOURCE_DRAG, explorerDropPaths, explorerDropTarget, explorerDropWiki, includePathForWikiTarget, wikiDropSource } from './wiki-convert'
 import { clampSelection, readPosition, type CarvePosition } from './navigation-state'
 
@@ -280,6 +281,11 @@ export class CarveView extends TextFileView implements HoverParent {
     this.savedPosition = position
     this.pendingPosition = null
   }
+  /** The rendered heading of an outline entry. */
+  headingElement(index: number): HTMLElement | null {
+    const article = this.contentEl.querySelector('.carve-document')
+    return article && this.inspectorMetadata ? headingElement(article, this.inspectorMetadata.headings, index) : null
+  }
   private restoreHeading(): void {
     if (!this.pendingSubpath) return
     const heading = safeDecodeURIComponent(this.pendingSubpath.replace(/^#/, ''))
@@ -291,8 +297,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const named = metadata && exact < 0 && !block ? headingByText(metadata.headings, heading) : undefined
     const index = named ? metadata!.headings.indexOf(named) : exact
     if (preview) {
-      const headings = preview.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')
-      const element = Array.from(headings).find((item) => item.id === heading) ?? (block ? Array.from(preview.querySelectorAll<HTMLElement>('[id]')).find((item) => item.id === heading) : index >= 0 ? headings[index] : null)
+      const element = block ? pageElement(preview, heading) : index >= 0 ? this.headingElement(index) : null
       element?.scrollIntoView({ block: 'start' })
       if (element) this.pendingSubpath = null
     } else if (this.editor && (index >= 0 || block) && metadata) {
@@ -1172,7 +1177,8 @@ export class CarveView extends TextFileView implements HoverParent {
     }
   }
 
-  private wireLinks(root: HTMLElement): void {
+  /** `reference` is the footnote reference whose note `root` shows; its `#fragment` links lead into the page. */
+  private wireLinks(root: HTMLElement, reference?: HTMLElement): void {
     root.addEventListener('pointerover', (event) => this.hoverLink(event))
     root.addEventListener('click', (event) => {
       const element = isDomInstance(event.target, Element) ? event.target : null
@@ -1186,6 +1192,14 @@ export class CarveView extends TextFileView implements HoverParent {
         return
       }
       const href = anchor.getAttribute('href')
+      if (href && href.length > 1 && href.startsWith('#')) {
+        // The browser would take the first element with that id, which an embed or another pane can hold.
+        event.preventDefault()
+        const target = reference ? fragmentTarget(reference.closest('.markdown-rendered') ?? this.contentEl, anchor, reference.closest(EMBED_BODY)) : fragmentTarget(root, anchor)
+        for (let details = target?.closest('details'); details; details = details.parentElement?.closest('details')) details.open = true
+        target?.scrollIntoView({ block: 'start' })
+        return
+      }
       if (!href || /^(?:https?:|mailto:|#)/.test(href)) return
       event.preventDefault()
       event.stopPropagation()
@@ -1256,7 +1270,7 @@ export class CarveView extends TextFileView implements HoverParent {
     decorateSwitchers(preview)
     addCopyButtons(preview, setIcon, (text) => navigator.clipboard.writeText(text))
     this.markUnresolved(preview)
-    this.wireLinks(preview)
+    this.wireLinks(preview, reference)
   }
 
   private async renderHover(popover: HoverPopover, file: TFile, linktext: string): Promise<void> {
@@ -1277,7 +1291,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const heading = linktext.split('#')[1]
     if (heading) {
       const wanted = safeDecodeURIComponent(heading).toLocaleLowerCase()
-      const headings = Array.from(body.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6'), (item) => ({ item, id: item.id.toLocaleLowerCase(), text: item.textContent?.trim().toLocaleLowerCase() ?? '' }))
+      const headings = pageHeadings(body).map((item) => ({ ...item, id: item.id.toLocaleLowerCase(), text: item.text.toLocaleLowerCase() }))
       const target = (headings.find((item) => item.id === wanted) ?? headingByText(headings, wanted))?.item
       if (target) window.setTimeout(() => { if (this.hoverPending === popover) target.scrollIntoView({ block: 'start' }) }, 320)
     }

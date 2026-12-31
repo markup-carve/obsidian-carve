@@ -103,7 +103,7 @@ export const MAX_CACHE_ENTRIES = 128
 const MAX_INCLUDES = 1000
 
 /** Why an export that would leave directives behind stops; `done` is what did not happen. */
-export const includeLimitMessage = (done: 'copied' | 'exported'): string => `Carve: nothing was ${done}. This note reaches more than ${MAX_INCLUDES.toLocaleString('en-US')} includes, the limit per document. Split it into smaller notes.`
+export const includeLimitMessage = (done: 'copied' | 'exported'): string => `Carve: nothing was ${done}. This note has more than the ${MAX_INCLUDES.toLocaleString('en-US')} includes allowed per document, nested ones counted. Split it into smaller notes.`
 
 /**
  * Child source keyed on target identity plus modification time.

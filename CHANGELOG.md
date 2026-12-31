@@ -25,6 +25,7 @@ Edit note properties, rename tags, query your vault and find open tasks and revi
 - Backlinks belong to the note that a link opens. A deleted or renamed note no longer returns to the index. (#255)
 - The outline and heading search include tags, mentions and wiki labels. (#255)
 - Headings such as `Don't` keep their quotes, dashes and ellipses in the outline, the heading search and link completion. Links and embeds that name a heading find it with straight or curly quotes. (#259)
+- In Reading view, the outline, links to a heading and the hover preview go to the heading of the note itself, not to one in an embedded note.
 - Converting a Markdown note keeps escaped punctuation. An unclosed `[[` no longer swallows a later wiki link. (#256)
 - A document that includes more than 128 files expands fully, and the HTML export keeps link queries and SVG fragments. (#256)
 - The new-note template, new-note folder and review author settings are back on Obsidian 1.13 and newer. (#251)

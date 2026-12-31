@@ -67,7 +67,7 @@ export class FuzzySuggestModal extends Modal {
   getSuggestions(query) { const search = prepareFuzzySearch(query); return this.getItems().filter((item) => search(this.getItemText(item))).map((item) => ({ item })) }
 }
 export class PluginSettingTab {}
-export class HoverPopover {}
+export class HoverPopover { hoverEl = document.createElement('div') }
 export class Menu {}
 export class Setting {}
 export class Notice { constructor(message) { globalThis.__carveNotices.push(String(message)) } }

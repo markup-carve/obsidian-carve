@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadPlugin, notices } from './plugin-host.mjs'
 
-const LIMIT = /^Carve: nothing was (?:copied|exported)\. This note reaches more than 1,000 includes, the limit per document\./
+const LIMIT = /^Carve: nothing was (?:copied|exported)\. This note has more than the 1,000 includes allowed per document, nested ones counted\. Split it into smaller notes\.$/
 
 /** A note with `count` includes, the last one naming a file that includes another. */
 async function run(command, count, missing = 0) {

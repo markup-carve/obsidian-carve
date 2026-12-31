@@ -61,7 +61,7 @@ export function drawInspector(view: CarveView, parent: HTMLElement, metadata: Ca
   }
   if (metadata.headings.length) {
     parent.createEl('h3', { text: 'Outline' }); const outline = parent.createEl('ul', { cls: 'carve-outline' })
-    for (const [index, heading] of metadata.headings.entries()) outline.createEl('li', { cls: `carve-outline-level-${heading.level}` }).createEl('button', { text: heading.text }).addEventListener('click', () => view.contentEl.querySelectorAll('h1,h2,h3,h4,h5,h6')[index]?.scrollIntoView({ behavior: 'smooth' }))
+    for (const [index, heading] of metadata.headings.entries()) outline.createEl('li', { cls: `carve-outline-level-${heading.level}` }).createEl('button', { text: heading.text }).addEventListener('click', () => view.headingElement(index)?.scrollIntoView({ behavior: 'smooth' }))
   }
   if (view.file) {
     const outgoing = outgoingLinks(metadata, view.file.path,
