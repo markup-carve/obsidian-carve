@@ -45,12 +45,15 @@ const inlineText = (nodes: readonly unknown[], smart = true): string => (nodes a
  * headings by the same walk, so its outline takes this list from the tree it
  * renders.
  */
-export function headingsFromDocument(document: DocumentNode): CarveHeading[] {
-  return headingNodes(document).map((node) => {
-    const id = node.attrs?.id ?? node.generatedId
-    const text = inlineText(node.children), oldText = inlineText(node.children, false)
-    return { level: node.level, text, line: node.pos?.startLine ?? 1, ...(id !== undefined ? { id } : {}), ...(oldText !== text ? { oldText } : {}) }
-  })
+export function headingsFromDocument(document: DocumentNode): CarveHeading[] { return headingNodes(document).map(headingOf) }
+
+/** The headings an include can select: none in an extension's slots. */
+export function selectableHeadings(document: DocumentNode): CarveHeading[] { return headingNodes(document, (node) => (node as { children?: unknown[] }).children ?? []).map(headingOf) }
+
+function headingOf(node: ReturnType<typeof headingNodes>[number]): CarveHeading {
+  const id = node.attrs?.id ?? node.generatedId
+  const text = inlineText(node.children), oldText = inlineText(node.children, false)
+  return { level: node.level, text, line: node.pos?.startLine ?? 1, ...(id !== undefined ? { id } : {}), ...(oldText !== text ? { oldText } : {}) }
 }
 
 /** Authored ids on blocks, including blocks inside containers. */
@@ -82,8 +85,7 @@ export function headingByText<T extends { text: string; oldText?: string }>(head
 
 export function headingIdFromSource(source: string, heading: string, extensions: NonNullable<Parameters<typeof parseCarve>[1]>['extensions'] = WIKI_EXTENSIONS): string | null {
   const document = parseCarve(source, { positions: true, extensions })
-  // A heading in an extension's slot has no id in the tree.
-  const headings = headingsFromDocument(document).filter((item) => item.id !== undefined)
+  const headings = selectableHeadings(document)
   const found = headings.find((item) => item.id === heading)
   if (found?.id) return found.id
   const authored = (nodes: readonly Node[]): string | null => {

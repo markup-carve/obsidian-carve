@@ -122,13 +122,13 @@ export function shownNodes(node: object): unknown[] {
 
 type Heading = Extract<Block, { type: 'heading' }>
 
-/** Every heading in reading order. */
-export function headingNodes(document: DocumentNode): Heading[] {
+/** Every heading in reading order; `below` can narrow which nodes count. */
+export function headingNodes(document: DocumentNode, below: (node: object) => readonly unknown[] = shownNodes): Heading[] {
   const found: Heading[] = []
   const visit = (value: unknown): void => {
     if (value === null || typeof value !== 'object') return
     if ((value as { type?: string }).type === 'heading') found.push(value as Heading)
-    else for (const child of shownNodes(value)) visit(child)
+    else for (const child of below(value)) visit(child)
   }
   visit(document)
   return found

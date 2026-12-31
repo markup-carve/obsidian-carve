@@ -97,3 +97,11 @@ test('the rendered spelling of a heading with a legacy link still finds it', () 
   const source = '= T\n\n== How [[Person|Doe]] :cite[2000] works\n\nfirst\n'
   assert.match(renderCarveSection(source, 'How Doe 2000 works', { ...DEFAULT_EXTENSIONS }), /first/)
 })
+
+test('a heading in an extension container, which no include can select, does not hide the section of that name', () => {
+  for (const open of ['details', 'spoiler']) for (const id of ['', '{#custom}\n']) {
+    const source = `::: ${open}\n${id}= Hi there\n\ninside\n:::\n\n= Hi there\n\noutside\n`
+    assert.match(renderCarveSection(source, 'Hi there', DEFAULT_EXTENSIONS) ?? '', /<p>outside<\/p>/, source)
+    assert.equal(renderCarveSection(source, 'custom', DEFAULT_EXTENSIONS), null)
+  }
+})
