@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.9 (2026-12-31)
+
+Text pasted from a web page or Google Docs arrives as clean Carve, without the styles that the browser adds to a copy.
+
+### Fixes
+
+- Pasting from Chrome no longer writes the computed `style` of every element into the note. Classes, ids, links, table widths, cell alignment and footnotes stay. (#267)
+- A paste from Google Docs is no longer bold as a whole. (#267)
+- Bold, italic, strikethrough and underline that a page sets through a style become Carve formatting. (#267)
+- Lines in pasted code that are separated by `<br>` stay separate lines. (#267)
+
 ## 0.2.8 (2026-12-30)
 
 Edit note properties, rename tags, query your vault and find open tasks and review marks inside Obsidian. Many fixes make formatting, tables and links safer.
