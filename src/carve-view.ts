@@ -12,7 +12,7 @@ import { refreshQueries, renderQueries } from './query'
 import type { IndexChange } from './indexer'
 import { citationChoices, citeContext, documentCitationKeys } from './citations'
 import { directiveSiteAt, includeNavigation } from './include-navigation'
-import { renderCarveWithIncludes, resolveVaultPath, type IncludeDiagnostic } from './includes'
+import { includeLimitMessage, renderCarveWithIncludes, resolveVaultPath, type IncludeDiagnostic } from './includes'
 import { carveClipboardPaste, carveClipboardPayload, writeCarveClipboard } from './clipboard'
 import { flattenDocument, flattenSummary, flattenedPath, type FlattenResult } from './flatten'
 import { bundleEntryPath, bundleManifest, bundlePath, bundleSummary, foldersFor, planBundle } from './bundle'
@@ -1044,6 +1044,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const source = this.getViewData()
     const result = await this.flatten()
     if (!result || !path) return
+    if (result.overLimit) { new Notice(includeLimitMessage('copied')); return }
     const payload = carveClipboardPayload(source, path, result.text)
     let copied: 'carve' | 'plain'
     try {
@@ -1067,6 +1068,7 @@ export class CarveView extends TextFileView implements HoverParent {
     if (destination === null) { new Notice('Carve: no free name left for a flattened copy of this document.'); return }
     const result = await this.flatten()
     if (!result) return
+    if (result.overLimit) { new Notice(includeLimitMessage('exported')); return }
     try { await this.app.vault.create(destination, result.text) } catch { new Notice(`Carve: could not write ${destination}.`); return }
     new Notice(flattenSummary(result, `Exported ${destination}.`))
   }
@@ -1089,6 +1091,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const folder = bundlePath(source, (path) => this.plugin.exists(path))
     if (folder === null) { new Notice('Carve: no free name left for a bundle of this document.'); return }
     const plan = await planBundle(this.getViewData(), { sourcePath: source, gateway: this.plugin.gateway, cache: this.plugin.includeCache })
+    if (plan.overLimit) { new Notice(includeLimitMessage('exported')); return }
     try {
       await this.plugin.makeFolder(folder)
       for (const path of plan.files) {

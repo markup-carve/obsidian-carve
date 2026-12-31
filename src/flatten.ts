@@ -28,6 +28,8 @@ export interface FlattenResult {
   diagnostics: IncludeDiagnostic[]
   /** Warnings the engine raised but did not retain; see IncludeOptions.maxWarnings. */
   suppressed: number
+  /** Some directives were not expanded; saved in this file they could name another one. */
+  overLimit: boolean
   /** Explicit ids and footnote labels renamed to break a collision. */
   renamed: number
   /** Vault-relative targets the expansion touched, resolved and attempted alike. */
@@ -198,6 +200,7 @@ export async function flattenDocument(source: string, options: PreviewExpansionO
     text: convertLegacyWiki(write(spliceIncludes(expansion.doc), { extensions: writerExtensions })).text,
     diagnostics: expansion.diagnostics,
     suppressed: expansion.suppressed,
+    overLimit: expansion.overLimit,
     renamed: expansion.diagnostics.filter((diagnostic) => RENAME_RULES.includes(diagnostic.rule)).length,
     sources: expansion.watchPaths,
     rebased: wikilinks.rebased,

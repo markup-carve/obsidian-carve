@@ -36,6 +36,8 @@ export interface BundlePlan {
   diagnostics: IncludeDiagnostic[]
   /** Warnings the engine raised but did not retain; see IncludeOptions.maxWarnings. */
   suppressed: number
+  /** Some directives were not followed, so files they name are missing from `files`. */
+  overLimit: boolean
 }
 
 /**
@@ -57,6 +59,7 @@ export async function planBundle(source: string, options: PreviewExpansionOption
     denied: expansion.deniedTargets,
     diagnostics: expansion.diagnostics,
     suppressed: expansion.suppressed,
+    overLimit: expansion.overLimit,
   }
 }
 

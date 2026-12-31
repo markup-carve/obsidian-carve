@@ -39,6 +39,8 @@ export interface PreviewExpansion {
   diagnostics: IncludeDiagnostic[]
   /** Warnings the engine raised but did not retain; see IncludeOptions.maxWarnings. */
   suppressed: number
+  /** The document has more includes than the engine expands, so some directives are left as written. */
+  overLimit: boolean
   /**
    * Vault-relative paths to watch. Targets that merely failed to resolve are
    * in here too, so creating a previously-missing file invalidates the preview.
@@ -97,6 +99,11 @@ export type PreviewRenderOptions = Omit<RenderOptions, 'rawHtml' | 'includes'>
 
 export const DEFAULT_MAX_ROUNDS = 20
 export const MAX_CACHE_ENTRIES = 128
+/** The engine's cap on includes per document, which it does not export. */
+const MAX_INCLUDES = 1000
+
+/** Why an export that would leave directives behind stops; `done` is what did not happen. */
+export const includeLimitMessage = (done: 'copied' | 'exported'): string => `Carve: nothing was ${done}. This note reaches more than ${MAX_INCLUDES.toLocaleString('en-US')} includes, the limit per document. Split it into smaller notes.`
 
 /**
  * Child source keyed on target identity plus modification time.
@@ -278,6 +285,8 @@ export async function expandForPreview(source: string, options: PreviewExpansion
         wikiExtensionActive: needsWikiExtension,
         diagnostics: classifyDiagnostics(result.diagnostics.filter((entry) => entry.code.startsWith('include-')), sources),
         suppressed: result.suppressedDiagnostics,
+        // The engine keeps a limited number of warnings, so this one can be among those it only counted.
+        overLimit: result.diagnostics.some((entry) => entry.code === 'include-budget') || result.suppressedDiagnostics > 0 && dependencies.length > MAX_INCLUDES,
         watchPaths: watchPathsOf(dependencies, attempted),
         resolvedPaths: dependencies.filter((dependency) => dependency.read && dependency.file !== undefined).map((dependency) => dependency.file as string),
         sourceSnapshots,
