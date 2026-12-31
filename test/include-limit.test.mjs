@@ -20,6 +20,7 @@ async function runFiles(command, files) {
   const folders = []
   const copied = []
   host.vault.createFolder = async (path) => { folders.push(path) }
+  globalThis.navigator ??= {} // Node 20 has none
   Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: { write: async () => { copied.push('rich') }, writeText: async (text) => { copied.push(text) } } })
   notices.length = 0
   const view = await host.open('root.crv')

@@ -18,6 +18,7 @@ test('exported HTML keeps every #link inside the note or embed that wrote it', a
   for (const command of ['exportHtml', 'copyHtml']) {
     const host = await loadPlugin(files)
     let copied = ''
+    globalThis.navigator ??= {} // Node 20 has none
     Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { copied = text }, write: async ([item]) => { copied = await (await item.getType('text/html')).text() } } })
     window.ClipboardItem = class { constructor(parts) { this.parts = parts } async getType(type) { return this.parts[type] } }
     globalThis.ClipboardItem = window.ClipboardItem
