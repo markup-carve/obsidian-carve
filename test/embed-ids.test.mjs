@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { separateEmbedIds } from '../dist-test/export-html.js'
 import { loadPlugin } from './plugin-host.mjs'
 
 // The embeds come first, so the first element with a shared id is not the note's own.
@@ -48,4 +49,12 @@ test('a link in the slides goes to the heading of the note, not of an embed', as
   assert.deepEqual(slides.deck.shown, [2])
   Array.from(slides.contentEl.querySelectorAll('.carve-embed-body a')).find((link) => link.textContent === 'up').click()
   assert.deepEqual(slides.deck.shown, [2, 0])
+})
+
+test('every attribute that names ids follows a renamed one', async () => {
+  const names = ['aria-describedby', 'aria-labelledby', 'aria-controls', 'aria-owns', 'aria-activedescendant', 'aria-details', 'aria-errormessage', 'aria-flowto', 'for', 'headers', 'list', 'form', 'itemref']
+  const root = document.createElement('div')
+  root.innerHTML = `<p id="X"></p><div class="carve-embed-body"><p id="X"></p>${names.map((name) => `<i ${name}="X other"></i>`).join('')}</div>`
+  separateEmbedIds(root)
+  for (const name of names) assert.equal(root.querySelector(`[${name}]`).getAttribute(name), 'X-2 other', name)
 })

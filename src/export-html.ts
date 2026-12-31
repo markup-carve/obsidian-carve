@@ -11,8 +11,8 @@ export function stripExportArtifacts(root: HTMLElement): void {
   }
 }
 
-/** Attributes that hold ids, separated by spaces. */
-const ID_REFERENCES = ['for', 'headers', 'aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-owns', 'aria-details']
+/** Attributes that hold ids, separated by whitespace, as the engine prefixes them. */
+const ID_REFERENCES = ['aria-describedby', 'aria-labelledby', 'aria-controls', 'aria-owns', 'aria-activedescendant', 'aria-details', 'aria-errormessage', 'aria-flowto', 'for', 'headers', 'list', 'form', 'itemref']
 
 /** Gives an id in an embed a name of its own where the note or an earlier embed has the same one, and points the embed's references at it. */
 export function separateEmbedIds(root: HTMLElement): void {
