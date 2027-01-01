@@ -350,6 +350,25 @@ test('a paragraph of only inline code copied from Chrome keeps its code mark', (
   assert.equal(paste(`${span('x')} and ${span('y')}`), 'x and y\n')
 })
 
+test('a line break inside code is a space and keeps the code mark', () => {
+  globalThis.DOMParser = obsidianDomParser()
+  const paste = html => pasteHtmlSource(html, 'plain')
+  assert.equal(paste('<code>a<br>b</code>'), '`a b`\n')
+  assert.equal(paste('<p>x <code>a<br>b<br><br>c</code> y</p>'), 'x `a b  c` y\n')
+  assert.equal(paste('<ul><li><strong><code><span>a</span><br><span>b</span></code></strong></li></ul>'), '- *`a b`*\n')
+  assert.equal(paste('<table><tr><td><code>a<br>b</code></td></tr></table>'), '| `a b` |\n')
+  assert.equal(paste('<p><code>a</code><br><code>b</code></p>'), '`a`\\\n`b`\n', 'a break between two codes')
+  assert.equal(paste('<pre><code>a<br>b</code></pre><p>x</p>'), '```\na\nb\n```\n\nx\n', 'a code block keeps its lines')
+  // As Chrome copies it, without the <code>.
+  const span = (text, style = '') => `<span style="font-family: monospace; white-space: normal; ${style}">${text}</span>`
+  assert.equal(paste(`${span('a')}<br style="font-family: monospace;">${span('b')}`), '`a b`\n')
+  assert.match(paste(`<br>${span('x')}<br>`), /^\\\n`x`\n$/, 'a break in front stays')
+  assert.equal(paste(span('a<br>b')), '`a b`\n')
+  assert.equal(paste(`${span('a')}<br class="Apple-interchange-newline">`), '`a`\n')
+  assert.equal(paste(`${span('a', 'font-weight: 700;')}<br>${span('b')}`), '*`a`* `b`\n')
+  assert.equal(paste(`${span('a')}<br><span style="font-family: Arial">b</span>`), 'a\\\nb\n', 'text below is no code')
+})
+
 test('a footnote reference that the browser copied with its full URL keeps its note', () => {
   globalThis.DOMParser = obsidianDomParser()
   const paste = html => pasteHtmlSource(html, 'plain')

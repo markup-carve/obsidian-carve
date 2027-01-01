@@ -6,6 +6,18 @@ import { tagRenameMissed, renameTagEdits, validTagName } from '../dist-test/tag-
 
 const apply = (source, edits) => [...edits].sort((a, b) => b.from - a.from).reduce((text, edit) => text.slice(0, edit.from) + edit.insert + text.slice(edit.to), source)
 
+/**
+ * `run` takes a number of lines. Eight times as many may take at most 18 times as long: linear work took about 8 times,
+ * a scan of the note for each line takes up to 64. Both sizes run in turn, and the best of three counts, in CPU time, so load does not count.
+ */
+function assertNotQuadratic(run) {
+  const time = (lines) => { const started = process.cpuUsage(); run(lines); const { user, system } = process.cpuUsage(started); return (user + system) / 1000 }
+  time(2500)
+  let part = Infinity, whole = Infinity
+  for (let round = 0; round < 3; round++) { part = Math.min(part, time(2500)); whole = Math.min(whole, time(20000)) }
+  assert.ok(whole < 18 * part, `${part} ms for 2500 lines, ${whole} ms for 20000`)
+}
+
 test('indexes every task box state, nested tasks, tags and dates', () => {
   const source = '- [ ] Ship é #work [due]{due=2026-12-10}\n- [_] b\n- [x] c\n- [X] d\n- [/] e\n  - [!] f {scheduled=2026-12-01}\n- [-] g\n- [>] h\n- [?] i\n- plain\n\n```\n- [ ] code\n```\n'
   const { tasks } = extractMetadata(source)
@@ -71,10 +83,10 @@ test('review round 2: wiki fragments, unreachable frontmatter, task blocks, comm
 
 test('review round 3: task tags skip legacy wiki fragments; LF offsets stay linear', () => {
   assert.deepEqual(extractMetadata('- [ ] [[Note #frag|Foo #work]]\n').tasks[0].tags, ['work'])
-  const many = '- [ ] t\n'.repeat(20000)
-  const started = performance.now()
-  assert.equal(extractMetadata(many).tasks.at(-1).offset, many.length - 8)
-  assert.ok(performance.now() - started < 5000)
+  assertNotQuadratic((lines) => {
+    const many = '- [ ] t\n'.repeat(lines)
+    assert.equal(extractMetadata(many).tasks.at(-1).offset, many.length - 8)
+  })
 })
 
 test('review round 4: child tasks stay out of a quoted parent; fragments are not index tags', () => {
@@ -113,10 +125,7 @@ test('review round 10: reference labels are reported, images label tasks, many c
   assert.equal(tagRenameMissed('[see #old][] and #old\n\n[see #old]: place.crv\n', 'old', 'new'), true)
   assert.equal(tagRenameMissed('#old only', 'old', 'new'), false)
   assert.equal(extractMetadata('- [ ] ![Book the tickets](plane.svg)\n').tasks[0].text, 'Book the tickets')
-  const comments = 'x {#c#} '.repeat(20000)
-  const started = performance.now()
-  assert.equal(extractMetadata(comments).reviewMarks, 20000)
-  assert.ok(performance.now() - started < 5000)
+  assertNotQuadratic((marks) => assert.equal(extractMetadata('x {#c#} '.repeat(marks)).reviewMarks, marks))
 })
 
 test('review round 11: many wiki links and tags rename in linear-logarithmic time', async () => {

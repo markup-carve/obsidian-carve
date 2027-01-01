@@ -90,7 +90,7 @@ export function drawInspector(view: CarveView, parent: HTMLElement, metadata: Ca
 
 /** Paths a link target may name: next to the linking note, then from the vault root; a leading `/` means the root only. */
 export function linkCandidates(wanted: string, sourcePath: string): string[] {
-  if (wanted.startsWith('/')) return [normalizePath(wanted)]
-  const parent = sourcePath.includes('/') ? sourcePath.slice(0, sourcePath.lastIndexOf('/')) : ''
-  return [normalizePath(`${parent}/${wanted}`), normalizePath(wanted)]
+  const named = resolveVaultPath(wanted, sourcePath)
+  const first = named === null ? [] : [normalizePath(named)]
+  return wanted.startsWith('/') ? first : [...first, normalizePath(wanted)]
 }

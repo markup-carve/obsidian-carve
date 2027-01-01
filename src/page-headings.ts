@@ -28,26 +28,33 @@ export function pageElement(root: ParentNode, id: string, embed: Element | null 
 }
 
 /** Where a `#fragment` link leads: an id or a heading text in the note, or the embed, that wrote the link. */
-export function fragmentTarget(root: ParentNode, link: Element, embed = link.closest(EMBED_BODY), known: readonly CarveHeading[] = []): HTMLElement | null {
-  const name = safeDecodeURIComponent((link.getAttribute('href') ?? '').slice(1))
+export function fragmentTarget(root: ParentNode, link: Element, embed = link.closest(EMBED_BODY), known: readonly CarveHeading[] = [], fragment = link.getAttribute('href') ?? ''): HTMLElement | null {
+  const name = safeDecodeURIComponent(fragment.slice(1))
   return name ? pageElement(root, name, embed) ?? headingByText(pageHeadings(root, embed, embed ? [] : known), name)?.item ?? null : null
 }
 
-/** Points each `#fragment` link that names a heading by its text at the id of that heading, for a page in which the browser follows the links. `known` is asked only where the note has such a link. */
-export function linkHeadingsById(root: ParentNode, known: () => readonly CarveHeading[]): void {
+/**
+ * Points each link that names a heading by its text at the id of that heading, for a page in which the browser follows the links.
+ * `known` is asked only where the note has such a link. `ownFragment` gives the `#fragment` of a link that names its own note by file name.
+ */
+export function linkHeadingsById(root: ParentNode, known: () => readonly CarveHeading[], ownFragment: (link: Element) => string | null = () => null): void {
   const idsIn = new Map<Element | null, Set<string>>()
   for (const item of Array.from(root.querySelectorAll('[id]'))) {
     const embed = item.closest(EMBED_BODY)
     idsIn.set(embed, (idsIn.get(embed) ?? new Set<string>()).add(item.id))
   }
   const headingsIn = new Map<Element | null, (name: string) => PageHeading | undefined>()
-  for (const link of Array.from(root.querySelectorAll('a[href^="#"]'))) {
+  for (const link of Array.from(root.querySelectorAll('a[href*="#"]'))) {
     const embed = link.closest(EMBED_BODY)
-    const name = safeDecodeURIComponent((link.getAttribute('href') ?? '').slice(1))
-    if (!name || idsIn.get(embed)?.has(name)) continue
+    const href = link.getAttribute('href') ?? ''
+    const written = href.startsWith('#')
+    const name = safeDecodeURIComponent(((written ? href : ownFragment(link)) ?? '').slice(1))
+    if (!name) continue
+    const exact = idsIn.get(embed)?.has(name)
+    if (exact && written) continue
     const heading = headingsIn.get(embed) ?? headingsByText(pageHeadings(embed ?? root, embed, embed ? [] : known()))
     headingsIn.set(embed, heading)
-    const id = heading(name)?.id
+    const id = exact ? name : heading(name)?.id
     if (id) link.setAttribute('href', `#${encodeURIComponent(id)}`)
   }
 }

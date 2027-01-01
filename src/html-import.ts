@@ -107,12 +107,18 @@ const MONOSPACE = /font-family\s*:[^;]*(?:monospace|consolas|courier|menlo|monac
  * A copy from a code block keeps its <pre>, or the white space of one.
  */
 function markCopiedCode(body: HTMLElement): void {
-  const spans = Array.from(body.children).filter(child => !['META', 'STYLE'].includes(child.tagName))
+  const copied = Array.from(body.children).filter(child => !['META', 'STYLE'].includes(child.tagName))
+  const spans = copied.filter(child => child.tagName !== 'BR')
   if (!spans.length || Array.from(body.childNodes).some(node => node.nodeType === 3 && node.textContent?.trim())) return
   if (!spans.every(({ tagName, children, attributes }) => {
     const style = attributes.getNamedItem('style')?.value ?? ''
-    return tagName === 'SPAN' && !children.length && MONOSPACE.test(style) && !/white-space\s*:\s*pre\b/i.test(style)
+    return tagName === 'SPAN' && Array.from(children).every(child => child.tagName === 'BR') && MONOSPACE.test(style) && !/white-space\s*:\s*pre\b/i.test(style)
   })) return
+  // Chrome ends a copy with a break that is no part of it; a break in code is a space (C2-M-022).
+  if (copied[copied.length - 1].tagName === 'BR') copied.pop()?.remove()
+  const inside = copied.slice(copied.indexOf(spans[0]), copied.indexOf(spans[spans.length - 1]))
+  for (const br of [...inside.filter(child => child.tagName === 'BR'), ...spans.flatMap(span => Array.from(span.querySelectorAll('br')))]) br.replaceWith(' ')
+  body.normalize()
   let code: HTMLElement | undefined
   let marks = ''
   for (const span of spans) {
@@ -234,6 +240,8 @@ export function pasteHtmlSource(html: string, plain: string): string {
     markCopiedCode(body)
     // The importer drops a <br> inside <pre>, which would join the lines.
     for (const br of Array.from(body.querySelectorAll('pre br'))) br.replaceWith('\n')
+    // It drops one inside <code> as well, where a break is a space (C2-M-022).
+    for (const br of Array.from(body.querySelectorAll('code br'))) br.replaceWith(' ')
     const { tree } = importDocument(body.innerHTML, { from: 'html', rawHtml: false })
     const source = writeWithDiagnostics(dropCopyNoise(tree as unknown as TreeNode, [])[0] as unknown as typeof tree).source
     return source.trim() ? source : plain

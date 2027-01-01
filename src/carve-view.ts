@@ -6,7 +6,7 @@ import { forEachDiagnostic, linter, openLintPanel } from '@codemirror/lint'
 import { parse, type Diagnostic } from '@markup-carve/carve'
 import { FuzzySuggestModal, HoverPopover, Menu, Modal, Notice, Platform, TFile, TextFileView, WorkspaceLeaf, setIcon, sanitizeHTMLToDom, finishRenderMath, loadMathJax, loadMermaid, normalizePath, prepareFuzzySearch, renderMath, type App, type HoverParent } from 'obsidian'
 import { blocksFromDocument, extractMetadata, frontmatterOf, headingByText, headingsFromDocument, straightQuotes, withCrvExtension, type CarveHeading, type CarveMetadata } from './metadata'
-import { ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, previewExtensions, renderCarve, safeDecodeURIComponent } from './render'
+import { ORIGIN_ATTRIBUTE, slideNotes, claimRenderedOrigins, originAt, previewExtensions, renderCarve, safeDecodeURIComponent } from './render'
 import { embedFragment, renderCarveSection } from './embed-section'
 import { refreshQueries, renderQueries } from './query'
 import type { IndexChange } from './indexer'
@@ -826,6 +826,12 @@ export class CarveView extends TextFileView implements HoverParent {
       // Links the root note wrote carry no origin, and the slides outlive what this tab shows next.
       else for (const link of Array.from(article.querySelectorAll(`a:not([${ORIGIN_ATTRIBUTE}])`))) link.setAttribute(ORIGIN_ATTRIBUTE, file.path)
       await this.decorateArticle(article, () => true, file.path)
+      // The deck follows `#fragment` links only.
+      linkHeadingsById(article, () => expansion ? headingsFromDocument(expansion.doc) : extractMetadata(source).headings, (link) => {
+        const fragment = this.ownFragment(link, file.path)
+        if (fragment) slideNotes.set(link, link.getAttribute('href') ?? '')
+        return fragment
+      })
       return article
     })
   }
@@ -902,7 +908,7 @@ export class CarveView extends TextFileView implements HoverParent {
     if (!expansion) claimRenderedOrigins(article, this.file?.path ?? '')
     decorateCallouts(article, setIcon)
     await this.resolveEmbeds(article, this.file?.path ?? '', 0)
-    linkHeadingsById(article, () => expansion ? headingsFromDocument(expansion.doc) : extractMetadata(source).headings)
+    linkHeadingsById(article, () => expansion ? headingsFromDocument(expansion.doc) : extractMetadata(source).headings, (link) => this.ownFragment(link, exportPath))
     separateEmbedIds(article)
     staticSwitchers(article)
     try { await decorateRich(article, { loadMathJax, renderMath: exportMath, finishRenderMath, loadMermaid }) } catch (error) { console.error('Carve: rich export', error) }
@@ -1193,8 +1199,17 @@ export class CarveView extends TextFileView implements HoverParent {
     }
   }
 
-  /** `reference` is the footnote reference whose note `root` shows; its `#fragment` links lead into the page. */
-  private wireLinks(root: HTMLElement, reference?: HTMLElement, headings?: readonly CarveHeading[]): void {
+  /** The `#fragment` of a link that names the note it stands in by file name, as `[[note#Heading]]` does in `note.crv`; `page` is the note that `place` shows outside its embeds. */
+  private ownFragment(link: Element, page: string, place = link): string | null {
+    const [, name, fragment] = /^([^?#]+)(#.+)$/s.exec(link.getAttribute('href') ?? '') ?? []
+    if (!name || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(name)) return null
+    const embed = place.closest('.carve-embedded-note')
+    const own = embed ? this.embedPaths.get(embed) : page
+    return own !== undefined && this.plugin.resolveWiki(name, link.getAttribute(ORIGIN_ATTRIBUTE) ?? page)?.path === own ? fragment : null
+  }
+
+  /** `reference` is the footnote reference whose note `root` shows; its `#fragment` links lead into the page. `page` is the note that `root` shows when that is not the open one. */
+  private wireLinks(root: HTMLElement, reference?: HTMLElement, headings?: readonly CarveHeading[], page?: string): void {
     root.addEventListener('pointerover', (event) => this.hoverLink(event))
     root.addEventListener('click', (event) => {
       const element = isDomInstance(event.target, Element) ? event.target : null
@@ -1207,14 +1222,21 @@ export class CarveView extends TextFileView implements HoverParent {
         if (origin) { event.preventDefault(); void this.plugin.openCarve(origin) }
         return
       }
-      const href = anchor.getAttribute('href')
-      if (href && href.length > 1 && href.startsWith('#')) {
-        // The browser would take the first element with that id, which an embed or another pane can hold.
-        event.preventDefault()
+      const newTab = event.ctrlKey || event.metaKey
+      const note = newTab ? slideNotes.get(anchor) : undefined
+      // Reveal would follow the `#fragment` that the link has now.
+      if (note !== undefined) event.stopImmediatePropagation()
+      const href = note ?? anchor.getAttribute('href')
+      const written = href !== null && href.length > 1 && href.startsWith('#')
+      const noted = reference && !anchor.closest(EMBED_BODY) ? reference : undefined
+      const fragment = written ? href : newTab ? null : this.ownFragment(anchor, page ?? this.file?.path ?? '', noted)
+      if (fragment) {
         const known = headings ?? this.inspectorMetadata?.headings
-        const target = reference && !anchor.closest(EMBED_BODY) ? fragmentTarget(reference.closest('.markdown-rendered') ?? this.contentEl, anchor, reference.closest(EMBED_BODY), known) : fragmentTarget(root, anchor, undefined, known)
+        const target = noted ? fragmentTarget(noted.closest('.markdown-rendered') ?? this.contentEl, anchor, noted.closest(EMBED_BODY), known, fragment) : fragmentTarget(root, anchor, undefined, known, fragment)
+        // The browser would take the first element with that id, which an embed or another pane can hold.
+        if (written || target) event.preventDefault()
         if (target) scrollToElement(target)
-        return
+        if (written || target) return
       }
       if (!href || /^(?:https?:|mailto:|#)/.test(href)) return
       event.preventDefault()
@@ -1223,7 +1245,6 @@ export class CarveView extends TextFileView implements HoverParent {
       // included child and an embedded note both carry their own origin.
       const origin = anchor.getAttribute(ORIGIN_ATTRIBUTE)
       const sourcePath = origin ?? this.file?.path ?? ''
-      const newTab = event.ctrlKey || event.metaKey
       if (anchor.classList.contains('carve-wikilink')) void this.plugin.openWikiLink(href, sourcePath, newTab)
       else void this.app.workspace.openLinkText(withCrvExtension(safeDecodeURIComponent(href)), sourcePath, newTab)
     })
@@ -1276,7 +1297,10 @@ export class CarveView extends TextFileView implements HoverParent {
     if (isDomInstance(event.relatedTarget, Node) && reference.contains(event.relatedTarget)) return
     // The note sits in the same rendered document; a Live split preview and an embed each carry their own.
     const root = reference.closest('.markdown-rendered') ?? this.contentEl
-    const body = footnoteBody(root, reference)
+    const body = footnoteBody(root, reference, (embed, copy) => {
+      const path = this.embedPaths.get(embed)
+      if (path !== undefined) this.embedPaths.set(copy, path)
+    })
     if (!body) return
     const popover = new HoverPopover(this, reference, 300)
     this.hoverPending = popover
@@ -1304,7 +1328,7 @@ export class CarveView extends TextFileView implements HoverParent {
     try { await decorateRich(body, { loadMathJax, renderMath, finishRenderMath, loadMermaid }, '', () => this.hoverPending === popover) } catch (error) { console.error('Carve: rich content', error) }
     this.markUnresolved(body)
     const known = expansion ? headingsFromDocument(expansion.doc) : extractMetadata(source).headings
-    this.wireLinks(body, undefined, known)
+    this.wireLinks(body, undefined, known, file.path)
     const heading = linktext.split('#')[1]
     if (heading) {
       const wanted = safeDecodeURIComponent(heading).toLocaleLowerCase()
