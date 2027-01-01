@@ -123,10 +123,18 @@ test('review round 11: many wiki links and tags rename in linear-logarithmic tim
   const { insideRanges } = await import('../dist-test/render.js')
   const inside = insideRanges([{ from: 10, to: 20 }, { from: 0, to: 30 }, { from: 40, to: 45 }])
   assert.deepEqual([5, 15, 25, 35, 42, 45].map(inside), [true, true, true, false, true, false])
-  const source = '- [ ] [[A]] #work\n'.repeat(20000)
-  const started = performance.now()
-  assert.equal(renameTagEdits(source, 'work', 'job').length, 20000)
-  assert.ok(performance.now() - started < 5000)
+  const time = (lines) => {
+    const source = '- [ ] [[A]] #work\n'.repeat(lines)
+    const started = performance.now()
+    assert.equal(renameTagEdits(source, 'work', 'job').length, lines)
+    return performance.now() - started
+  }
+  time(5000)
+  // The baseline is an eighth of the note on the same machine, the best of three taken in turn.
+  // The whole note took about 10 times as long; with a scan of all links for each tag it took 28 times.
+  let part = Infinity, whole = Infinity
+  for (let round = 0; round < 3; round++) { part = Math.min(part, time(5000)); whole = Math.min(whole, time(40000)) }
+  assert.ok(whole < 18 * part, `${part} ms for 5000 lines, ${whole} ms for 40000`)
 })
 
 test('review round 14: a quoted admonition task keeps its title', () => {
