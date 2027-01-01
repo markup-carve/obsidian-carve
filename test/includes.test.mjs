@@ -469,3 +469,9 @@ test('a document expands at most 1,000 includes, unresolved ones counted', async
   assert.deepEqual(await rules([...good, '{{ part.crv }}']), [])
   assert.deepEqual(await rules(['{{ missing.crv }}', ...good, '{{ part.crv }}']), ['include-unresolved', 'include-budget'])
 })
+
+test('an included file can use a snippet as a block', async () => {
+  const { gateway } = vault({ 'sub/child.crv': '{{ $name }}\n\nafter[^a]\n\n[^a]: {{ $name }}\n' })
+  const { html } = await renderCarveWithIncludes('{$name}: value\n\n{{ sub/child.crv }}\n', { sourcePath: 'root.crv', gateway })
+  assert.match(html, /^<p>value<\/p>\n<p data-carve-origin="sub\/child\.crv">after/)
+})
