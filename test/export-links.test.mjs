@@ -33,3 +33,15 @@ test('exported links that name a heading by its text lead to that heading', asyn
   assert.deepEqual(led, [...links('Über “uns”'), ['a', 'Own id'], ['b', 'Two words'], ...links('Only “here”'), ['c', 'In the part']])
   assert.match(host.texts.get('note.html'), /<a href="#Two-words">own<\/a>/)
 })
+
+test('the lookup of many heading texts finds what the single one finds', async () => {
+  const { headingByText, headingsByText } = await import('../dist-test/metadata.js')
+  const names = ['a', '"a"', '“a”', '„a“', "'a'", '‘a’', 'b', '"b"', '']
+  let seed = 7
+  const pick = () => names[(seed = (seed * 48271) % 2147483647) % names.length]
+  for (let round = 0; round < 500; round++) {
+    const headings = Array.from({ length: round % 6 }, (_, index) => ({ index, text: pick(), ...(index % 2 ? { oldText: pick() } : {}) }))
+    const find = headingsByText(headings)
+    for (const name of names) assert.equal(find(name), headingByText(headings, name), `${name} in ${JSON.stringify(headings)}`)
+  }
+})

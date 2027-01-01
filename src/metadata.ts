@@ -88,6 +88,16 @@ export function headingByText<T extends { text: string; oldText?: string }>(head
     ?? headings.find((item) => item.oldText === name)
 }
 
+/** `headingByText` for many names: it reads the headings once. */
+export function headingsByText<T extends { text: string; oldText?: string }>(headings: readonly T[]): (name: string) => T | undefined {
+  // Reversed, since the first heading of a spelling wins.
+  const last = [...headings].reverse()
+  const spelled = new Map(last.map((item) => [item.text, item]))
+  const straight = new Map(last.map((item) => [straightQuotes(item.text), item]))
+  const old = new Map(last.filter((item) => item.oldText !== undefined).map((item) => [item.oldText, item]))
+  return (name) => spelled.get(name) ?? straight.get(straightQuotes(name)) ?? old.get(name)
+}
+
 export function headingIdFromSource(source: string, heading: string): string | null { return headingIdIn(parseCarve(source, { positions: true, extensions: WIKI_EXTENSIONS }), heading) }
 
 /** The id of the heading or block that `heading` names by id or text. */
