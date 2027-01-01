@@ -332,6 +332,9 @@ export async function expandForPreview(source: string, options: PreviewExpansion
  */
 const REBASED_BY_REWRITE = ['carve-wikilink', 'carve-embed']
 
+/** Nodes whose content renders away from where it is written: in the endnotes, at each use, or in the reference list. */
+const RENDERED_ELSEWHERE = ['footnote', 'inline_footnote', 'snippet_definition', 'citation_definition']
+
 /**
  * Stamp the file each link was written in onto the link, so a relative
  * destination resolves against that file rather than the root document it was
@@ -341,10 +344,13 @@ const REBASED_BY_REWRITE = ['carve-wikilink', 'carve-embed']
  * rewrite: a regex over the child's source would also hit destinations inside
  * code spans and fences, which are text rather than links. The 0.2 parse
  * returns the resolved tree, so a reference link already carries its destination.
+ *
+ * `root` is the path of the root document, and `elsewhere` says the node part
+ * of something that renders away from the region it is written in.
  */
-export function stampIncludeOrigins(node: unknown, parentFile?: string): void {
+export function stampIncludeOrigins(node: unknown, root: string, parentFile?: string, elsewhere = false): void {
   if (node === null || typeof node !== 'object') return
-  const record = node as { type?: string; name?: string; href?: string; props?: { target?: string }; pos?: { file?: string }; attrs?: { classes?: string[]; keyValues?: [string, string][] } }
+  const record = node as { type?: string; name?: string; href?: string; src?: string; props?: { target?: string }; pos?: { file?: string }; attrs?: { classes?: string[]; keyValues?: [string, string][] } }
   const file = record.pos?.file
   if (typeof record.type === 'string') {
     const rewritten = record.attrs?.classes?.some((name) => REBASED_BY_REWRITE.includes(name)) ?? false
@@ -352,8 +358,11 @@ export function stampIncludeOrigins(node: unknown, parentFile?: string): void {
     // carries it only where an included region begins - the block whose file
     // differs from its parent's - so one attribute marks the region instead of
     // one per node inside it.
-    //
-    const stamp = record.type === 'link'
+    // An image takes its file from the region around it, unless it renders
+    // outside that region; a snippet of the root can land in an included one.
+    const stamp = record.type === 'image' && elsewhere
+      ? typeof record.src === 'string' && isFolderRelativeDestination(record.src)
+      : record.type === 'link'
       ? file !== undefined && !rewritten && typeof record.href === 'string' && isFolderRelativeDestination(record.href)
       : record.type === 'inline_extension' && record.name === 'carve.wiki'
         ? file !== undefined && typeof record.props?.target === 'string' && isFolderRelativeDestination(record.props.target)
@@ -361,10 +370,11 @@ export function stampIncludeOrigins(node: unknown, parentFile?: string): void {
       : record.type !== 'snippet_use' && file !== undefined && file !== parentFile
     if (stamp) {
       record.attrs = record.attrs ?? {}
-      record.attrs.keyValues = [...(record.attrs.keyValues ?? []), [ORIGIN_ATTRIBUTE, file as string]]
+      record.attrs.keyValues = [...(record.attrs.keyValues ?? []), [ORIGIN_ATTRIBUTE, file ?? root]]
     }
   }
-  for (const child of shownNodes(node)) stampIncludeOrigins(child, file ?? parentFile)
+  const moved = elsewhere || RENDERED_ELSEWHERE.includes(record.type ?? '')
+  for (const child of shownNodes(node)) stampIncludeOrigins(child, root, file ?? parentFile, moved)
 }
 
 /**
@@ -379,7 +389,7 @@ export async function renderCarveWithIncludes(source: string, options: PreviewEx
   // where the engine says the node came from; a document does not get to
   // assert it and redirect where a click lands.
   dropAttributes(expansion.doc, [ORIGIN_ATTRIBUTE])
-  stampIncludeOrigins(expansion.doc)
+  stampIncludeOrigins(expansion.doc, options.sourcePath)
   if (renderOptions.sourceLines) stampImageLines(expansion.doc)
   if (options.interactiveTasks) {
     const sources = new Map<string | undefined, { original: string; rendered: string }>([[undefined, { original: source, rendered: rewriteLegacyForRendering(source) }]])
