@@ -294,6 +294,62 @@ test('a browser copy loses its computed styles and keeps its formatting', () => 
   assert.equal(paste('<pre>a<br title="x > y">b</pre><p>text</p>'), '```\na\nb\n```\n\ntext')
 })
 
+test('a table copied from Chrome keeps the percent widths of its columns', () => {
+  globalThis.DOMParser = obsidianDomParser()
+  // Chrome writes the width that each column had on the page, for a <col span> the sum of its columns.
+  const paste = (columns, cells, table = '') => pasteHtmlSource(`<table style="white-space: normal; ${table}"><colgroup>${columns}</colgroup><tbody><tr>${'<td>a</td>'.repeat(cells)}</tr></tbody></table>`, 'plain').split('\n')[0]
+  const pixels = (...widths) => widths.map(width => `<col style="width: ${width}px;">`).join('')
+  assert.equal(paste(pixels(415.797, 178.203), 2, 'width: 600px;'), '{widths=70,30}')
+  assert.equal(paste(pixels(29.5625, 12.6719), 2), '{widths=70,30}')
+  assert.equal(paste(pixels(86.75, 607.25), 2), '{widths=12.5,87.5}')
+  assert.equal(paste(pixels(197.656, 197.656, 197.688), 3), '{widths=33.3,33.3,33.3}')
+  assert.equal(paste('<col span="2" style="width: 357.188px;"><col style="width: 236.812px;">', 3), '{widths=30.1,30.1,39.8}')
+  assert.equal(paste('<col style="width: 70%"><col style="width: 30%">', 2), '{widths=70,30}')
+  assert.equal(paste('<col width="70%"><col width="30%">', 2), '{widths=70,30}')
+  // A share needs the width of every column.
+  assert.equal(paste('<col style="width: 415.797px;"><col>', 2), '| a | a |')
+  assert.equal(paste('<col style="min-width: 70px;"><col style="min-width: 30px;">', 2), '| a | a |')
+  assert.equal(paste('<col><col>', 2), '| a | a |')
+  assert.equal(paste('<col span="2" width="30%"><col width="40%">', 3), '{widths=30,30,40}')
+  assert.equal(paste(pixels(200), 3), '| a | a | a |', 'a column without a <col>')
+  const merged = rows => pasteHtmlSource(`<table><colgroup>${pixels(100, 300)}</colgroup><tbody>${rows}</tbody></table>`, 'plain').split('\n')[0]
+  assert.equal(merged('<tr><td colspan="2">a</td></tr><tr><td>b</td><td>c</td></tr>'), '{widths=25,75}')
+  assert.equal(merged('<tr><td rowspan="2">a</td><td>b</td></tr><tr><td>c</td></tr>'), '{widths=25,75}')
+  assert.doesNotMatch(merged('<tr><td rowspan="00">a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr>'), /widths/)
+  assert.doesNotMatch(merged('<tr><td rowspan="2">a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr>'), /widths/)
+  assert.equal(paste('<col span="3" width="33.34%">', 3), '{widths=33.3,33.3,33.3}')
+  assert.equal(paste('<col width="40%"><col width="60%"><col width="100%">', 2), '{widths=40,60}')
+  assert.equal(paste(pixels(100, 300, 400), 2), '{widths=25,75}')
+  assert.equal(paste('<col width="50%"><col width="50.001%">', 2), '{widths=50,50}')
+  const exact = [...Array(48).fill('2.04'), '2.08']
+  assert.equal(paste(exact.map(width => `<col width="${width}%">`).join(''), 49), `{widths=${exact}}`)
+  assert.equal(paste(pixels(1500, 1, 1, 1, 1, 1, 1, 1), 8), '{widths=99.3,0.1,0.1,0.1,0.1,0.1,0.1,0.1}')
+  for (const count of [48, 64]) {
+    const shares = paste(pixels(...Array(count).fill(20)), count).slice('{widths='.length, -1).split(',').map(Number)
+    assert.equal(shares.length, count)
+    assert.ok(Math.max(...shares) - Math.min(...shares) < 0.11, `${count} equal columns: ${shares}`)
+    assert.equal(Math.round(shares.reduce((a, b) => a + b) * 10), 1000)
+  }
+})
+
+test('a paragraph of only inline code copied from Chrome keeps its code mark', () => {
+  globalThis.DOMParser = obsidianDomParser()
+  const span = (text, style = 'font-family: monospace; font-weight: 400; white-space: normal;') => `<span style="color: rgb(0, 0, 0); ${style} display: inline !important; float: none;">${text}</span>`
+  const paste = html => pasteHtmlSource(`<meta charset='utf-8'>${html}`, 'plain')
+  assert.equal(paste(span('x = 1')), '`x = 1`\n')
+  assert.equal(paste(span('a*b*', 'font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: break-spaces;')), '`a*b*`\n')
+  assert.equal(paste(span('x', 'font-family: monospace; font-weight: 700;')), '*`x`*\n')
+  assert.equal(paste(span('x') + span(' y')), '`x y`\n', 'code with coloured parts')
+  assert.equal(paste(span('let') + ' ' + span('x')), '`let x`\n', 'a space between coloured parts')
+  const bold = span('x', 'font-family: monospace; font-weight: 700;')
+  assert.equal(paste(span('a') + ' ' + span('b', 'font-family: monospace; font-weight: 700 !important;')), '`a` *`b`*\n')
+  assert.equal(paste(bold + span('y')), '*`x`*`y`\n', 'parts with their own marks')
+  assert.equal(paste(bold + ' ' + span('y', 'font-family: monospace;') + span('z')), '*`x`* `yz`\n')
+  assert.equal(paste(span('words', 'font-family: Arial; white-space: normal;')), 'words\n')
+  assert.equal(paste(span('let x', 'font-family: monospace; white-space: pre;')), 'let x\n', 'part of a code block')
+  assert.equal(paste(`${span('x')} and ${span('y')}`), 'x and y\n')
+})
+
 test('a footnote reference that the browser copied with its full URL keeps its note', () => {
   globalThis.DOMParser = obsidianDomParser()
   const paste = html => pasteHtmlSource(html, 'plain')

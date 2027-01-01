@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { renderCarve } from '../dist-test/render.js'
 import { renderCarveWithIncludes } from '../dist-test/includes.js'
+import { loadPlugin } from './plugin-host.mjs'
 import { clickedTaskEdit, TASK_LINE_ATTRIBUTE, TASK_OFFSET_ATTRIBUTE } from '../dist-test/task-preview.js'
 
 test('task offsets use UTF-16 positions in nested lists', () => {
@@ -102,4 +103,39 @@ test('a click on a task inside a list marker toggles that task', () => {
   assert.equal(clickedTaskEdit(`intro\n\n${source}`, 0, line), null, 'two candidates for a stale offset')
   const checked = source.replace(/- \[ \] inner\n$/, '- [x] inner\n')
   assert.equal(clickedTaskEdit(checked, source.lastIndexOf(line), line), null, 'the other task is not the clicked one')
+})
+
+test('a task of an included file never changes the main note', async () => {
+  const line = '- [ ] task\n'
+  const notes = {
+    block: line,
+    section: `= H\n\n${line}`,
+    footnote: `x[^1]\n\n[^1]: note\n\n  ${line}`,
+    'only a footnote': `x[^1]\n\n[^1]: ${line}`,
+    'a footnote that includes': 'x[^1]\n\n[^1]: {{ other.crv }}\n',
+  }
+  for (const [name, child] of Object.entries(notes)) {
+    const root = `${line}\n{{ child.crv }}\n`
+    const host = await loadPlugin({ 'root.crv': root, 'child.crv': child, 'other.crv': line })
+    host.vault.process = async (file, edit) => { host.texts.set(file.path, edit(host.texts.get(file.path))) }
+    const view = await host.open('root.crv')
+    await view.setState({ mode: 'preview' }, {})
+    const boxes = view.contentEl.querySelectorAll('article input[type="checkbox"]')
+    assert.equal(boxes.length, 2, name)
+    assert.equal(boxes[0].disabled, false, name)
+    assert.equal(boxes[1].disabled, name === 'footnote' || name === 'only a footnote', name)
+    if (boxes[1].disabled) continue
+    boxes[1].checked = true
+    boxes[1].dispatchEvent(new window.Event('change', { bubbles: true }))
+    await new Promise((resolve) => { setTimeout(resolve, 20) })
+    assert.equal(view.getViewData(), root, name)
+    assert.match(host.texts.get('child.crv') + host.texts.get('other.crv'), /- \[x\] task/, name)
+  }
+})
+
+test('a task in a footnote of the main note stays editable beside an include', async () => {
+  const gateway = { mtime: () => 1, read: async () => 'child\n' }
+  const source = 'x[^1]\n\n[^1]: - [ ] task\n\n{{ child.crv }}\n'
+  const { html } = await renderCarveWithIncludes(source, { sourcePath: 'root.crv', gateway, interactiveTasks: true })
+  assert.match(html, new RegExp(`${TASK_OFFSET_ATTRIBUTE}="${source.indexOf('- [ ]')}"`))
 })

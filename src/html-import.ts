@@ -100,6 +100,114 @@ function relinkFootnotes(body: HTMLElement): void {
   }
 }
 
+const MONOSPACE = /font-family\s*:[^;]*(?:monospace|consolas|courier|menlo|monaco)/i
+
+/**
+ * Chrome copies a paragraph that is only inline code without the <code>: what is left is a span in its font.
+ * A copy from a code block keeps its <pre>, or the white space of one.
+ */
+function markCopiedCode(body: HTMLElement): void {
+  const spans = Array.from(body.children).filter(child => !['META', 'STYLE'].includes(child.tagName))
+  if (!spans.length || Array.from(body.childNodes).some(node => node.nodeType === 3 && node.textContent?.trim())) return
+  if (!spans.every(({ tagName, children, attributes }) => {
+    const style = attributes.getNamedItem('style')?.value ?? ''
+    return tagName === 'SPAN' && !children.length && MONOSPACE.test(style) && !/white-space\s*:\s*pre\b/i.test(style)
+  })) return
+  let code: HTMLElement | undefined
+  let marks = ''
+  for (const span of spans) {
+    const style = span.getAttribute('style') ?? ''
+    const own = STYLED_MARKS.filter(([, pattern]) => pattern.test(style)).join()
+    if (!code || own !== marks) {
+      code = body.ownerDocument.createElement('code')
+      code.textContent = span.textContent
+      span.replaceChildren(code)
+      marks = own
+      continue
+    }
+    const gap = span.previousSibling?.nodeType === 3 ? span.previousSibling : null
+    code.textContent += (gap?.textContent ?? '') + (span.textContent ?? '')
+    gap?.remove()
+    span.remove()
+  }
+}
+
+const PIXEL_WIDTH = /(?:^|;)\s*width\s*:\s*([\d.]+)px\s*(?:;|$)/i
+const PERCENT_WIDTH = /(?:^|;)\s*width\s*:\s*([\d.]+)%\s*(?:;|$)/i
+
+const spanOf = (element: Element, name: string, most = 1000): number =>
+  Math.min(Math.max(Math.trunc(Number(element.getAttribute(name))) || 1, 1), most)
+
+/** The number of columns that the cells of a table take, merged cells included. */
+function columnCount(table: Element): number {
+  let count = 0
+  for (const section of [table, ...Array.from(table.querySelectorAll(':scope > thead, :scope > tbody, :scope > tfoot'))]) {
+    let open: number[] = []
+    for (const row of Array.from(section.querySelectorAll(':scope > tr'))) {
+      let at = 0
+      for (const cell of Array.from(row.querySelectorAll(':scope > td, :scope > th'))) {
+        while (open[at] > 0) at++
+        const rows = /^0+$/.test(cell.getAttribute('rowspan') ?? '') ? Infinity : spanOf(cell, 'rowspan', 65534)
+        for (let left = spanOf(cell, 'colspan'); left > 0; left--) open[at++] = rows
+      }
+      count = Math.max(count, at)
+      open = Array.from(open, left => (left ?? 0) - 1)
+    }
+  }
+  return count
+}
+
+/** The share of each column in tenths of a percent, 1000 together at most; nothing where a column would get none. */
+function columnShares(widths: number[]): number[] | undefined {
+  const total = widths.reduce((sum, width) => sum + width, 0)
+  const tenths = widths.map(width => Math.round(width / total * 1000))
+  if (!tenths.every(share => share > 0) || tenths.length > 1000) return undefined
+  const widest = [...tenths.keys()].sort((a, b) => tenths[b] - tenths[a])
+  let over = tenths.reduce((sum, share) => sum + share, 0) - 1000
+  while (over > 0) {
+    for (const at of widest) {
+      if (over > 0 && tenths[at] > 1) { tenths[at]--; over-- }
+    }
+  }
+  return tenths
+}
+
+/**
+ * A browser copies the percent width of a column as the pixels it had on the page. Where every column has
+ * such a width, each gets its share back.
+ */
+function percentColumns(body: HTMLElement): void {
+  for (const table of Array.from(body.querySelectorAll('table'))) {
+    const pixels: number[] = []
+    const percents: number[] = []
+    for (const column of Array.from(table.querySelectorAll(':scope > colgroup > col'))) {
+      const width = column.getAttribute('width') ?? ''
+      if (/^[\d.]+%$/.test(width) && !column.hasAttribute('style')) column.setAttribute('style', `width: ${width}`)
+      const style = column.getAttribute('style') ?? ''
+      const span = spanOf(column, 'span')
+      for (let left = span; left > 0; left--) {
+        // The copied pixels of a <col span> are those of all its columns together, a percentage is that of each.
+        pixels.push(Number(PIXEL_WIDTH.exec(style)?.[1] ?? 0) / span)
+        percents.push(Number(PERCENT_WIDTH.exec(style)?.[1] ?? 0))
+      }
+      // The importer reads one column per <col>.
+      column.removeAttribute('span')
+      if (span > 1) column.replaceWith(...Array.from({ length: span }, () => column.cloneNode()))
+    }
+    if (!pixels.length) continue
+    // The importer drops a <col> behind the last column.
+    const count = columnCount(table)
+    const used = [pixels, percents].map(list => list.slice(0, count))
+    // The sum of decimal shares can lie just above 100.
+    const tooWide = used[1].reduce((sum, width) => sum + width, 0) > 100.000001
+    const widths = [used[0], tooWide ? used[1] : []].find(list => list.length === count && list.every(width => width > 0))
+    const columns = Array.from(table.querySelectorAll(':scope > colgroup > col'))
+    for (const [at, share] of (widths && columnShares(widths) || []).entries()) {
+      columns[at].setAttribute('style', `width: ${share / 10}%`)
+    }
+  }
+}
+
 export function pasteHtmlSource(html: string, plain: string): string {
   if (!html) return plain
   try {
@@ -114,7 +222,7 @@ export function pasteHtmlSource(html: string, plain: string): string {
     if (sole?.tagName === 'PRE') return plain
 
     const monospace = Array.from(body.querySelectorAll('div[style]')).find(element =>
-      /font-family\s*:[^;]*(?:monospace|consolas|courier|menlo|monaco)/i.test(element.getAttribute('style') ?? ''))
+      MONOSPACE.test(element.getAttribute('style') ?? ''))
     if (monospace && body.textContent?.trim() === monospace.textContent?.trim() &&
       Array.from(body.querySelectorAll('*')).every(element => ['DIV', 'SPAN', 'BR', 'META', 'STYLE'].includes(element.tagName))) return plain
 
@@ -122,6 +230,8 @@ export function pasteHtmlSource(html: string, plain: string): string {
       wrapper.replaceWith(...Array.from(wrapper.childNodes))
     }
     relinkFootnotes(body)
+    percentColumns(body)
+    markCopiedCode(body)
     // The importer drops a <br> inside <pre>, which would join the lines.
     for (const br of Array.from(body.querySelectorAll('pre br'))) br.replaceWith('\n')
     const { tree } = importDocument(body.innerHTML, { from: 'html', rawHtml: false })
