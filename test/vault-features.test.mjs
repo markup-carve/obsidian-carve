@@ -8,10 +8,10 @@ const apply = (source, edits) => [...edits].sort((a, b) => b.from - a.from).redu
 
 /**
  * `run` takes a number of lines. Eight times as many may take at most 18 times as long: linear work took about 8 times,
- * a scan of the note for each line takes up to 64. Both sizes run in turn, and the best of three counts, so load slows both.
+ * a scan of the note for each line takes up to 64. Both sizes run in turn, and the best of three counts, in CPU time, so load does not count.
  */
 function assertNotQuadratic(run) {
-  const time = (lines) => { const started = performance.now(); run(lines); return performance.now() - started }
+  const time = (lines) => { const started = process.cpuUsage(); run(lines); const { user, system } = process.cpuUsage(started); return (user + system) / 1000 }
   time(2500)
   let part = Infinity, whole = Infinity
   for (let round = 0; round < 3; round++) { part = Math.min(part, time(2500)); whole = Math.min(whole, time(20000)) }
