@@ -25,12 +25,19 @@ export function separateEmbedIds(root: HTMLElement): void {
   }
   const authored = new Set(Array.from(root.querySelectorAll('[id]'), (element) => element.id))
   const used = new Set<string>()
+  // Names are never given back, so the search for a free one goes on where the last one for that id ended.
+  const counts = new Map<string, number>()
   for (const [embed, elements] of scopes) {
     const renamed = new Map<string, string>()
     for (const element of elements) {
       if (!element.id || !used.has(element.id) || embed === null) continue
       let name = renamed.get(element.id)
-      for (let count = 2; name === undefined; count++) if (!authored.has(`${element.id}-${count}`)) name = `${element.id}-${count}`
+      if (name === undefined) {
+        let count = counts.get(element.id) ?? 2
+        while (authored.has(`${element.id}-${count}`)) count++
+        counts.set(element.id, count + 1)
+        name = `${element.id}-${count}`
+      }
       renamed.set(element.id, name)
       authored.add(name)
       element.id = name
