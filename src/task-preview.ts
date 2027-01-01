@@ -15,10 +15,13 @@ export function stampTaskOffsets(tree: unknown, sources: Map<string | undefined,
     const renderedStarts = mappedNodes(rendered).filter(isTask).map((node) => node.start)
     tasks.set(file, { rendered: new Map(renderedStarts.map((start, index) => [start, index])), original: mappedNodes(original).filter(isTask).map((node) => ({ offset: node.start, line: original.slice(node.start).split(/\r?\n/, 1)[0] })), toUtf16: byteToUtf16(rendered) })
   }
-  const visit = (value: unknown): void => {
+  // The notes render at the end, outside the region an include marks with its file, so the page cannot tell
+  // whose line a task of an included footnote is: `noteFile` keeps its box read-only.
+  const visit = (value: unknown, noteFile?: string): void => {
     if (!value || typeof value !== 'object') return
     const node = value as TaskRecord
-    if (node.type === 'list_item' && node.task !== undefined && node.pos?.startOffset !== undefined) {
+    const shown = node.type === 'footnote' ? node.pos?.file : noteFile
+    if ((node.pos?.file === undefined || node.pos.file !== shown) && node.type === 'list_item' && node.task !== undefined && node.pos?.startOffset !== undefined) {
       const entry = tasks.get(node.pos.file)
       const index = entry?.rendered.get(entry.toUtf16(node.pos.startOffset))
       const task = index === undefined ? undefined : entry?.original[index]
@@ -27,7 +30,7 @@ export function stampTaskOffsets(tree: unknown, sources: Map<string | undefined,
         node.attrs.keyValues = [...(node.attrs.keyValues ?? []), [TASK_OFFSET_ATTRIBUTE, String(task.offset)], [TASK_LINE_ATTRIBUTE, task.line]]
       }
     }
-    for (const child of shownNodes(node)) visit(child)
+    for (const child of shownNodes(node)) visit(child, shown)
   }
   dropAttributes(tree, [TASK_OFFSET_ATTRIBUTE, TASK_LINE_ATTRIBUTE])
   visit(tree)
