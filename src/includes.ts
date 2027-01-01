@@ -357,7 +357,8 @@ export function stampIncludeOrigins(node: unknown, parentFile?: string): void {
       ? file !== undefined && !rewritten && typeof record.href === 'string' && isFolderRelativeDestination(record.href)
       : record.type === 'inline_extension' && record.name === 'carve.wiki'
         ? file !== undefined && typeof record.props?.target === 'string' && isFolderRelativeDestination(record.props.target)
-      : file !== undefined && file !== parentFile
+      // A snippet use is the one node without attributes (C2-A-221).
+      : record.type !== 'snippet_use' && file !== undefined && file !== parentFile
     if (stamp) {
       record.attrs = record.attrs ?? {}
       record.attrs.keyValues = [...(record.attrs.keyValues ?? []), [ORIGIN_ATTRIBUTE, file as string]]
