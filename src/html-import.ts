@@ -113,13 +113,58 @@ function markCopiedCode(body: HTMLElement): void {
     const style = attributes.getNamedItem('style')?.value ?? ''
     return tagName === 'SPAN' && !children.length && MONOSPACE.test(style) && !/white-space\s*:\s*pre\b/i.test(style)
   })) return
-  const code = body.ownerDocument.createElement('code')
-  code.textContent = spans.map(span => span.textContent ?? '').join('')
-  spans[0].replaceChildren(code)
-  for (const span of spans.slice(1)) span.remove()
+  let code: HTMLElement | undefined
+  let marks = ''
+  for (const span of spans) {
+    const own = copiedMarks(span)
+    if (!code || own !== marks) {
+      code = body.ownerDocument.createElement('code')
+      code.textContent = span.textContent
+      span.replaceChildren(code)
+      marks = own
+      continue
+    }
+    const gap = span.previousSibling?.nodeType === 3 ? span.previousSibling : null
+    code.textContent += (gap?.textContent ?? '') + (span.textContent ?? '')
+    gap?.remove()
+    span.remove()
+  }
+}
+
+/** The marks that the importer reads from the style of a copied span. */
+function copiedMarks(span: Element): string {
+  const style = (span.getAttribute('style') ?? '').toLowerCase()
+  const value = (name: string) => new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]*)`).exec(style)?.[1].trim() ?? ''
+  const weight = value('font-weight')
+  return [
+    weight === 'bold' || Number(weight) >= 600, /^(?:italic|oblique)/.test(value('font-style')),
+    value('text-decoration(?:-line)?').replace(/\b(?:none|initial)\b.*/, ''), value('vertical-align').replace('baseline', ''),
+  ].join('|')
 }
 
 const PIXEL_WIDTH = /(?:^|;)\s*width\s*:\s*([\d.]+)px\s*(?:;|$)/i
+
+const spanOf = (element: Element, name: string): number =>
+  Math.min(Math.max(Math.trunc(Number(element.getAttribute(name))) || 1, 1), 1000)
+
+/** The number of columns that the cells of a table take, merged cells included. */
+function columnCount(table: Element): number {
+  let count = 0
+  for (const section of [table, ...Array.from(table.querySelectorAll(':scope > thead, :scope > tbody, :scope > tfoot'))]) {
+    let open: number[] = []
+    for (const row of Array.from(section.querySelectorAll(':scope > tr'))) {
+      let at = 0
+      for (const cell of Array.from(row.querySelectorAll(':scope > td, :scope > th'))) {
+        while (open[at] > 0) at++
+        const rows = cell.getAttribute('rowspan') === '0' ? Infinity : spanOf(cell, 'rowspan')
+        for (let left = spanOf(cell, 'colspan'); left > 0; left--) open[at++] = rows
+      }
+      count = Math.max(count, at)
+      open = Array.from(open, left => (left ?? 0) - 1)
+    }
+  }
+  return count
+}
 
 /**
  * A browser copies the percent width of a column as the pixels it had on the page. Where every column has
@@ -127,27 +172,27 @@ const PIXEL_WIDTH = /(?:^|;)\s*width\s*:\s*([\d.]+)px\s*(?:;|$)/i
  */
 function percentColumns(body: HTMLElement): void {
   for (const table of Array.from(body.querySelectorAll('table'))) {
-    const written = Array.from(table.querySelectorAll(':scope > colgroup > col'))
-    for (const column of written) {
+    const pixels: number[] = []
+    for (const column of Array.from(table.querySelectorAll(':scope > colgroup > col'))) {
       const width = column.getAttribute('width') ?? ''
       if (/^[\d.]+%$/.test(width) && !column.hasAttribute('style')) column.setAttribute('style', `width: ${width}`)
-    }
-    const columns = written.map(column => ({
-      column, pixels: Number(PIXEL_WIDTH.exec(column.getAttribute('style') ?? '')?.[1] ?? 0),
-      span: Math.min(Math.max(Math.trunc(Number(column.getAttribute('span'))) || 1, 1), 1000),
-    }))
-    const total = columns.reduce((sum, { pixels }) => sum + pixels, 0)
-    // The copied width of a <col span> is that of all its columns together.
-    const tenths = columns.map(({ pixels, span }) => Math.round(pixels / span / total * 1000))
-    if (!tenths.length || !tenths.every(share => share > 0)) continue
-    const widest = tenths.indexOf(Math.max(...tenths))
-    const over = columns.reduce((sum, { span }, at) => sum + span * tenths[at], 0) - 1000
-    if (over > 0) tenths[widest] -= Math.ceil(over / columns[widest].span)
-    for (const [at, { column, span }] of columns.entries()) {
-      column.setAttribute('style', `width: ${tenths[at] / 10}%`)
+      const span = spanOf(column, 'span')
+      // The copied pixels of a <col span> are those of all its columns together.
+      const own = Number(PIXEL_WIDTH.exec(column.getAttribute('style') ?? '')?.[1] ?? 0) / span
+      for (let left = span; left > 0; left--) pixels.push(own)
       // The importer reads one column per <col>.
       column.removeAttribute('span')
-      column.replaceWith(...Array.from({ length: span }, () => column.cloneNode()))
+      if (span > 1) column.replaceWith(...Array.from({ length: span }, () => column.cloneNode()))
+    }
+    if (!pixels.length || !pixels.every(width => width > 0) || pixels.length < columnCount(table)) continue
+    const total = pixels.reduce((sum, width) => sum + width, 0)
+    const tenths = pixels.map(width => Math.round(width / total * 1000))
+    const over = Math.max(tenths.reduce((sum, share) => sum + share, 0) - 1000, 0)
+    const widest = [...tenths.keys()].sort((a, b) => tenths[b] - tenths[a])
+    for (const at of widest.slice(0, over)) tenths[at]--
+    if (!tenths.every(share => share > 0)) continue
+    for (const [at, column] of Array.from(table.querySelectorAll(':scope > colgroup > col')).entries()) {
+      column.setAttribute('style', `width: ${tenths[at] / 10}%`)
     }
   }
 }

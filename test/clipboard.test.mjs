@@ -310,6 +310,18 @@ test('a table copied from Chrome keeps the percent widths of its columns', () =>
   assert.equal(paste('<col style="width: 415.797px;"><col>', 2), '| a | a |')
   assert.equal(paste('<col style="min-width: 70px;"><col style="min-width: 30px;">', 2), '| a | a |')
   assert.equal(paste('<col><col>', 2), '| a | a |')
+  assert.equal(paste('<col span="2" width="30%"><col width="40%">', 3), '{widths=30,30,40}')
+  assert.equal(paste(pixels(200), 3), '| a | a | a |', 'a column without a <col>')
+  const merged = rows => pasteHtmlSource(`<table><colgroup>${pixels(100, 300)}</colgroup><tbody>${rows}</tbody></table>`, 'plain').split('\n')[0]
+  assert.equal(merged('<tr><td colspan="2">a</td></tr><tr><td>b</td><td>c</td></tr>'), '{widths=25,75}')
+  assert.equal(merged('<tr><td rowspan="2">a</td><td>b</td></tr><tr><td>c</td></tr>'), '{widths=25,75}')
+  assert.doesNotMatch(merged('<tr><td rowspan="2">a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr>'), /widths/)
+  for (const count of [48, 64]) {
+    const shares = paste(pixels(...Array(count).fill(20)), count).slice('{widths='.length, -1).split(',').map(Number)
+    assert.equal(shares.length, count)
+    assert.ok(Math.max(...shares) - Math.min(...shares) < 0.11, `${count} equal columns: ${shares}`)
+    assert.equal(Math.round(shares.reduce((a, b) => a + b) * 10), 1000)
+  }
 })
 
 test('a paragraph of only inline code copied from Chrome keeps its code mark', () => {
@@ -320,6 +332,10 @@ test('a paragraph of only inline code copied from Chrome keeps its code mark', (
   assert.equal(paste(span('a*b*', 'font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: break-spaces;')), '`a*b*`\n')
   assert.equal(paste(span('x', 'font-family: monospace; font-weight: 700;')), '*`x`*\n')
   assert.equal(paste(span('x') + span(' y')), '`x y`\n', 'code with coloured parts')
+  assert.equal(paste(span('let') + ' ' + span('x')), '`let x`\n', 'a space between coloured parts')
+  const bold = span('x', 'font-family: monospace; font-weight: 700;')
+  assert.equal(paste(bold + span('y')), '*`x`*`y`\n', 'parts with their own marks')
+  assert.equal(paste(bold + ' ' + span('y', 'font-family: monospace;') + span('z')), '*`x`* `yz`\n')
   assert.equal(paste(span('words', 'font-family: Arial; white-space: normal;')), 'words\n')
   assert.equal(paste(span('let x', 'font-family: monospace; white-space: pre;')), 'let x\n', 'part of a code block')
   assert.equal(paste(`${span('x')} and ${span('y')}`), 'x and y\n')
