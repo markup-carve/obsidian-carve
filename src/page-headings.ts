@@ -1,5 +1,5 @@
 import { EMBED_BODY } from './footnote-hover.js'
-import { headingByText, type CarveHeading } from './metadata.js'
+import { headingByText, headingsByText, type CarveHeading } from './metadata.js'
 import { choosePanel } from './reading-decorate.js'
 import { HEADING_ATTRIBUTE, safeDecodeURIComponent } from './render.js'
 
@@ -33,27 +33,21 @@ export function fragmentTarget(root: ParentNode, link: Element, embed = link.clo
   return name ? pageElement(root, name, embed) ?? headingByText(pageHeadings(root, embed, embed ? [] : known), name)?.item ?? null : null
 }
 
-/** Points each `#fragment` link that names a heading by its text at the id of that heading, for a page in which the browser follows the links. */
-export function linkHeadingsById(root: ParentNode, known: readonly CarveHeading[] = []): void {
+/** Points each `#fragment` link that names a heading by its text at the id of that heading, for a page in which the browser follows the links. `known` is asked only where the note has such a link. */
+export function linkHeadingsById(root: ParentNode, known: () => readonly CarveHeading[]): void {
   const idsIn = new Map<Element | null, Set<string>>()
   for (const item of Array.from(root.querySelectorAll('[id]'))) {
     const embed = item.closest(EMBED_BODY)
     idsIn.set(embed, (idsIn.get(embed) ?? new Set<string>()).add(item.id))
   }
-  const headingsIn = new Map<Element | null, { all: PageHeading[]; found: Map<string, string | undefined> }>()
+  const headingsIn = new Map<Element | null, (name: string) => PageHeading | undefined>()
   for (const link of Array.from(root.querySelectorAll('a[href^="#"]'))) {
     const embed = link.closest(EMBED_BODY)
     const name = safeDecodeURIComponent((link.getAttribute('href') ?? '').slice(1))
     if (!name || idsIn.get(embed)?.has(name)) continue
-    let headings = headingsIn.get(embed)
-    if (!headings) {
-      const all = pageHeadings(embed ?? root, embed, embed ? [] : known)
-      // The first heading of a text wins, as in `headingByText`, which then looks for the other spellings.
-      headings = { all, found: new Map(all.map(({ text, id }): [string, string] => [text, id]).reverse()) }
-      headingsIn.set(embed, headings)
-    }
-    if (!headings.found.has(name)) headings.found.set(name, headingByText(headings.all, name)?.id)
-    const id = headings.found.get(name)
+    const heading = headingsIn.get(embed) ?? headingsByText(pageHeadings(embed ?? root, embed, embed ? [] : known()))
+    headingsIn.set(embed, heading)
+    const id = heading(name)?.id
     if (id) link.setAttribute('href', `#${encodeURIComponent(id)}`)
   }
 }

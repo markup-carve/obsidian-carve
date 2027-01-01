@@ -902,7 +902,7 @@ export class CarveView extends TextFileView implements HoverParent {
     if (!expansion) claimRenderedOrigins(article, this.file?.path ?? '')
     decorateCallouts(article, setIcon)
     await this.resolveEmbeds(article, this.file?.path ?? '', 0)
-    linkHeadingsById(article, expansion ? headingsFromDocument(expansion.doc) : extractMetadata(source).headings)
+    linkHeadingsById(article, () => expansion ? headingsFromDocument(expansion.doc) : extractMetadata(source).headings)
     separateEmbedIds(article)
     staticSwitchers(article)
     try { await decorateRich(article, { loadMathJax, renderMath: exportMath, finishRenderMath, loadMermaid }) } catch (error) { console.error('Carve: rich export', error) }
