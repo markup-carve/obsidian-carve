@@ -362,6 +362,7 @@ test('a line break inside code is a space and keeps the code mark', () => {
   // As Chrome copies it, without the <code>.
   const span = (text, style = '') => `<span style="font-family: monospace; white-space: normal; ${style}">${text}</span>`
   assert.equal(paste(`${span('a')}<br style="font-family: monospace;">${span('b')}`), '`a b`\n')
+  assert.match(paste(`<br>${span('x')}<br>`), /^\\\n`x`\n$/, 'a break in front stays')
   assert.equal(paste(span('a<br>b')), '`a b`\n')
   assert.equal(paste(`${span('a')}<br class="Apple-interchange-newline">`), '`a`\n')
   assert.equal(paste(`${span('a', 'font-weight: 700;')}<br>${span('b')}`), '*`a`* `b`\n')

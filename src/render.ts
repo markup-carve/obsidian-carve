@@ -290,6 +290,8 @@ export function rewriteLegacyForRendering(source: string, base = ''): string {
  * against this instead of the open file's own path.
  */
 export const ORIGIN_ATTRIBUTE = 'data-carve-origin'
+/** The note a slide link named before it led to a slide; a click for a new tab opens it. */
+export const NOTE_ATTRIBUTE = 'data-carve-note'
 
 /**
  * True when `destination` is resolved against the folder of the file that

@@ -115,9 +115,9 @@ function markCopiedCode(body: HTMLElement): void {
     return tagName === 'SPAN' && Array.from(children).every(child => child.tagName === 'BR') && MONOSPACE.test(style) && !/white-space\s*:\s*pre\b/i.test(style)
   })) return
   // Chrome ends a copy with a break that is no part of it; a break in code is a space (C2-M-022).
-  while (copied[copied.length - 1].tagName === 'BR') copied.pop()?.remove()
-  while (copied[0].tagName === 'BR') copied.shift()?.remove()
-  for (const br of Array.from(body.querySelectorAll('br'))) br.replaceWith(' ')
+  if (copied[copied.length - 1].tagName === 'BR') copied.pop()?.remove()
+  const inside = copied.slice(copied.indexOf(spans[0]), copied.indexOf(spans[spans.length - 1]))
+  for (const br of [...inside.filter(child => child.tagName === 'BR'), ...spans.flatMap(span => Array.from(span.querySelectorAll('br')))]) br.replaceWith(' ')
   body.normalize()
   let code: HTMLElement | undefined
   let marks = ''

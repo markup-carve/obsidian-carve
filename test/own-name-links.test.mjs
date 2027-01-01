@@ -84,4 +84,34 @@ test('a slide link that names its own note goes to the slide', async () => {
   const slides = host.plugin.app.workspace.getLeavesOfType('carve-present')[0].view
   click(slides.contentEl.querySelector('a.carve-wikilink'))
   assert.deepEqual(slides.deck.shown, [2])
+  const opened = []
+  host.plugin.openWikiLink = async (target) => { opened.push(target) }
+  click(slides.contentEl.querySelector('a.carve-wikilink'), { ctrlKey: true })
+  assert.deepEqual([slides.deck.shown, opened], [[2], ['note#Two%20words']], 'a new tab opens the note')
+})
+
+test('the path of a link decides whether it names its own note', async () => {
+  const text = '= Here\n\n[dot](./note.crv#Here) [[./note#Here|wiki]] [up](../y/note.crv#Here) [[y/note#Here|other]]\n'
+  const host = await loadPlugin({ 'x/note.crv': text, 'y/note.crv': '= Here\n', 'a b.crv': '= Here\n\n[own](a%20b.crv#Here) [other](a%2520b.crv#Here)\n', 'a%20b.crv': '= Here\n' })
+  const local = async (path) => {
+    await (await host.open(path)).exportHtml()
+    const page = new DOMParser().parseFromString(host.texts.get(path.replace('.crv', '.html')), 'text/html')
+    return links(page).filter((link) => link.getAttribute('href') === '#Here').map((link) => link.textContent)
+  }
+  assert.deepEqual(await local('x/note.crv'), ['dot', 'wiki'])
+  assert.deepEqual(await local('a b.crv'), ['own'])
+})
+
+test('an embed in a footnote preview leads to its own heading', async () => {
+  const host = await loadPlugin({ 'note.crv': 'x[^a]\n\n[^a]: ![[child]]\n', 'child.crv': '= Here\n\n[[child#Here|own]]\n' })
+  const view = await host.open('note.crv')
+  const jumps = [], opened = []
+  window.Element.prototype.scrollIntoView = function () { jumps.push((this.matches('section') ? this.firstElementChild : this).textContent) }
+  host.plugin.openWikiLink = async (target) => { opened.push(target) }
+  await view.setState({ mode: 'preview' }, {})
+  await wait(20)
+  const page = view.contentEl.querySelector('.carve-document')
+  view.hoverFootnote({ relatedTarget: null }, page.querySelector('a[role="doc-noteref"]'))
+  click(view.hoverPending.hoverEl.querySelector('a.carve-wikilink'))
+  assert.deepEqual([jumps, opened], [['Here'], []])
 })

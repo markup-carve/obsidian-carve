@@ -10,7 +10,8 @@ import { safeDecodeURIComponent } from './render.js'
  */
 export const EMBED_BODY = '.carve-embed-body'
 
-export function footnoteBody(root: ParentNode, reference: Element): DocumentFragment | null {
+/** `copied` gets each embedded note and its copy. */
+export function footnoteBody(root: ParentNode, reference: Element, copied?: (embed: Element, copy: Element) => void): DocumentFragment | null {
   const href = reference.getAttribute('href') ?? ''
   if (!href.startsWith('#') || href.length < 2) return null
   const id = safeDecodeURIComponent(href.slice(1))
@@ -20,6 +21,8 @@ export function footnoteBody(root: ParentNode, reference: Element): DocumentFrag
   if (!note) return null
   const body = note.ownerDocument.adoptNode(createFragment())
   for (const child of Array.from(note.childNodes)) body.append(child.cloneNode(true))
+  const copies = body.querySelectorAll('.carve-embedded-note')
+  Array.from(note.querySelectorAll('.carve-embedded-note')).forEach((embed, at) => copied?.(embed, copies[at]))
   for (const backlink of Array.from(body.querySelectorAll('a[role="doc-backlink"]'))) backlink.remove()
   // A clone has no listeners: the caller adds copy buttons again, and a task box here would toggle nothing.
   for (const button of Array.from(body.querySelectorAll('.copy-code-button'))) button.remove()

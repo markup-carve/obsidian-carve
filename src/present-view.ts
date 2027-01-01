@@ -1,6 +1,7 @@
 import { ItemView, TFile, debounce, type ViewStateResult } from 'obsidian'
 import Reveal from 'reveal.js'
 import revealCss from 'reveal.js/reveal.css'
+import { NOTE_ATTRIBUTE } from './render'
 import { linkedSlide, splitSlides } from './slides'
 
 export const CARVE_PRESENT_VIEW_TYPE = 'carve-present'
@@ -72,6 +73,7 @@ export class CarvePresentView extends ItemView {
     // reveal resolves `#id` against the main window's document, which a popout does not share.
     slides.addEventListener('click', (event) => {
       const link = (event.target as Element | null)?.closest?.('a[href^="#"]')
+      if ((event.ctrlKey || event.metaKey) && link?.hasAttribute(NOTE_ATTRIBUTE)) return
       const slide = link ? linkedSlide(slides, link) : null
       if (!slide) return
       event.preventDefault()
