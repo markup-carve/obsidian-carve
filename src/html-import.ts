@@ -100,6 +100,39 @@ function relinkFootnotes(body: HTMLElement): void {
   }
 }
 
+const PIXEL_WIDTH = /(?:^|;)\s*width\s*:\s*([\d.]+)px\s*(?:;|$)/i
+
+/**
+ * A browser copies the percent width of a column as the pixels it had on the page. Where every column has
+ * such a width, each gets its share back, rounded to tenths that add up to 100 at most.
+ */
+function percentColumns(body: HTMLElement): void {
+  for (const table of Array.from(body.querySelectorAll('table'))) {
+    const written = Array.from(table.querySelectorAll(':scope > colgroup > col'))
+    for (const column of written) {
+      const width = column.getAttribute('width') ?? ''
+      if (/^[\d.]+%$/.test(width) && !column.hasAttribute('style')) column.setAttribute('style', `width: ${width}`)
+    }
+    const columns = written.map(column => ({
+      column, pixels: Number(PIXEL_WIDTH.exec(column.getAttribute('style') ?? '')?.[1] ?? 0),
+      span: Math.min(Math.max(Math.trunc(Number(column.getAttribute('span'))) || 1, 1), 1000),
+    }))
+    const total = columns.reduce((sum, { pixels }) => sum + pixels, 0)
+    // The copied width of a <col span> is that of all its columns together.
+    const tenths = columns.map(({ pixels, span }) => Math.round(pixels / span / total * 1000))
+    if (!tenths.length || !tenths.every(share => share > 0)) continue
+    const widest = tenths.indexOf(Math.max(...tenths))
+    const over = columns.reduce((sum, { span }, at) => sum + span * tenths[at], 0) - 1000
+    if (over > 0) tenths[widest] -= Math.ceil(over / columns[widest].span)
+    for (const [at, { column, span }] of columns.entries()) {
+      column.setAttribute('style', `width: ${tenths[at] / 10}%`)
+      // The importer reads one column per <col>.
+      column.removeAttribute('span')
+      column.replaceWith(...Array.from({ length: span }, () => column.cloneNode()))
+    }
+  }
+}
+
 export function pasteHtmlSource(html: string, plain: string): string {
   if (!html) return plain
   try {
@@ -122,6 +155,7 @@ export function pasteHtmlSource(html: string, plain: string): string {
       wrapper.replaceWith(...Array.from(wrapper.childNodes))
     }
     relinkFootnotes(body)
+    percentColumns(body)
     // The importer drops a <br> inside <pre>, which would join the lines.
     for (const br of Array.from(body.querySelectorAll('pre br'))) br.replaceWith('\n')
     const { tree } = importDocument(body.innerHTML, { from: 'html', rawHtml: false })

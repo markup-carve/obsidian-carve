@@ -294,6 +294,24 @@ test('a browser copy loses its computed styles and keeps its formatting', () => 
   assert.equal(paste('<pre>a<br title="x > y">b</pre><p>text</p>'), '```\na\nb\n```\n\ntext')
 })
 
+test('a table copied from Chrome keeps the percent widths of its columns', () => {
+  globalThis.DOMParser = obsidianDomParser()
+  // Chrome writes the width that each column had on the page, for a <col span> the sum of its columns.
+  const paste = (columns, cells, table = '') => pasteHtmlSource(`<table style="white-space: normal; ${table}"><colgroup>${columns}</colgroup><tbody><tr>${'<td>a</td>'.repeat(cells)}</tr></tbody></table>`, 'plain').split('\n')[0]
+  const pixels = (...widths) => widths.map(width => `<col style="width: ${width}px;">`).join('')
+  assert.equal(paste(pixels(415.797, 178.203), 2, 'width: 600px;'), '{widths=70,30}')
+  assert.equal(paste(pixels(29.5625, 12.6719), 2), '{widths=70,30}')
+  assert.equal(paste(pixels(86.75, 607.25), 2), '{widths=12.5,87.5}')
+  assert.equal(paste(pixels(197.656, 197.656, 197.688), 3), '{widths=33.3,33.3,33.3}')
+  assert.equal(paste('<col span="2" style="width: 357.188px;"><col style="width: 236.812px;">', 3), '{widths=30.1,30.1,39.8}')
+  assert.equal(paste('<col style="width: 70%"><col style="width: 30%">', 2), '{widths=70,30}')
+  assert.equal(paste('<col width="70%"><col width="30%">', 2), '{widths=70,30}')
+  // A share needs the width of every column.
+  assert.equal(paste('<col style="width: 415.797px;"><col>', 2), '| a | a |')
+  assert.equal(paste('<col style="min-width: 70px;"><col style="min-width: 30px;">', 2), '| a | a |')
+  assert.equal(paste('<col><col>', 2), '| a | a |')
+})
+
 test('a footnote reference that the browser copied with its full URL keeps its note', () => {
   globalThis.DOMParser = obsidianDomParser()
   const paste = html => pasteHtmlSource(html, 'plain')
