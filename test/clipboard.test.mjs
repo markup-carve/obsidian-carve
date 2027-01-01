@@ -315,10 +315,12 @@ test('a table copied from Chrome keeps the percent widths of its columns', () =>
   const merged = rows => pasteHtmlSource(`<table><colgroup>${pixels(100, 300)}</colgroup><tbody>${rows}</tbody></table>`, 'plain').split('\n')[0]
   assert.equal(merged('<tr><td colspan="2">a</td></tr><tr><td>b</td><td>c</td></tr>'), '{widths=25,75}')
   assert.equal(merged('<tr><td rowspan="2">a</td><td>b</td></tr><tr><td>c</td></tr>'), '{widths=25,75}')
+  assert.doesNotMatch(merged('<tr><td rowspan="00">a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr>'), /widths/)
   assert.doesNotMatch(merged('<tr><td rowspan="2">a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr>'), /widths/)
   assert.equal(paste('<col span="3" width="33.34%">', 3), '{widths=33.3,33.3,33.3}')
   assert.equal(paste('<col width="40%"><col width="60%"><col width="100%">', 2), '{widths=40,60}')
   assert.equal(paste(pixels(100, 300, 400), 2), '{widths=25,75}')
+  assert.equal(paste('<col width="50%"><col width="50.001%">', 2), '{widths=50,50}')
   const exact = [...Array(48).fill('2.04'), '2.08']
   assert.equal(paste(exact.map(width => `<col width="${width}%">`).join(''), 49), `{widths=${exact}}`)
   assert.equal(paste(pixels(1500, 1, 1, 1, 1, 1, 1, 1), 8), '{widths=99.3,0.1,0.1,0.1,0.1,0.1,0.1,0.1}')

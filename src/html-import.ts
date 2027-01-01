@@ -135,8 +135,8 @@ function markCopiedCode(body: HTMLElement): void {
 const PIXEL_WIDTH = /(?:^|;)\s*width\s*:\s*([\d.]+)px\s*(?:;|$)/i
 const PERCENT_WIDTH = /(?:^|;)\s*width\s*:\s*([\d.]+)%\s*(?:;|$)/i
 
-const spanOf = (element: Element, name: string): number =>
-  Math.min(Math.max(Math.trunc(Number(element.getAttribute(name))) || 1, 1), 1000)
+const spanOf = (element: Element, name: string, most = 1000): number =>
+  Math.min(Math.max(Math.trunc(Number(element.getAttribute(name))) || 1, 1), most)
 
 /** The number of columns that the cells of a table take, merged cells included. */
 function columnCount(table: Element): number {
@@ -147,7 +147,7 @@ function columnCount(table: Element): number {
       let at = 0
       for (const cell of Array.from(row.querySelectorAll(':scope > td, :scope > th'))) {
         while (open[at] > 0) at++
-        const rows = cell.getAttribute('rowspan') === '0' ? Infinity : spanOf(cell, 'rowspan')
+        const rows = /^0+$/.test(cell.getAttribute('rowspan') ?? '') ? Infinity : spanOf(cell, 'rowspan', 65534)
         for (let left = spanOf(cell, 'colspan'); left > 0; left--) open[at++] = rows
       }
       count = Math.max(count, at)
@@ -199,7 +199,7 @@ function percentColumns(body: HTMLElement): void {
     const count = columnCount(table)
     const used = [pixels, percents].map(list => list.slice(0, count))
     // The sum of decimal shares can lie just above 100.
-    const tooWide = used[1].reduce((sum, width) => sum + width, 0) > 100.001
+    const tooWide = used[1].reduce((sum, width) => sum + width, 0) > 100.000001
     const widths = [used[0], tooWide ? used[1] : []].find(list => list.length === count && list.every(width => width > 0))
     const columns = Array.from(table.querySelectorAll(':scope > colgroup > col'))
     for (const [at, share] of (widths && columnShares(widths) || []).entries()) {
