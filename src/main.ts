@@ -365,12 +365,12 @@ export default class CarvePlugin extends Plugin {
   openWikiLink(target: string, sourcePath: string, newTab: boolean): Promise<void> {
     const clean = safeDecodeURIComponent(target)
     if (clean.startsWith('#')) return this.app.workspace.openLinkText(clean, sourcePath, newTab)
-    const existing = this.resolveWiki(clean, sourcePath)
+    const existing = this.resolveWiki(target, sourcePath)
     const parent = this.app.fileManager.getNewFileParent(sourcePath).path
     const path = missingWikiPath(clean, sourcePath, parent)
     if (existing || !path) return this.app.workspace.openLinkText(withCrvExtension(clean), sourcePath, newTab)
     this.noteQueue = this.noteQueue.then(async () => {
-      const current = this.resolveWiki(clean, sourcePath)
+      const current = this.resolveWiki(target, sourcePath)
       if (current) { await this.app.workspace.openLinkText(withCrvExtension(clean), sourcePath, newTab); return }
       await this.createNoteAt(path, newTab)
     }).catch((error: unknown) => { console.error('Carve: create linked note', error); new Notice('Carve: could not create the linked note.') })
@@ -586,8 +586,8 @@ export default class CarvePlugin extends Plugin {
   /** A file appeared, vanished or moved, so links to it may have changed state. */
   private refreshLinks(): void { for (const leaf of this.app.workspace.getLeavesOfType(CARVE_VIEW_TYPE)) if (leaf.view instanceof CarveView) leaf.view.refreshLinks() }
   resolveWiki(target: string, sourcePath: string, names?: Map<string, TFile | null>): TFile | null {
-    const clean = safeDecodeURIComponent(target.split('#', 1)[0] ?? '')
-    return /\.[a-z0-9]+$/i.test(clean) && !/\.crv$/i.test(clean) ? this.app.metadataCache.getFirstLinkpathDest(clean, sourcePath) : this.resolveCarve(clean, sourcePath, names)
+    const clean = safeDecodeURIComponent(target).split('#', 1)[0] ?? ''
+    return /\.[a-z0-9]+$/i.test(clean) && !/\.crv$/i.test(clean) ? this.app.metadataCache.getFirstLinkpathDest(clean, sourcePath) : this.findCarve(clean, sourcePath, names)
   }
   async openCarve(path: string, offset?: number): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(normalizePath(path))
@@ -626,7 +626,11 @@ export default class CarvePlugin extends Plugin {
   }
   /** `names` keeps the vault scan for a basename while many targets are resolved in one go. */
   resolveCarve(target: string, sourcePath: string, names?: Map<string, TFile | null>): TFile | null {
-    const clean = safeDecodeURIComponent(target.split('#', 1)[0] ?? ''); const wanted = withCrvExtension(clean)
+    return this.findCarve(safeDecodeURIComponent(target).split('#', 1)[0] ?? '', sourcePath, names)
+  }
+  /** `clean` is a decoded path: a second decoding would turn a name that holds `%20` into another one. */
+  private findCarve(clean: string, sourcePath: string, names?: Map<string, TFile | null>): TFile | null {
+    const wanted = withCrvExtension(clean)
     for (const candidate of linkCandidates(wanted, sourcePath)) { const file = this.app.vault.getAbstractFileByPath(candidate); if (file instanceof TFile) return file }
     if (wanted.startsWith('/')) return null
     const basename = wanted.split('/').at(-1)?.toLocaleLowerCase() ?? ''

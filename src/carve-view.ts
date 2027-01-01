@@ -6,7 +6,7 @@ import { forEachDiagnostic, linter, openLintPanel } from '@codemirror/lint'
 import { parse, type Diagnostic } from '@markup-carve/carve'
 import { FuzzySuggestModal, HoverPopover, Menu, Modal, Notice, Platform, TFile, TextFileView, WorkspaceLeaf, setIcon, sanitizeHTMLToDom, finishRenderMath, loadMathJax, loadMermaid, normalizePath, prepareFuzzySearch, renderMath, type App, type HoverParent } from 'obsidian'
 import { blocksFromDocument, extractMetadata, frontmatterOf, headingByText, headingsFromDocument, straightQuotes, withCrvExtension, type CarveHeading, type CarveMetadata } from './metadata'
-import { NOTE_ATTRIBUTE, ORIGIN_ATTRIBUTE, claimRenderedOrigins, originAt, previewExtensions, renderCarve, safeDecodeURIComponent } from './render'
+import { ORIGIN_ATTRIBUTE, slideNotes, claimRenderedOrigins, originAt, previewExtensions, renderCarve, safeDecodeURIComponent } from './render'
 import { embedFragment, renderCarveSection } from './embed-section'
 import { refreshQueries, renderQueries } from './query'
 import type { IndexChange } from './indexer'
@@ -829,7 +829,7 @@ export class CarveView extends TextFileView implements HoverParent {
       // The deck follows `#fragment` links only.
       linkHeadingsById(article, () => expansion ? headingsFromDocument(expansion.doc) : extractMetadata(source).headings, (link) => {
         const fragment = this.ownFragment(link, file.path)
-        if (fragment) link.setAttribute(NOTE_ATTRIBUTE, link.getAttribute('href') ?? '')
+        if (fragment) slideNotes.set(link, link.getAttribute('href') ?? '')
         return fragment
       })
       return article
@@ -922,7 +922,7 @@ export class CarveView extends TextFileView implements HoverParent {
       const [written] = href.split(/[?#]/, 1)
       const suffix = href.slice(written.length)
       const decoded = safeDecodeURIComponent(written)
-      const target = this.plugin.resolveWiki(decoded, origin) ?? this.app.metadataCache.getFirstLinkpathDest(decoded, origin)
+      const target = this.plugin.resolveWiki(written, origin) ?? this.app.metadataCache.getFirstLinkpathDest(decoded, origin)
       const path = target?.path ?? resolveVaultPath(decoded, origin)
       if (path) link.setAttribute('href', `${encodePathHref(relativeHref(exportPath, path))}${suffix}`)
     }
@@ -1205,12 +1205,7 @@ export class CarveView extends TextFileView implements HoverParent {
     if (!name || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(name)) return null
     const embed = place.closest('.carve-embedded-note')
     const own = embed ? this.embedPaths.get(embed) : page
-    if (own === undefined) return null
-    const origin = link.getAttribute(ORIGIN_ATTRIBUTE) ?? page
-    // `resolveWiki` keeps `./` and decodes twice, so the file the path names comes first.
-    const path = resolveVaultPath(withCrvExtension(safeDecodeURIComponent(name)), origin)
-    const named = path ? this.app.vault.getAbstractFileByPath(path) : null
-    return (named ?? this.plugin.resolveWiki(name, origin))?.path === own ? fragment : null
+    return own !== undefined && this.plugin.resolveWiki(name, link.getAttribute(ORIGIN_ATTRIBUTE) ?? page)?.path === own ? fragment : null
   }
 
   /** `reference` is the footnote reference whose note `root` shows; its `#fragment` links lead into the page. `page` is the note that `root` shows when that is not the open one. */
@@ -1228,7 +1223,10 @@ export class CarveView extends TextFileView implements HoverParent {
         return
       }
       const newTab = event.ctrlKey || event.metaKey
-      const href = (newTab ? anchor.getAttribute(NOTE_ATTRIBUTE) : null) ?? anchor.getAttribute('href')
+      const note = newTab ? slideNotes.get(anchor) : undefined
+      // Reveal would follow the `#fragment` that the link has now.
+      if (note !== undefined) event.stopImmediatePropagation()
+      const href = note ?? anchor.getAttribute('href')
       const written = href !== null && href.length > 1 && href.startsWith('#')
       const noted = reference && !anchor.closest(EMBED_BODY) ? reference : undefined
       const fragment = written ? href : newTab ? null : this.ownFragment(anchor, page ?? this.file?.path ?? '', noted)
@@ -1268,7 +1266,7 @@ export class CarveView extends TextFileView implements HoverParent {
 
   private markUnresolved(root: HTMLElement): void {
     for (const link of Array.from(root.querySelectorAll<HTMLAnchorElement>('a.carve-wikilink'))) {
-      const target = safeDecodeURIComponent(link.getAttribute('href') ?? '')
+      const target = link.getAttribute('href') ?? ''
       link.addClass('internal-link')
       link.toggleClass('is-unresolved', !target.startsWith('#') && this.plugin.resolveWiki(target, link.getAttribute(ORIGIN_ATTRIBUTE) ?? this.file?.path ?? '') === null)
     }
@@ -1284,7 +1282,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const raw = targetEl.dataset.carveTarget ?? targetEl.getAttribute('href') ?? ''
     const linktext = safeDecodeURIComponent(raw)
     const sourcePath = targetEl.getAttribute(ORIGIN_ATTRIBUTE) ?? this.file?.path ?? ''
-    const file = this.plugin.resolveWiki(linktext, sourcePath)
+    const file = this.plugin.resolveWiki(raw, sourcePath)
     if (file?.extension === 'crv') {
       if (!(event.ctrlKey || event.metaKey)) return
       // Obsidian moves a popover into `hoverPopover` when it shows, hiding the one already there; setting it here would hide this one.

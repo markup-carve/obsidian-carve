@@ -88,6 +88,10 @@ test('a slide link that names its own note goes to the slide', async () => {
   host.plugin.openWikiLink = async (target) => { opened.push(target) }
   click(slides.contentEl.querySelector('a.carve-wikilink'), { ctrlKey: true })
   assert.deepEqual([slides.deck.shown, opened], [[2], ['note#Two%20words']], 'a new tab opens the note')
+  const reveal = []
+  slides.contentEl.querySelector('.slides').addEventListener('click', () => reveal.push('followed'))
+  click(slides.contentEl.querySelector('a.carve-wikilink'), { ctrlKey: true })
+  assert.deepEqual(reveal, [], 'the deck does not follow it')
 })
 
 test('the path of a link decides whether it names its own note', async () => {
@@ -96,10 +100,10 @@ test('the path of a link decides whether it names its own note', async () => {
   const local = async (path) => {
     await (await host.open(path)).exportHtml()
     const page = new DOMParser().parseFromString(host.texts.get(path.replace('.crv', '.html')), 'text/html')
-    return links(page).filter((link) => link.getAttribute('href') === '#Here').map((link) => link.textContent)
+    return Object.fromEntries(links(page).map((link) => [link.textContent, link.getAttribute('href')]))
   }
-  assert.deepEqual(await local('x/note.crv'), ['dot', 'wiki'])
-  assert.deepEqual(await local('a b.crv'), ['own'])
+  assert.deepEqual(await local('x/note.crv'), { dot: '#Here', wiki: '#Here', up: '../y/note.crv#Here', other: '../y/note.crv#Here' })
+  assert.deepEqual(await local('a b.crv'), { own: '#Here', other: 'a%2520b.crv#Here' })
 })
 
 test('an embed in a footnote preview leads to its own heading', async () => {
