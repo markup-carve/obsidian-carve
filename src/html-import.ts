@@ -116,7 +116,8 @@ function markCopiedCode(body: HTMLElement): void {
   let code: HTMLElement | undefined
   let marks = ''
   for (const span of spans) {
-    const own = copiedMarks(span)
+    const style = span.getAttribute('style') ?? ''
+    const own = STYLED_MARKS.filter(([, pattern]) => pattern.test(style)).join()
     if (!code || own !== marks) {
       code = body.ownerDocument.createElement('code')
       code.textContent = span.textContent
@@ -131,18 +132,8 @@ function markCopiedCode(body: HTMLElement): void {
   }
 }
 
-/** The marks that the importer reads from the style of a copied span. */
-function copiedMarks(span: Element): string {
-  const style = (span.getAttribute('style') ?? '').toLowerCase()
-  const value = (name: string) => new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]*)`).exec(style)?.[1].trim() ?? ''
-  const weight = value('font-weight')
-  return [
-    weight === 'bold' || Number(weight) >= 600, /^(?:italic|oblique)/.test(value('font-style')),
-    value('text-decoration(?:-line)?').replace(/\b(?:none|initial)\b.*/, ''), value('vertical-align').replace('baseline', ''),
-  ].join('|')
-}
-
 const PIXEL_WIDTH = /(?:^|;)\s*width\s*:\s*([\d.]+)px\s*(?:;|$)/i
+const PERCENT_WIDTH = /(?:^|;)\s*width\s*:\s*([\d.]+)%\s*(?:;|$)/i
 
 const spanOf = (element: Element, name: string): number =>
   Math.min(Math.max(Math.trunc(Number(element.getAttribute(name))) || 1, 1), 1000)
@@ -166,33 +157,49 @@ function columnCount(table: Element): number {
   return count
 }
 
+/** The share of each column in tenths of a percent, 1000 together at most; nothing where a column would get none. */
+function columnShares(widths: number[]): number[] | undefined {
+  const total = widths.reduce((sum, width) => sum + width, 0)
+  const tenths = widths.map(width => Math.round(width / total * 1000))
+  if (!tenths.every(share => share > 0) || tenths.length > 1000) return undefined
+  const widest = [...tenths.keys()].sort((a, b) => tenths[b] - tenths[a])
+  let over = tenths.reduce((sum, share) => sum + share, 0) - 1000
+  while (over > 0) {
+    for (const at of widest) {
+      if (over > 0 && tenths[at] > 1) { tenths[at]--; over-- }
+    }
+  }
+  return tenths
+}
+
 /**
  * A browser copies the percent width of a column as the pixels it had on the page. Where every column has
- * such a width, each gets its share back, rounded to tenths that add up to 100 at most.
+ * such a width, each gets its share back.
  */
 function percentColumns(body: HTMLElement): void {
   for (const table of Array.from(body.querySelectorAll('table'))) {
     const pixels: number[] = []
+    const percents: number[] = []
     for (const column of Array.from(table.querySelectorAll(':scope > colgroup > col'))) {
       const width = column.getAttribute('width') ?? ''
       if (/^[\d.]+%$/.test(width) && !column.hasAttribute('style')) column.setAttribute('style', `width: ${width}`)
+      const style = column.getAttribute('style') ?? ''
       const span = spanOf(column, 'span')
-      // The copied pixels of a <col span> are those of all its columns together.
-      const own = Number(PIXEL_WIDTH.exec(column.getAttribute('style') ?? '')?.[1] ?? 0) / span
-      for (let left = span; left > 0; left--) pixels.push(own)
+      for (let left = span; left > 0; left--) {
+        // The copied pixels of a <col span> are those of all its columns together, a percentage is that of each.
+        pixels.push(Number(PIXEL_WIDTH.exec(style)?.[1] ?? 0) / span)
+        percents.push(Number(PERCENT_WIDTH.exec(style)?.[1] ?? 0))
+      }
       // The importer reads one column per <col>.
       column.removeAttribute('span')
       if (span > 1) column.replaceWith(...Array.from({ length: span }, () => column.cloneNode()))
     }
-    if (!pixels.length || !pixels.every(width => width > 0) || pixels.length < columnCount(table)) continue
-    const total = pixels.reduce((sum, width) => sum + width, 0)
-    const tenths = pixels.map(width => Math.round(width / total * 1000))
-    const over = Math.max(tenths.reduce((sum, share) => sum + share, 0) - 1000, 0)
-    const widest = [...tenths.keys()].sort((a, b) => tenths[b] - tenths[a])
-    for (const at of widest.slice(0, over)) tenths[at]--
-    if (!tenths.every(share => share > 0)) continue
+    const tooWide = percents.reduce((sum, width) => sum + width, 0) > 100
+    const widths = [pixels, tooWide ? percents : []].find(list => list.length && list.every(width => width > 0))
+    const shares = widths && widths.length >= columnCount(table) ? columnShares(widths) : undefined
+    if (!shares) continue
     for (const [at, column] of Array.from(table.querySelectorAll(':scope > colgroup > col')).entries()) {
-      column.setAttribute('style', `width: ${tenths[at] / 10}%`)
+      column.setAttribute('style', `width: ${shares[at] / 10}%`)
     }
   }
 }

@@ -316,6 +316,8 @@ test('a table copied from Chrome keeps the percent widths of its columns', () =>
   assert.equal(merged('<tr><td colspan="2">a</td></tr><tr><td>b</td><td>c</td></tr>'), '{widths=25,75}')
   assert.equal(merged('<tr><td rowspan="2">a</td><td>b</td></tr><tr><td>c</td></tr>'), '{widths=25,75}')
   assert.doesNotMatch(merged('<tr><td rowspan="2">a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr>'), /widths/)
+  assert.equal(paste('<col span="3" width="33.34%">', 3), '{widths=33.3,33.3,33.3}')
+  assert.equal(paste(pixels(1500, 1, 1, 1, 1, 1, 1, 1), 8), '{widths=99.3,0.1,0.1,0.1,0.1,0.1,0.1,0.1}')
   for (const count of [48, 64]) {
     const shares = paste(pixels(...Array(count).fill(20)), count).slice('{widths='.length, -1).split(',').map(Number)
     assert.equal(shares.length, count)
@@ -334,6 +336,7 @@ test('a paragraph of only inline code copied from Chrome keeps its code mark', (
   assert.equal(paste(span('x') + span(' y')), '`x y`\n', 'code with coloured parts')
   assert.equal(paste(span('let') + ' ' + span('x')), '`let x`\n', 'a space between coloured parts')
   const bold = span('x', 'font-family: monospace; font-weight: 700;')
+  assert.equal(paste(span('a') + ' ' + span('b', 'font-family: monospace; font-weight: 700 !important;')), '`a` *`b`*\n')
   assert.equal(paste(bold + span('y')), '*`x`*`y`\n', 'parts with their own marks')
   assert.equal(paste(bold + ' ' + span('y', 'font-family: monospace;') + span('z')), '*`x`* `yz`\n')
   assert.equal(paste(span('words', 'font-family: Arial; white-space: normal;')), 'words\n')
