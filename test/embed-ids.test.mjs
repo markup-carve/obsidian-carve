@@ -59,3 +59,20 @@ test('every attribute that names ids follows a renamed one', async () => {
   separateEmbedIds(root)
   for (const name of names) assert.equal(root.querySelector(`[${name}]`).getAttribute(name), 'X-2 other', name)
 })
+
+test('ids that many embeds share are separated in linear time', () => {
+  const lookups = (embeds) => {
+    const root = document.createElement('div')
+    root.innerHTML = '<p id="X"></p><p id="X-3"></p>' + '<div class="carve-embed-body"><p id="X"></p><a href="#X"></a></div>'.repeat(embeds)
+    const { has } = Set.prototype
+    let count = 0
+    Set.prototype.has = function (value) { count++; return has.call(this, value) }
+    try { separateEmbedIds(root) } finally { Set.prototype.has = has }
+    const ids = Array.from(root.querySelectorAll('.carve-embed-body p'), (item) => item.id)
+    assert.deepEqual(ids, ['X-2', ...Array.from({ length: embeds - 1 }, (_, index) => `X-${index + 4}`)])
+    assert.deepEqual(Array.from(root.querySelectorAll('a'), (item) => item.getAttribute('href')), ids.map((id) => `#${id}`))
+    return count
+  }
+  const few = lookups(50), many = lookups(200)
+  assert.ok(many < 5 * few, `${few} lookups for 50 embeds, ${many} for 200`)
+})
