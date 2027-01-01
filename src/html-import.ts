@@ -194,12 +194,16 @@ function percentColumns(body: HTMLElement): void {
       column.removeAttribute('span')
       if (span > 1) column.replaceWith(...Array.from({ length: span }, () => column.cloneNode()))
     }
-    const tooWide = percents.reduce((sum, width) => sum + width, 0) > 100
-    const widths = [pixels, tooWide ? percents : []].find(list => list.length && list.every(width => width > 0))
-    const shares = widths && widths.length >= columnCount(table) ? columnShares(widths) : undefined
-    if (!shares) continue
-    for (const [at, column] of Array.from(table.querySelectorAll(':scope > colgroup > col')).entries()) {
-      column.setAttribute('style', `width: ${shares[at] / 10}%`)
+    if (!pixels.length) continue
+    // The importer drops a <col> behind the last column.
+    const count = columnCount(table)
+    const used = [pixels, percents].map(list => list.slice(0, count))
+    // The sum of decimal shares can lie just above 100.
+    const tooWide = used[1].reduce((sum, width) => sum + width, 0) > 100.001
+    const widths = [used[0], tooWide ? used[1] : []].find(list => list.length === count && list.every(width => width > 0))
+    const columns = Array.from(table.querySelectorAll(':scope > colgroup > col'))
+    for (const [at, share] of (widths && columnShares(widths) || []).entries()) {
+      columns[at].setAttribute('style', `width: ${share / 10}%`)
     }
   }
 }
