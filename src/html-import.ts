@@ -100,6 +100,25 @@ function relinkFootnotes(body: HTMLElement): void {
   }
 }
 
+const MONOSPACE = /font-family\s*:[^;]*(?:monospace|consolas|courier|menlo|monaco)/i
+
+/**
+ * Chrome copies a paragraph that is only inline code without the <code>: what is left is a span in its font.
+ * A copy from a code block keeps its <pre>, or the white space of one.
+ */
+function markCopiedCode(body: HTMLElement): void {
+  const spans = Array.from(body.children).filter(child => !['META', 'STYLE'].includes(child.tagName))
+  if (!spans.length || Array.from(body.childNodes).some(node => node.nodeType === 3 && node.textContent?.trim())) return
+  if (!spans.every(({ tagName, children, attributes }) => {
+    const style = attributes.getNamedItem('style')?.value ?? ''
+    return tagName === 'SPAN' && !children.length && MONOSPACE.test(style) && !/white-space\s*:\s*pre\b/i.test(style)
+  })) return
+  const code = body.ownerDocument.createElement('code')
+  code.textContent = spans.map(span => span.textContent ?? '').join('')
+  spans[0].replaceChildren(code)
+  for (const span of spans.slice(1)) span.remove()
+}
+
 const PIXEL_WIDTH = /(?:^|;)\s*width\s*:\s*([\d.]+)px\s*(?:;|$)/i
 
 /**
@@ -147,7 +166,7 @@ export function pasteHtmlSource(html: string, plain: string): string {
     if (sole?.tagName === 'PRE') return plain
 
     const monospace = Array.from(body.querySelectorAll('div[style]')).find(element =>
-      /font-family\s*:[^;]*(?:monospace|consolas|courier|menlo|monaco)/i.test(element.getAttribute('style') ?? ''))
+      MONOSPACE.test(element.getAttribute('style') ?? ''))
     if (monospace && body.textContent?.trim() === monospace.textContent?.trim() &&
       Array.from(body.querySelectorAll('*')).every(element => ['DIV', 'SPAN', 'BR', 'META', 'STYLE'].includes(element.tagName))) return plain
 
@@ -156,6 +175,7 @@ export function pasteHtmlSource(html: string, plain: string): string {
     }
     relinkFootnotes(body)
     percentColumns(body)
+    markCopiedCode(body)
     // The importer drops a <br> inside <pre>, which would join the lines.
     for (const br of Array.from(body.querySelectorAll('pre br'))) br.replaceWith('\n')
     const { tree } = importDocument(body.innerHTML, { from: 'html', rawHtml: false })
