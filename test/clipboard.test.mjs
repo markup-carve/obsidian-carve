@@ -312,6 +312,19 @@ test('a table copied from Chrome keeps the percent widths of its columns', () =>
   assert.equal(paste('<col><col>', 2), '| a | a |')
 })
 
+test('a paragraph of only inline code copied from Chrome keeps its code mark', () => {
+  globalThis.DOMParser = obsidianDomParser()
+  const span = (text, style = 'font-family: monospace; font-weight: 400; white-space: normal;') => `<span style="color: rgb(0, 0, 0); ${style} display: inline !important; float: none;">${text}</span>`
+  const paste = html => pasteHtmlSource(`<meta charset='utf-8'>${html}`, 'plain')
+  assert.equal(paste(span('x = 1')), '`x = 1`\n')
+  assert.equal(paste(span('a*b*', 'font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: break-spaces;')), '`a*b*`\n')
+  assert.equal(paste(span('x', 'font-family: monospace; font-weight: 700;')), '*`x`*\n')
+  assert.equal(paste(span('x') + span(' y')), '`x y`\n', 'code with coloured parts')
+  assert.equal(paste(span('words', 'font-family: Arial; white-space: normal;')), 'words\n')
+  assert.equal(paste(span('let x', 'font-family: monospace; white-space: pre;')), 'let x\n', 'part of a code block')
+  assert.equal(paste(`${span('x')} and ${span('y')}`), 'x and y\n')
+})
+
 test('a footnote reference that the browser copied with its full URL keeps its note', () => {
   globalThis.DOMParser = obsidianDomParser()
   const paste = html => pasteHtmlSource(html, 'plain')
