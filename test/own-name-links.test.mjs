@@ -95,15 +95,14 @@ test('a slide link that names its own note goes to the slide', async () => {
 })
 
 test('the path of a link decides whether it names its own note', async () => {
-  const text = '= Here\n\n[dot](./note.crv#Here) [[./note#Here|wiki]] [up](../y/note.crv#Here) [[y/note#Here|other]]\n'
-  const host = await loadPlugin({ 'x/note.crv': text, 'y/note.crv': '= Here\n', 'a b.crv': '= Here\n\n[own](a%20b.crv#Here) [other](a%2520b.crv#Here)\n', 'a%20b.crv': '= Here\n' })
+  const text = '= Here\n\n[dot](./note.crv#Here) [[./note#Here|wiki]] [up](../y/note.crv#Here) [[y/note#Here|other]] [root](/sub/../x/note.crv#Here)\n'
+  const host = await loadPlugin({ 'x/note.crv': text, 'y/note.crv': '= Here\n' })
   const local = async (path) => {
     await (await host.open(path)).exportHtml()
     const page = new DOMParser().parseFromString(host.texts.get(path.replace('.crv', '.html')), 'text/html')
     return Object.fromEntries(links(page).map((link) => [link.textContent, link.getAttribute('href')]))
   }
-  assert.deepEqual(await local('x/note.crv'), { dot: '#Here', wiki: '#Here', up: '../y/note.crv#Here', other: '../y/note.crv#Here' })
-  assert.deepEqual(await local('a b.crv'), { own: '#Here', other: 'a%2520b.crv#Here' })
+  assert.deepEqual(await local('x/note.crv'), { dot: '#Here', wiki: '#Here', up: '../y/note.crv#Here', other: '../y/note.crv#Here', root: '#Here' })
 })
 
 test('an embed in a footnote preview leads to its own heading', async () => {

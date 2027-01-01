@@ -922,7 +922,7 @@ export class CarveView extends TextFileView implements HoverParent {
       const [written] = href.split(/[?#]/, 1)
       const suffix = href.slice(written.length)
       const decoded = safeDecodeURIComponent(written)
-      const target = this.plugin.resolveWiki(written, origin) ?? this.app.metadataCache.getFirstLinkpathDest(decoded, origin)
+      const target = this.plugin.resolveWiki(decoded, origin) ?? this.app.metadataCache.getFirstLinkpathDest(decoded, origin)
       const path = target?.path ?? resolveVaultPath(decoded, origin)
       if (path) link.setAttribute('href', `${encodePathHref(relativeHref(exportPath, path))}${suffix}`)
     }
@@ -1266,7 +1266,7 @@ export class CarveView extends TextFileView implements HoverParent {
 
   private markUnresolved(root: HTMLElement): void {
     for (const link of Array.from(root.querySelectorAll<HTMLAnchorElement>('a.carve-wikilink'))) {
-      const target = link.getAttribute('href') ?? ''
+      const target = safeDecodeURIComponent(link.getAttribute('href') ?? '')
       link.addClass('internal-link')
       link.toggleClass('is-unresolved', !target.startsWith('#') && this.plugin.resolveWiki(target, link.getAttribute(ORIGIN_ATTRIBUTE) ?? this.file?.path ?? '') === null)
     }
@@ -1282,7 +1282,7 @@ export class CarveView extends TextFileView implements HoverParent {
     const raw = targetEl.dataset.carveTarget ?? targetEl.getAttribute('href') ?? ''
     const linktext = safeDecodeURIComponent(raw)
     const sourcePath = targetEl.getAttribute(ORIGIN_ATTRIBUTE) ?? this.file?.path ?? ''
-    const file = this.plugin.resolveWiki(raw, sourcePath)
+    const file = this.plugin.resolveWiki(linktext, sourcePath)
     if (file?.extension === 'crv') {
       if (!(event.ctrlKey || event.metaKey)) return
       // Obsidian moves a popover into `hoverPopover` when it shows, hiding the one already there; setting it here would hide this one.
