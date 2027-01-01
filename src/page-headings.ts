@@ -33,6 +33,31 @@ export function fragmentTarget(root: ParentNode, link: Element, embed = link.clo
   return name ? pageElement(root, name, embed) ?? headingByText(pageHeadings(root, embed, embed ? [] : known), name)?.item ?? null : null
 }
 
+/** Points each `#fragment` link that names a heading by its text at the id of that heading, for a page in which the browser follows the links. */
+export function linkHeadingsById(root: ParentNode, known: readonly CarveHeading[] = []): void {
+  const idsIn = new Map<Element | null, Set<string>>()
+  for (const item of Array.from(root.querySelectorAll('[id]'))) {
+    const embed = item.closest(EMBED_BODY)
+    idsIn.set(embed, (idsIn.get(embed) ?? new Set<string>()).add(item.id))
+  }
+  const headingsIn = new Map<Element | null, { all: PageHeading[]; found: Map<string, string | undefined> }>()
+  for (const link of Array.from(root.querySelectorAll('a[href^="#"]'))) {
+    const embed = link.closest(EMBED_BODY)
+    const name = safeDecodeURIComponent((link.getAttribute('href') ?? '').slice(1))
+    if (!name || idsIn.get(embed)?.has(name)) continue
+    let headings = headingsIn.get(embed)
+    if (!headings) {
+      const all = pageHeadings(embed ?? root, embed, embed ? [] : known)
+      // The first heading of a text wins, as in `headingByText`, which then looks for the other spellings.
+      headings = { all, found: new Map(all.map(({ text, id }): [string, string] => [text, id]).reverse()) }
+      headingsIn.set(embed, headings)
+    }
+    if (!headings.found.has(name)) headings.found.set(name, headingByText(headings.all, name)?.id)
+    const id = headings.found.get(name)
+    if (id) link.setAttribute('href', `#${encodeURIComponent(id)}`)
+  }
+}
+
 /** Scrolls to `target` after opening the tabs and disclosures that hide it. */
 export function scrollToElement(target: Element, options: ScrollIntoViewOptions = { block: 'start' }): void {
   for (let element: Element | null = target; element; element = element.parentElement) {

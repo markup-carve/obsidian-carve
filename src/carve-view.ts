@@ -43,7 +43,7 @@ import { exportMarkdown as convertMarkdown, type MarkdownResult } from './markdo
 import { type ReviewEdit } from './review'
 import { mountVisualEditor } from './visual-view'
 import { drawDiagnostics, drawInspector } from './view-helpers'
-import { fragmentTarget, headingElement, pageElement, pageHeadings, scrollToElement } from './page-headings'
+import { fragmentTarget, headingElement, linkHeadingsById, pageElement, pageHeadings, scrollToElement } from './page-headings'
 import { INTERNAL_SOURCE_DRAG, explorerDropPaths, explorerDropTarget, explorerDropWiki, includePathForWikiTarget, wikiDropSource } from './wiki-convert'
 import { clampSelection, readPosition, type CarvePosition } from './navigation-state'
 
@@ -902,6 +902,7 @@ export class CarveView extends TextFileView implements HoverParent {
     if (!expansion) claimRenderedOrigins(article, this.file?.path ?? '')
     decorateCallouts(article, setIcon)
     await this.resolveEmbeds(article, this.file?.path ?? '', 0)
+    linkHeadingsById(article, expansion ? headingsFromDocument(expansion.doc) : extractMetadata(source).headings)
     separateEmbedIds(article)
     staticSwitchers(article)
     try { await decorateRich(article, { loadMathJax, renderMath: exportMath, finishRenderMath, loadMermaid }) } catch (error) { console.error('Carve: rich export', error) }
