@@ -362,8 +362,6 @@ const ITEM_MARKER = /^([ \t]*)([-*]|\.|(?:[0-9]+|[A-Za-z]+)[.)])( [ \t]*)/
 // Alpha and roman stay disjoint so a pattern that repeats a marker cannot backtrack exponentially.
 export const BULLET_MARKER = '[-*]'
 export const ORDERED_MARKER = String.raw`(?:\.|(?:[0-9]+|[A-Za-z]|[ivxlcdm]{2,}|[IVXLCDM]{2,})[.)])`
-/** The attribute blocks that abut a marker, as in `-{.done} [x] text`. */
-export const MARKER_ATTRIBUTES = String.raw`(?:\{(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|[^{}"'\n])*\})*`
 export const TASK_BOX_MARKER = String.raw`\[[ xX_>?/!-]\]`
 const BARE_MARKER = new RegExp(String.raw`^[ \t]*(?:${BULLET_MARKER} [ \t]*(?:${TASK_BOX_MARKER} [ \t]*)?|${ORDERED_MARKER} [ \t]*)$`)
 // A content-less marker parses as lazy text, so it is measured with a placeholder.
@@ -741,19 +739,40 @@ export function listContinuationEdit(source: string, lineFrom: number, lineTo: n
   return { changes: [{ from: head, to: head, insert: `\n${ahead}${behind}` }], anchor: cursor, head: cursor }
 }
 
-const TASK_ITEM = new RegExp(String.raw`^([ \t]*[-*]${MARKER_ATTRIBUTES} [ \t]*)\[([ xX_>?/!-])\]( [ \t]*|$)`)
-const ATTRIBUTED_ITEM = new RegExp(String.raw`^[ \t]*[-*](?=\{)${MARKER_ATTRIBUTES} `)
+/**
+ * The task box and the content of an item whose marker has attributes, such as `-{.done} [x] text`. The parser reads
+ * the line, because only it knows where the attributes end.
+ */
+export function attributedItem(line: string): { box: number | null; content: number } | null {
+  if (!new RegExp(String.raw`^(?:${BULLET_MARKER}|${ORDERED_MARKER})\{`).test(line)) return null
+  const nodes = mappedNodes(line)
+  const at = nodes.findIndex((node) => node.type === 'list_item')
+  const content = nodes[at + 1]?.start
+  if (at === -1 || content === undefined || nodes[at].start !== 0) return null
+  // A box without text is no task to the parser, but the author is still filling it in.
+  const pending = new RegExp(`^${TASK_BOX_MARKER}[ \\t]*$`).test(line.slice(content)) && !/[ \t]{2}$/.test(line.slice(0, content))
+  const box = nodes[at].node.task === undefined ? (pending ? content : null) : line.lastIndexOf('[', content - 1)
+  return { box, content }
+}
+
 export function taskToggleEdit(source: string, lineFrom: number, lineTo: number): FormatEdit {
   const line = source.slice(lineFrom, lineTo)
-  const task = TASK_ITEM.exec(line)
+  const task = /^([ \t]*[-*] [ \t]*)\[([ xX_>?/!-])\]( [ \t]*|$)/.exec(line)
   if (task) {
     const from = lineFrom + task[1].length + 1; const checked = task[2].toLowerCase() === 'x'
     return { changes: [{ from, to: from + 1, insert: checked ? ' ' : 'x' }], anchor: from, head: from }
   }
-  const attributed = ATTRIBUTED_ITEM.exec(line)
+  const start = /^[ \t]*/.exec(line)![0].length
+  const attributed = /^[-*]/.test(line.slice(start)) ? attributedItem(line.slice(start)) : null
+  if (attributed && attributed.box !== null) {
+    const from = lineFrom + start + attributed.box + 1
+    return { changes: [{ from, to: from + 1, insert: /[xX]/.test(source[from]) ? ' ' : 'x' }], anchor: from, head: from }
+  }
   if (attributed) {
-    const from = lineFrom + attributed[0].length
-    return { changes: [{ from, to: from, insert: '[ ] ' }], anchor: from + 4, head: from + 4 }
+    // A box stands behind exactly one space.
+    const to = lineFrom + start + attributed.content
+    const from = lineFrom + line.slice(0, start + attributed.content).trimEnd().length
+    return { changes: [{ from, to, insert: ' [ ] ' }], anchor: from + 5, head: from + 5 }
   }
   const marker = /^([ \t]*)[-*] [ \t]*/.exec(line)
   if (marker) return { changes: [{ from: lineFrom + marker[1].length, to: lineFrom + marker[0].length, insert: '- [ ] ' }], anchor: lineFrom + marker[1].length + 6, head: lineFrom + marker[1].length + 6 }

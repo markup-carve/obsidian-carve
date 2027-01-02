@@ -1,5 +1,5 @@
 import { type MappedNode as EditorMappedNode, mappedNodes } from './engine.js'
-import { BULLET_MARKER, MARKER_ATTRIBUTES, ORDERED_MARKER } from './editor-commands.js'
+import { attributedItem, BULLET_MARKER, ORDERED_MARKER } from './editor-commands.js'
 import { EditorSelection, EditorState, type Extension, Prec, type SelectionRange, StateEffect, StateField, type Transaction, type TransactionSpec } from '@codemirror/state'
 import { type Command, Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType, keymap } from '@codemirror/view'
 import { openFenceBefore } from './fences.js'
@@ -618,11 +618,11 @@ class MarkerWidget extends WidgetType {
 
 /** The edit that toggles the task marker of the list item starting at `at`: `x` unchecks, any other state checks. */
 export function taskToggle(source: string, at: number): { from: number; to: number; insert: string } | null {
-  const lineEnd = source.indexOf('\n', at)
-  const marker = new RegExp(String.raw`^(?:${BULLET_MARKER}|${ORDERED_MARKER})${MARKER_ATTRIBUTES} [ \t]*\[([ xX_>?/!-])\]`).exec(source.slice(at, lineEnd === -1 ? source.length : lineEnd))
-  if (!marker) return null
-  const from = at + marker[0].length - 2
-  return { from, to: from + 1, insert: /[xX]/.test(marker[1]) ? ' ' : 'x' }
+  const marker = new RegExp(String.raw`^(?:${BULLET_MARKER}|${ORDERED_MARKER}) [ \t]*\[([ xX_>?/!-])\]`).exec(source.slice(at, at + 64))
+  const box = marker ? marker[0].length - 3 : attributedItem(/^[^\r\n]*/.exec(source.slice(at))![0])?.box
+  if (box === undefined || box === null) return null
+  const from = at + box + 1
+  return { from, to: from + 1, insert: /[xX]/.test(source[from]) ? ' ' : 'x' }
 }
 
 class TaskWidget extends WidgetType {
