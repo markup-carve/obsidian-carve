@@ -218,6 +218,7 @@ test('a content-less box above a nested list still draws a checkbox', () => {
 test('taskToggle toggles a content-less box too', () => {
   assert.deepEqual(taskToggle('- [ ] ', 0), { from: 3, to: 4, insert: 'x' })
   assert.deepEqual(taskToggle('* [x]', 0), { from: 3, to: 4, insert: ' ' })
+  assert.deepEqual(taskToggle(`-${' '.repeat(80)}[ ]`, 0), { from: 82, to: 83, insert: 'x' })
 })
 
 test('taskToggle checks an open or extended task and unchecks a done one', () => {
