@@ -38,6 +38,16 @@ test('clicked ordered tasks toggle their state', () => {
   }
 })
 
+test('clicked tasks with item attributes toggle their state', () => {
+  const long = `-{title="${'x'.repeat(80)}"}`
+  for (const marker of ['-{#r}', '1.{.hot}', '-{#r}{.x}', '.{k="}"}', "-{k='}'}", '-{k="a\\"}"}', long]) {
+    const source = `${marker} [ ] item`
+    assert.match(renderCarve(source, undefined, true), /type="checkbox"/)
+    assert.deepEqual(clickedTaskEdit(source, 0, source), { from: marker.length + 2, to: marker.length + 3, insert: 'x' })
+  }
+  assert.equal(clickedTaskEdit('1.{.hot} [x] Read', 0, '1.{.hot} [x] Read').insert, ' ')
+})
+
 test('clicked tasks work inside nested block quotes and after relocation', () => {
   for (const prefix of ['> ', '> > ']) {
     const line = '- [ ] item'

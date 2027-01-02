@@ -362,6 +362,8 @@ const ITEM_MARKER = /^([ \t]*)([-*]|\.|(?:[0-9]+|[A-Za-z]+)[.)])( [ \t]*)/
 // Alpha and roman stay disjoint so a pattern that repeats a marker cannot backtrack exponentially.
 export const BULLET_MARKER = '[-*]'
 export const ORDERED_MARKER = String.raw`(?:\.|(?:[0-9]+|[A-Za-z]|[ivxlcdm]{2,}|[IVXLCDM]{2,})[.)])`
+/** The attribute blocks that abut a marker, as in `-{.done} [x] text`. */
+export const MARKER_ATTRIBUTES = String.raw`(?:\{(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|[^{}"'\n])*\})*`
 export const TASK_BOX_MARKER = String.raw`\[[ xX_>?/!-]\]`
 const BARE_MARKER = new RegExp(String.raw`^[ \t]*(?:${BULLET_MARKER} [ \t]*(?:${TASK_BOX_MARKER} [ \t]*)?|${ORDERED_MARKER} [ \t]*)$`)
 // A content-less marker parses as lazy text, so it is measured with a placeholder.
@@ -739,12 +741,19 @@ export function listContinuationEdit(source: string, lineFrom: number, lineTo: n
   return { changes: [{ from: head, to: head, insert: `\n${ahead}${behind}` }], anchor: cursor, head: cursor }
 }
 
+const TASK_ITEM = new RegExp(String.raw`^([ \t]*[-*]${MARKER_ATTRIBUTES} [ \t]*)\[([ xX_>?/!-])\]( [ \t]*|$)`)
+const ATTRIBUTED_ITEM = new RegExp(String.raw`^[ \t]*[-*](?=\{)${MARKER_ATTRIBUTES} `)
 export function taskToggleEdit(source: string, lineFrom: number, lineTo: number): FormatEdit {
   const line = source.slice(lineFrom, lineTo)
-  const task = /^([ \t]*[-*] [ \t]*)\[([ xX_>?/!-])\]( [ \t]*|$)/.exec(line)
+  const task = TASK_ITEM.exec(line)
   if (task) {
     const from = lineFrom + task[1].length + 1; const checked = task[2].toLowerCase() === 'x'
     return { changes: [{ from, to: from + 1, insert: checked ? ' ' : 'x' }], anchor: from, head: from }
+  }
+  const attributed = ATTRIBUTED_ITEM.exec(line)
+  if (attributed) {
+    const from = lineFrom + attributed[0].length
+    return { changes: [{ from, to: from, insert: '[ ] ' }], anchor: from + 4, head: from + 4 }
   }
   const marker = /^([ \t]*)[-*] [ \t]*/.exec(line)
   if (marker) return { changes: [{ from: lineFrom + marker[1].length, to: lineFrom + marker[0].length, insert: '- [ ] ' }], anchor: lineFrom + marker[1].length + 6, head: lineFrom + marker[1].length + 6 }
