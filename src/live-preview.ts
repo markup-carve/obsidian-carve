@@ -618,8 +618,11 @@ class MarkerWidget extends WidgetType {
 
 /** The edit that toggles the task marker of the list item starting at `at`: `x` unchecks, any other state checks. */
 export function taskToggle(source: string, at: number): { from: number; to: number; insert: string } | null {
-  const marker = new RegExp(String.raw`^(?:${BULLET_MARKER}|${ORDERED_MARKER}) [ \t]*\[([ xX_>?/!-])\]`).exec(source.slice(at, at + 64))
-  const box = marker ? marker[0].length - 3 : attributedItem(/^[^\r\n]*/.exec(source.slice(at))![0])?.box
+  const rest = /[^\r\n]*/y
+  rest.lastIndex = at
+  const line = rest.exec(source)?.[0] ?? ''
+  const marker = new RegExp(String.raw`^(?:${BULLET_MARKER}|${ORDERED_MARKER}) [ \t]*\[([ xX_>?/!-])\]`).exec(line)
+  const box = marker ? marker[0].length - 3 : attributedItem(line)?.box
   if (box === undefined || box === null) return null
   const from = at + box + 1
   return { from, to: from + 1, insert: /[xX]/.test(source[from]) ? ' ' : 'x' }

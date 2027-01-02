@@ -745,7 +745,8 @@ export function listContinuationEdit(source: string, lineFrom: number, lineTo: n
  */
 export function attributedItem(line: string): { box: number | null; content: number } | null {
   if (!new RegExp(String.raw`^(?:${BULLET_MARKER}|${ORDERED_MARKER})\{`).test(line)) return null
-  const nodes = mappedNodes(line)
+  // Without text behind its marker, the line is no item to the parser.
+  const nodes = mappedNodes(line.endsWith(' ') ? line + PLACEHOLDER : line)
   const at = nodes.findIndex((node) => node.type === 'list_item')
   const content = nodes[at + 1]?.start
   if (at === -1 || content === undefined || nodes[at].start !== 0) return null

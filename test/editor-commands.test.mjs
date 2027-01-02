@@ -348,6 +348,8 @@ test('source task shortcut creates and toggles tasks without rewriting content',
     ['-{title=a{b} [x] item', '-{title=a{b} [ ] item'],
     ['-{#r} [ ]', '-{#r} [x]'],
     ['-{#r}  [ ] item', '-{#r} [ ] [ ] item'],
+    ['-{#r} ', '-{#r} [ ] '],
+    ['-{#r} [ ] ', '-{#r} [x] '],
     ['-{} item', '- [ ] -{} item'],
   ]) assert.equal(apply(source, taskToggleEdit(source, 0, source.length).changes), expected)
   assert.equal(apply('+ item', taskToggleEdit('+ item', 0, 6).changes), '- [ ] + item')
